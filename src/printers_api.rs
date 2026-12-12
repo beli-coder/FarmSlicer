@@ -2,6 +2,9 @@
 //!
 //! A printer's LAN access code is write-only: no response ever carries it,
 //! only whether one is set. Serial numbers are shown to admins only.
+//!
+//! Its plate and nozzle (`/equipment`) may also be changed by whoever the
+//! site setting `equipment_editors` names (src/equipment.rs).
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -22,7 +25,8 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::permissions::Cap;
 use crate::auth::{self, CurrentUser};
 use crate::camera::{CameraKind, CameraSource, Frame};
-use crate::db::{Printer, User};
+use crate::db::Printer;
+use crate::groups::{Tree, Viewer};
 use crate::printer::{Protocol, protocol_of};
 use crate::server::AppState;
 
@@ -32,8 +36,9 @@ fn not_found() -> ApiError {
     (StatusCode::NOT_FOUND, Json(json!({"error": "no such printer"})))
 }
 
-fn view(state: &AppState, p: &Printer, user: &User) -> Value {
-    let admin = auth::can(user, Cap::PrintersManage);
+fn view(state: &AppState, p: &Printer, tree: &Tree, viewer: &Viewer) -> Value {
+    let admin = viewer.can(Cap::PrintersManage);
+    let editors = crate::equipment::editors(state);
     json!({
         "id": p.id,
         "name": p.name,
@@ -50,6 +55,10 @@ fn view(state: &AppState, p: &Printer, user: &User) -> Value {
         "current_job": p.current_job,
         "area": p.area,
         "plate_type": p.plate_type,
+        // The printer reports its nozzle itself (nobody sets it).
+        "nozzle_reported": crate::equipment::reported_nozzle(state, &p.id).is_some(),
+        // The viewer may change its plate (and nozzle, unless reported).
+        "can_set_equipment": crate::equipment::may_set(state, &editors, tree, viewer, p),
         "nozzle_priority": p.nozzle_priority,
         // How it takes the queue (src/dispatch.rs).
         "dispatch": crate::dispatch::view(state, &p.id),
@@ -65,7 +74,8 @@ async fn list_printers(
     State(state): State<Arc<AppState>>,
     Extension(CurrentUser(user)): Extension<CurrentUser>,
 ) -> Json<Value> {
-    let printers: Vec<Value> = state.db.list_printers().iter().map(|p| view(&state, p, &user)).collect();
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    let printers: Vec<Value> = state.db.list_printers().iter().map(|p| view(&state, p, &tree, &viewer)).collect();
     Json(json!(printers))
 }
 
@@ -132,7 +142,8 @@ async fn create_printer(
         body.nozzle_priority.as_deref().unwrap_or("").trim(),
     );
     resync(&state);
-    Ok((StatusCode::CREATED, Json(view(&state, &printer, &user))))
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    Ok((StatusCode::CREATED, Json(view(&state, &printer, &tree, &viewer))))
 }
 
 /// Fields left out stay as they are; `access_code: ""` clears the code.
@@ -162,6 +173,9 @@ async fn update_printer(
     }
     check_plate(body.plate_type.as_deref())?;
     check_nozzle_priority(body.nozzle_priority.as_deref())?;
+    if let Some(n) = body.nozzle_diameter.as_deref() {
+        not_reported_otherwise(&state, &id, n)?;
+    }
     let trimmed = |v: &Option<String>| v.as_deref().map(str::trim).map(String::from);
     let printer = state
         .db
@@ -180,7 +194,84 @@ async fn update_printer(
         )
         .ok_or_else(not_found)?;
     resync(&state);
-    Ok(Json(view(&state, &printer, &user)))
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    Ok(Json(view(&state, &printer, &tree, &viewer)))
+}
+
+/// A nozzle the printer reports can't be set to anything else.
+fn not_reported_otherwise(state: &AppState, id: &str, nozzle: &str) -> Result<(), ApiError> {
+    match crate::equipment::reported_nozzle(state, id) {
+        Some(r) if r != nozzle.trim() => Err((
+            StatusCode::CONFLICT,
+            Json(json!({"error": format!("the printer reports a {r} mm nozzle itself")})),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// What someone fitted: fields left out stay as they are.
+#[derive(Deserialize)]
+struct Equipment {
+    plate_type: Option<String>,
+    nozzle_diameter: Option<String>,
+}
+
+/// `POST /api/printers/{id}/equipment`: the plate (or nozzle) was swapped.
+async fn set_equipment(
+    State(state): State<Arc<AppState>>,
+    Extension(CurrentUser(user)): Extension<CurrentUser>,
+    Path(id): Path<String>,
+    Json(body): Json<Equipment>,
+) -> Result<Json<Value>, ApiError> {
+    let printer = state.db.get_printer(&id).ok_or_else(not_found)?;
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    if !crate::equipment::may_set(&state, &crate::equipment::editors(&state), &tree, &viewer, &printer) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": format!("you can't change what {} has fitted; ask its operators", printer.name)})),
+        ));
+    }
+    let plate = body.plate_type.as_deref().map(str::trim);
+    if plate == Some("") {
+        return Err((StatusCode::BAD_REQUEST, Json(json!({"error": "name the plate"}))));
+    }
+    check_plate(plate)?;
+    let nozzle = match body.nozzle_diameter.as_deref().map(str::trim) {
+        None => None,
+        Some(n) => Some(
+            n.parse::<f64>()
+                .ok()
+                .and_then(crate::printer::status::nozzle_mm)
+                .ok_or_else(|| (StatusCode::BAD_REQUEST, Json(json!({"error": format!("not a nozzle size: {n:?}")}))))?,
+        ),
+    };
+    if let Some(n) = &nozzle {
+        not_reported_otherwise(&state, &id, n)?;
+    }
+    let mut changed = serde_json::Map::new();
+    if let Some(p) = plate.filter(|p| *p != printer.plate_type) {
+        changed.insert("plate_type".into(), json!([printer.plate_type, p]));
+    }
+    if let Some(n) = nozzle.as_deref().filter(|n| *n != printer.nozzle_diameter) {
+        changed.insert("nozzle_diameter".into(), json!([printer.nozzle_diameter, n]));
+    }
+    let printer = if changed.is_empty() {
+        printer
+    } else {
+        let updated = state
+            .db
+            .update_printer(&id, None, None, nozzle.as_deref(), None, None, None, None, None, plate, None)
+            .ok_or_else(not_found)?;
+        crate::audit::record(
+            &state.db,
+            &user,
+            "printer.equipment",
+            crate::audit::Target { kind: "printer", id: &updated.id, name: &updated.name },
+            Value::Object(changed),
+        );
+        updated
+    };
+    Ok(Json(view(&state, &printer, &tree, &viewer)))
 }
 
 async fn delete_printer(
@@ -371,6 +462,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/printers/status", get(list_status))
         .route("/api/printers/events", get(status_events))
         .route("/api/printers/{id}", axum::routing::patch(update_printer).delete(delete_printer))
+        .route("/api/printers/{id}/equipment", axum::routing::post(set_equipment))
         .route("/api/printers/{id}/report", get(raw_report))
         .route("/api/printers/{id}/camera", get(camera))
 }

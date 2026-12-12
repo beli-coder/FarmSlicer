@@ -22,6 +22,7 @@ interface SiteSettings {
   requeue_failed: boolean;
   mixing: "none" | "group" | "any";
   public_shares: boolean;
+  equipment_editors: "operators" | "printers" | "managers";
 }
 
 /** /settings (admins): site-wide defaults. Group-level settings live on each group's page. */
@@ -143,6 +144,36 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: ()
           group's Settings tab); this is the default, and the rule for personal jobs. Turning it off stops every link
           that follows it.
         </span>
+
+        <div className="setting-row">
+          <div>
+            <div className="setting-row-label">Who may change a printer's plate and nozzle</div>
+            <p className="hint">
+              From the Slice page, when someone swaps them. Printers that report their nozzle (Bambu, Klipper,
+              PrusaLink) set it themselves. Printer managers always may.
+            </p>
+          </div>
+          <div className="segmented" role="radiogroup" aria-label="Who may change a printer's plate and nozzle">
+            {(
+              [
+                ["operators", "Its operators"],
+                ["printers", "Anyone who may print on it"],
+                ["managers", "Printer managers only"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={s.equipment_editors === value}
+                className={s.equipment_editors === value ? "active" : ""}
+                onClick={() => setS({ ...s, equipment_editors: value })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <h3>Printer pools</h3>
         <PoolsEditor />

@@ -48,7 +48,7 @@ function metadataOf(path, content) {
   return { meta, thumbFiles: files };
 }
 
-export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds = 6, host = "127.0.0.1", door = false } = {}) {
+export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds = 6, host = "127.0.0.1", door = false, nozzle = null } = {}) {
   const files = new Map(); // gcodes path → Buffer
   const metadata = new Map(); // path → metadata
   const thumbs = new Map(); // gcodes path → Buffer
@@ -67,6 +67,8 @@ export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds
     // A door switch, as people configure one (`[gcode_button door]`): the
     // closed door presses it.
     ...(door ? { "gcode_button door": { state: "PRESSED" } } : {}),
+    // The parsed configuration (only what FarmSlicer reads: the nozzle).
+    ...(nozzle ? { configfile: { settings: { extruder: { nozzle_diameter: nozzle } } } } : {}),
   };
   let dirty = {};
   const clients = new Set();

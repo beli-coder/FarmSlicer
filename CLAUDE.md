@@ -191,6 +191,16 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   (`Package::total_*`)
 - `src/printers_api.rs` — printer CRUD (admins), status + SSE events,
   `/api/printer-protocols`, cameras
+- `src/equipment.rs` — what a printer has fitted (`plans/printer-equipment.md`):
+  `run` writes a nozzle the printer reports (`PrinterStatus.nozzle_diameter`,
+  normalised by `printer::status::nozzle_mm`: Bambu `device.nozzle.info` or
+  `nozzle_diameter`, Klipper `configfile` settings, PrusaLink
+  `/api/v1/info`; not OctoPrint, whose profile value is a default) to
+  `printers.nozzle_diameter`; such a nozzle can't be set by hand (409).
+  `may_set` gates `POST /api/printers/{id}/equipment` (plate/nozzle, the
+  Slice page) by the site setting `equipment_editors` (operators |
+  printers | managers); printer views carry `can_set_equipment` and
+  `nozzle_reported`
 - `src/farm_api.rs` — equipment reports, preheat/cooldown; print rules are
   `groups::PrintRules` (inherited `print_rules`, site setting default),
   checked in `prints_api::send_job` → `pending_approval` prints

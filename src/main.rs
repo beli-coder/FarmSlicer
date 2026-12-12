@@ -11,6 +11,7 @@ mod config_policy;
 mod db;
 mod discovery;
 mod dispatch;
+mod equipment;
 mod events;
 mod farm_api;
 mod feedback;
@@ -154,6 +155,7 @@ async fn main() {
     tokio::spawn(printing::track(state.clone()));
     tokio::spawn(webhooks::run(state.clone()));
     tokio::spawn(dispatch::run(state.clone()));
+    tokio::spawn(equipment::run(state.clone()));
     // Check stored packages the current G-code checker hasn't seen.
     safety::spawn_recheck(state.clone());
 

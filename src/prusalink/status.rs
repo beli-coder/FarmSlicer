@@ -27,6 +27,8 @@ pub struct Snapshot<'a> {
     pub updated_at: Option<String>,
     pub status: &'a Value,
     pub job: Option<&'a LastJob>,
+    /// `/api/v1/info` (the nozzle), `Null` until read.
+    pub info: &'a Value,
 }
 
 fn stem(name: &str) -> String {
@@ -97,7 +99,7 @@ pub fn summarize(s: &Snapshot) -> PrinterStatus {
         speed_level: None,
         speed_percent: printer["speed"].as_i64(),
         wifi_signal: None,
-        nozzle_diameter: None,
+        nozzle_diameter: s.info["nozzle_diameter"].as_f64().and_then(crate::printer::status::nozzle_mm),
         ams: Vec::new(),
         external: Vec::new(),
         active_slot: None,
@@ -111,7 +113,7 @@ mod tests {
     use serde_json::json;
 
     fn summary(status: Value, job: Option<&LastJob>) -> PrinterStatus {
-        summarize(&Snapshot { connected: true, error: None, updated_at: None, status: &status, job })
+        summarize(&Snapshot { connected: true, error: None, updated_at: None, status: &status, job, info: &Value::Null })
     }
 
     #[test]

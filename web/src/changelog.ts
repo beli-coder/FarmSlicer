@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-12",
+    date: "2026-12-12",
+    title: "Swapped a plate? Say so on the Slice page",
+    highlights: [
+      "Changed a printer's build plate or nozzle? Pick the printer on the Slice page and change it right there: it's saved on the printer for everyone, no admin needed. Admins choose who may (Settings): the printer's operators, anyone who may print on it, or printer managers only.",
+      "Bambu, Klipper and Prusa printers now tell FarmSlicer which nozzle they have, so a nozzle swap is picked up by itself.",
+    ],
+  },
+  {
     id: "2026-11-15b",
     date: "2026-11-15",
     title: "Find by label, and more say over sharing",

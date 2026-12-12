@@ -17,7 +17,7 @@ import {
   pickVariant,
 } from "../engine/client";
 import type { EngineManifest, PlateLayout, SliceOptions } from "../engine/types";
-import { useJson } from "../api";
+import { errorText, useJson } from "../api";
 import type { Project } from "../projects";
 import { BED_TYPES, loadedTrays, type NozzlePlan, type PrinterStatus } from "../printers";
 import {
@@ -151,6 +151,10 @@ interface Printer {
   machine_profile: string;
   nozzle_diameter: string;
   plate_type: string;
+  /** The printer reports its nozzle itself (src/equipment.rs). */
+  nozzle_reported: boolean;
+  /** This account may change its plate (and nozzle, unless reported). */
+  can_set_equipment: boolean;
 }
 
 interface MachineModel {
@@ -892,8 +896,30 @@ export default function SlicePage() {
   // profile reload below replaces choices that don't fit it. Clearing them
   // here left them empty when the machine stayed the same (the reload never
   // ran), and the job went out with no profiles.
+  const [equipmentError, setEquipmentError] = useState("");
   const handlePrinterChange = (id: string) => {
     setPrinterId(id);
+    setEquipmentError("");
+  };
+
+  // Someone swapped the selected printer's plate or nozzle: record it on
+  // the printer (POST /api/printers/{id}/equipment), for everyone.
+  const saveEquipment = async (change: { plate_type?: string; nozzle_diameter?: string }) => {
+    if (!selectedPrinter) return;
+    setEquipmentError("");
+    try {
+      const res = await fetch(`/api/printers/${selectedPrinter.id}/equipment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
+      const updated = body as Printer;
+      setPrinters((list) => list.map((p) => (p.id === updated.id ? updated : p)));
+    } catch (err) {
+      setEquipmentError(`Couldn't change ${selectedPrinter.name}: ${errorText(err)}`);
+    }
   };
 
   const handleMaterialChange = (type: string) => {
@@ -1442,8 +1468,16 @@ export default function SlicePage() {
               Nozzle
               <select
                 value={nozzle}
-                disabled={!!selectedPrinter || nozzleOptions.length < 2}
-                onChange={(e) => setNozzleChoice(e.target.value)}
+                disabled={
+                  selectedPrinter
+                    ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
+                    : nozzleOptions.length < 2
+                }
+                onChange={(e) =>
+                  selectedPrinter
+                    ? void saveEquipment({ nozzle_diameter: e.target.value })
+                    : setNozzleChoice(e.target.value)
+                }
               >
                 {selectedPrinter && !nozzleOptions.includes(nozzle) && (
                   <option value={nozzle}>{nozzle ? `${nozzle} mm` : "—"}</option>
@@ -1460,8 +1494,12 @@ export default function SlicePage() {
             Build plate
             <select
               value={plate}
-              disabled={!!selectedPrinter?.plate_type}
-              onChange={(e) => setPlateChoice(e.target.value)}
+              disabled={!!selectedPrinter?.plate_type && !selectedPrinter.can_set_equipment}
+              onChange={(e) =>
+                selectedPrinter?.can_set_equipment
+                  ? void saveEquipment({ plate_type: e.target.value })
+                  : setPlateChoice(e.target.value)
+              }
             >
               {BED_TYPES.map(([value, label]) => (
                 <option key={value} value={value}>
@@ -1471,8 +1509,14 @@ export default function SlicePage() {
             </select>
           </label>
           {selectedPrinter && (
-            <p className="hint">Model, nozzle and plate come from the selected printer.</p>
+            <p className="hint">
+              {selectedPrinter.can_set_equipment
+                ? `Swapped the plate${selectedPrinter.nozzle_reported ? "" : " or nozzle"}? Change it here: it's saved on ${selectedPrinter.name} for everyone.`
+                : `Model, nozzle and plate come from ${selectedPrinter.name}; its operators change them when they're swapped.`}
+              {selectedPrinter.nozzle_reported && " The nozzle is read from the printer."}
+            </p>
           )}
+          {equipmentError && <p className="hint bad">{equipmentError}</p>}
 
           <label>
             Print Quality

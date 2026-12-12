@@ -629,6 +629,7 @@ summary prints the `pin.json` to paste there.
 | `GET /api/profiles/resolve-single?name=` | one profile with inheritance resolved |
 | `POST /api/nozzle-plan` | `{machine, process, filaments, overrides, printer_id}` → `{plan}`: on dual-nozzle printers the nozzle each filament would get and why (`null` elsewhere, or when the printer leaves it to the slicer) |
 | `GET/POST /api/printers`, `PATCH/DELETE /api/printers/{id}` | printers (changes: admins). The access code is write-only: responses carry `access_code_set`. `nozzle_priority` (dual-nozzle printers): `support-right` (default, also `""`), `support-left`, `slicer` |
+| `POST /api/printers/{id}/equipment` | the plate or nozzle was swapped: `{plate_type, nozzle_diameter}` (either). Who may is the site setting `equipment_editors`: `operators` (default: `printers.operate` and the printer's pool operators), `printers` (anyone who may print on it) or `managers`; printers carry `can_set_equipment`. A nozzle the printer reports (Bambu, Klipper, PrusaLink; `nozzle_reported`) is recorded by itself and can't be set |
 | `GET /api/printers/status`, `GET /api/printers/events` | live status of connected printers; the same as server-sent `status` events |
 | `GET /api/printer-protocols` | the protocols FarmSlicer speaks, what each can do (`capabilities`) and its connection fields |
 | `GET /api/printers/{id}/report` | the driver's raw view of the printer: Bambu's merged MQTT report, Klipper's objects, ... (admins) |

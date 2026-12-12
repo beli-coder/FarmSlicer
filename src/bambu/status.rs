@@ -180,7 +180,7 @@ pub fn summarize(
         speed_level: int(&r["spd_lvl"]),
         speed_percent: int(&r["spd_mag"]),
         wifi_signal: text(&r["wifi_signal"]),
-        nozzle_diameter: text(&r["nozzle_diameter"]),
+        nozzle_diameter: nozzle_diameter(r),
         ams,
         external,
         // 255 = nothing loaded.
@@ -188,6 +188,27 @@ pub fn summarize(
         // Set by the link, which knows the model (`door_open`).
         door_open: None,
     }
+}
+
+/// The nozzle, as Bambu Studio reads it (`DevNozzleSystemParser`): the
+/// mounted nozzles of `device.nozzle.info` (ids 0 and 1; H2D and newer)
+/// when they agree, else the top-level `nozzle_diameter` (a string or a
+/// number), rounded to 0.1 mm. Two different nozzles name none: a profile
+/// is for one size.
+fn nozzle_diameter(r: &Value) -> Option<String> {
+    let tenth = |mm: f64| crate::printer::status::nozzle_mm((mm * 10.0).round() / 10.0);
+    if let Some(info) = r["device"]["nozzle"]["info"].as_array() {
+        let sizes: Vec<f64> = info
+            .iter()
+            .filter(|n| matches!(int(&n["id"]), Some(0 | 1)))
+            .filter_map(|n| num(&n["diameter"]))
+            .filter(|&d| d > 0.0)
+            .collect();
+        if let Some(&first) = sizes.first() {
+            return if sizes.iter().all(|&d| (d - first).abs() < 0.01) { tenth(first) } else { None };
+        }
+    }
+    num(&r["nozzle_diameter"]).and_then(tenth)
 }
 
 /// The door, for models that report it, by serial prefix: X1 / X1C / X1E
@@ -364,6 +385,25 @@ mod tests {
                             "vt_tray": {"id": "254", "tray_type": "TPU"}});
         let s = summarize(true, None, None, &single);
         assert_eq!((s.ams[0].nozzle, s.ams[0].trays[0].nozzle, s.external[0].nozzle), (None, None, None));
+    }
+
+    #[test]
+    fn nozzle_diameter_from_either_protocol() {
+        let size = |r: Value| summarize(true, None, None, &r).nozzle_diameter;
+        assert_eq!(size(json!({"nozzle_diameter": "0.4"})).as_deref(), Some("0.4"));
+        assert_eq!(size(json!({"nozzle_diameter": 0.6000000238418579})).as_deref(), Some("0.6"));
+        assert_eq!(size(json!({"nozzle_diameter": "0"})), None);
+        assert_eq!(size(json!({})), None);
+        // H2D: the mounted nozzles (ids 0, 1), over the old field.
+        let both = |a: f64, b: f64| {
+            json!({"nozzle_diameter": "0.4", "device": {"nozzle": {"info": [
+                {"id": 0, "diameter": a, "type": "HS01"}, {"id": 1, "diameter": b, "type": "HS01"},
+                {"id": 16, "diameter": 0.8, "type": "HS01"}
+            ]}}})
+        };
+        assert_eq!(size(both(0.2, 0.2)).as_deref(), Some("0.2"));
+        // Two sizes: no one profile fits.
+        assert_eq!(size(both(0.2, 0.4)), None);
     }
 
     #[test]
