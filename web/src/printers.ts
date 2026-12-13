@@ -504,10 +504,44 @@ export function loadedTrays(status: PrinterStatus | null | undefined): Tray[] {
   return [...status.ams.flatMap((u) => u.trays), ...status.external].filter((t) => t.material);
 }
 
-/** The nozzle a tray feeds on a dual-nozzle printer (its AMS unit's): 1 left, 2 right. */
-export function trayNozzle(status: PrinterStatus | null | undefined, t: Tray): number | null {
-  if (t.unit == null || !status) return null;
-  return status.ams.find((u) => u.id === t.unit)?.nozzle ?? null;
+/** A tray holds the material a filament was sliced for (case aside). Empty trays hold nothing. */
+export function sameMaterial(t: Tray, material: string): boolean {
+  return !!t.material && t.material.trim().toUpperCase() === material.trim().toUpperCase();
+}
+
+/** One filament holder as it sits on the printer: an AMS (four trays), an
+ *  AMS HT (one) or an external spool holder (one), empty trays included. */
+export interface TrayGroup {
+  key: string;
+  /** "AMS 1", "AMS HT 1", "External". */
+  label: string;
+  /** Dual-nozzle printers: the nozzle it feeds, 1 left, 2 right. */
+  nozzle: number | null;
+  trays: Tray[];
+}
+
+/** A printer's holders in the order the printer shows them: AMS units by
+ *  id (AMS HT after the four-tray ones), then the external spools. */
+export function trayLayout(status: PrinterStatus | null | undefined): TrayGroup[] {
+  if (!status) return [];
+  const units = [...status.ams].sort((a, b) => a.id - b.id);
+  return [
+    ...units.map((u) => ({
+      key: `ams-${u.id}`,
+      label: u.id >= 128 ? `AMS HT ${u.id - 127}` : `AMS ${u.id + 1}`,
+      nozzle: u.nozzle,
+      trays: [...u.trays].sort((a, b) => a.index - b.index),
+    })),
+    ...[...status.external]
+      .sort((a, b) => a.slot - b.slot)
+      .map((t) => ({ key: `ext-${t.slot}`, label: "External", nozzle: t.nozzle, trays: [t] })),
+  ];
+}
+
+/** A tray's position within its holder, as printed on it: 1-4 on an AMS. */
+export function trayPosition(t: Tray): string {
+  if (t.slot === 254 || t.slot === 255 || (t.unit != null && t.unit >= 128)) return "";
+  return String(t.index + 1);
 }
 
 export const nozzleName = (n: number) => (n === 1 ? "left" : "right");

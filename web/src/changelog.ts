@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-13",
+    date: "2026-12-13",
+    title: "Pick spools the way the AMS holds them",
+    highlights: [
+      "When you print, choosing which spool each filament comes from now shows the printer's AMS units, AMS HT and external spools as they sit, each tray with its colour, material and what's left, and on dual-nozzle printers which nozzle they feed. Click a filament, then its tray. Only trays holding the material it was sliced for are offered to start with; All materials shows the rest.",
+    ],
+  },
+  {
     id: "2026-12-12",
     date: "2026-12-12",
     title: "Swapped a plate? Say so on the Slice page",

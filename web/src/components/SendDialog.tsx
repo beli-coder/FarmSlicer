@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { apiJson, useAuth } from "../auth";
 import { errorText } from "../api";
 import GcodeCheckDetails from "./GcodeCheck";
+import TrayPicker from "./TrayPicker";
 import {
   describeState,
   formatCost,
   formatMinutes,
   loadedTrays,
   nozzleName,
-  trayLeft,
-  trayNozzle,
+  sameMaterial,
   trayShort,
   slotLabel,
   type GcodeCheck,
@@ -17,7 +17,6 @@ import {
   type PrintOptions,
   type PrintRecord,
   type Target,
-  type Tray,
 } from "../printers";
 
 interface Targets {
@@ -42,17 +41,6 @@ const OPTION_LABELS: [keyof PrintOptions, string, string][] = [
   ["vibration_calibration", "Vibration calibration", "Tune the motion system before printing."],
   ["timelapse", "Timelapse", "Record a timelapse (needs storage on the printer)."],
 ];
-
-/** What's left on the chosen spool, in the warning colour when it can't finish the plate. */
-function TrayLeft({ tray, neededG }: { tray: Tray | undefined; neededG: number }) {
-  if (!tray) return null;
-  const known = tray.remain_g != null || tray.remain != null;
-  return (
-    <span className={`hint${trayShort(tray, neededG) ? " tray-short" : ""}`}>
-      {known ? trayLeft(tray) : "Amount left unknown"}
-    </span>
-  );
-}
 
 /** Send a job with a printable package to a printer. */
 export default function SendDialog({
@@ -143,10 +131,10 @@ export default function SendDialog({
       const slot = mapping[f.id - 1] ?? -1;
       const tray = trays.find((t) => t.slot === slot);
       if (slot < 0 || !tray) out.push(`Filament ${f.id} (${f.material}) has no tray.`);
-      else if ((tray.material ?? "").toUpperCase() !== f.material.toUpperCase())
+      else if (!sameMaterial(tray, f.material))
         out.push(`Filament ${f.id} is ${f.material}, but ${slotLabel(tray)} holds ${tray.material}.`);
       else {
-        const feeds = trayNozzle(selected.status, tray);
+        const feeds = tray.nozzle;
         if (f.nozzle && feeds && f.nozzle !== feeds)
           out.push(
             `Filament ${f.id} prints from the ${nozzleName(f.nozzle)} nozzle, but ${slotLabel(tray)} feeds the ${nozzleName(feeds)} one.`,
@@ -301,59 +289,15 @@ export default function SendDialog({
                     <p className="hint">Make sure this is loaded on {selected.name}; it prints with whatever is.</p>
                   </>
                 )}
-                {mapsFilaments && (<>
-                <table className="mapping-table">
-                  <tbody>
-                    {currentPlate.filaments.map((f) => {
-                      const slot = mapping[f.id - 1] ?? -1;
-                      return (
-                        <tr key={f.id}>
-                          <td>
-                            <span className="tray-color" style={{ background: f.color }} />
-                          </td>
-                          <td>
-                            {f.material}
-                            <span className="hint">
-                              {" "}
-                              · {f.used_g.toFixed(1)} g{f.nozzle ? ` · ${nozzleName(f.nozzle)} nozzle` : ""}
-                            </span>
-                          </td>
-                          <td>→</td>
-                          <td>
-                            <select value={slot} onChange={(e) => setSlot(f.id, Number(e.target.value))}>
-                              <option value={-1}>Choose a tray…</option>
-                              {trays.map((t) => {
-                                const feeds = trayNozzle(selected.status, t);
-                                return (
-                                  <option key={t.slot} value={t.slot}>
-                                    {slotLabel(t)}
-                                    {feeds ? ` (${nozzleName(feeds)})` : ""}: {t.name ?? t.material}
-                                    {t.color ? ` (${t.color})` : ""}
-                                    {` · ${trayLeft(t)}`}
-                                    {t.material?.toUpperCase() !== f.material.toUpperCase() ? " ⚠ different material" : ""}
-                                    {f.nozzle && feeds && f.nozzle !== feeds ? " ⚠ other nozzle" : ""}
-                                    {trayShort(t, f.used_g) ? " ⚠ not enough" : ""}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            <TrayLeft tray={trays.find((t) => t.slot === slot)} neededG={f.used_g} />
-                          </td>
-                          <td>
-                            <span
-                              className="tray-color"
-                              style={{ background: trays.find((t) => t.slot === slot)?.color ?? undefined }}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {trays.length === 0 && (
-                  <p className="hint">The printer reports no loaded filament yet.</p>
+                {mapsFilaments && (
+                  <TrayPicker
+                    key={`${selected.printer_id}:${currentPlate.index}`}
+                    status={selected.status}
+                    filaments={currentPlate.filaments}
+                    mapping={mapping}
+                    onPick={setSlot}
+                  />
                 )}
-                </>)}
 
                 {optionLabels.length > 0 && <h4>Options</h4>}
                 <div className="send-options">

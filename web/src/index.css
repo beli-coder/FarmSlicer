@@ -2809,11 +2809,6 @@ a.card:hover {
   min-width: 0;
 }
 
-.mapping-table td {
-  padding: 0.25rem 0.4rem;
-  vertical-align: middle;
-}
-
 /* What to load, for printers that don't map filaments to trays. */
 .filament-list {
   list-style: none;
@@ -2828,23 +2823,229 @@ a.card:hover {
   padding: 0.2rem 0;
 }
 
-.mapping-table select {
+/* The Send dialog's tray picker (components/TrayPicker.tsx): the printer's
+   AMS units, AMS HT and external spools laid out as they sit. */
+.tray-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.tray-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.filament-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.filament-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: var(--bg-card);
   color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.35rem;
-  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.filament-chip.active {
+  border-color: var(--accent);
+  background: var(--tone-accent);
+}
+
+.filament-chip .tray-color {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.tray-picker .tray-short {
+  color: var(--warning);
+}
+
+.ams-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.ams-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
   max-width: 100%;
 }
 
-/* What's left on the chosen spool, under its picker. */
-.mapping-table select + .hint {
-  display: block;
-  margin-top: 0.15rem;
+.ams-side-label,
+.ams-box-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
 }
 
-.mapping-table .tray-short {
+.ams-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* One holder: an AMS's four trays side by side in a housing. */
+.ams-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ams-box.collapsed {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.ams-slots {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ams-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  flex: 0 1 4rem;
+  width: 4rem;
+  min-width: 0;
+  padding: 0.3rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ams-slot:hover:not(:disabled) {
+  border-color: var(--text-dim);
+}
+
+.ams-slot.checked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--tone-accent);
+}
+
+.ams-slot.checked.poor-fit {
+  border-color: var(--warning);
+  box-shadow: 0 0 0 1px var(--warning);
+  background: var(--tone-warning);
+}
+
+.ams-slot:disabled {
+  cursor: default;
+}
+
+.ams-slot.empty,
+.ams-slot.filtered {
+  opacity: 0.4;
+}
+
+.ams-slot-pos {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  min-height: 0.85rem;
+}
+
+/* The spool, in its colour; the numbers of the filaments mapped to it on top. */
+.ams-spool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--border) 3px 4px);
+}
+
+.ams-spool::after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.ams-spool-users {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+}
+
+.ams-spool-users > span {
+  min-width: 0.95rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 0.95rem;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.ams-spool-users > span.current {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.ams-slot .tray-material {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ams-slot.empty .tray-material {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.ams-slot-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+}
+
+.ams-slot-warn {
+  font-size: 0.65rem;
   color: var(--warning);
+  white-space: nowrap;
 }
 
 .send-options {
