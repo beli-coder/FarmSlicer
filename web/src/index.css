@@ -2876,6 +2876,9 @@ a.card:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+  /* One height for every tray (its six rows), so every panel matches. */
+  --ams-slot-rows: 0.85rem 2rem 1rem 0.85rem 1.1rem 0.85rem;
+  --ams-slot-height: calc(0.6rem + 5 * 0.15rem + 0.85rem + 2rem + 1rem + 0.85rem + 1.1rem + 0.85rem + 2px);
 }
 
 .ams-side {
@@ -2914,12 +2917,14 @@ a.card:hover {
   max-width: 100%;
 }
 
-.ams-box.collapsed {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.6rem;
+/* No tray with the material: the panel keeps its height, says so. */
+.ams-box-body {
+  display: grid;
+  place-items: center;
+  height: var(--ams-slot-height);
+  padding: 0 0.6rem;
   font-size: 0.8rem;
+  text-align: center;
 }
 
 .ams-slots {
@@ -2929,12 +2934,14 @@ a.card:hover {
 }
 
 .ams-slot {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: var(--ams-slot-rows);
+  justify-items: center;
   align-items: center;
+  height: var(--ams-slot-height);
   gap: 0.15rem;
-  flex: 0 1 4rem;
-  width: 4rem;
+  flex: 0 1 4.6rem;
+  width: 4.6rem;
   min-width: 0;
   padding: 0.3rem 0.2rem;
   border: 1px solid var(--border);
@@ -3033,7 +3040,13 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.ams-slot-name {
+.ams-slot-amount {
+  display: flex;
+  justify-content: center;
+}
+
+.ams-slot-name,
+.ams-slot-warn {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3045,7 +3058,6 @@ a.card:hover {
 .ams-slot-warn {
   font-size: 0.65rem;
   color: var(--warning);
-  white-space: nowrap;
 }
 
 .send-options {

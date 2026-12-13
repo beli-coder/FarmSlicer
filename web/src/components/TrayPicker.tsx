@@ -39,7 +39,7 @@ export function TrayAmount({ tray }: { tray: Tray }) {
 
 /** Why a tray is a poor fit for a filament, shortest first; null = it fits. */
 function mismatch(t: Tray, f: FilamentUse): string | null {
-  if (!sameMaterial(t, f.material)) return "other material";
+  if (!sameMaterial(t, f.material)) return f.material ? `not ${f.material}` : "other material";
   if (f.nozzle && t.nozzle && f.nozzle !== t.nozzle) return "other nozzle";
   if (trayShort(t, f.used_g)) return "not enough";
   return null;
@@ -131,9 +131,10 @@ export default function TrayPicker({
           )}
         </span>
         <span className="tray-material">{t.material ?? "Empty"}</span>
-        {t.name && t.name !== t.material && <span className="ams-slot-name">{t.name}</span>}
-        {t.material && <TrayAmount tray={t} />}
-        {why && shown(t) && <span className="ams-slot-warn">{why}</span>}
+        {/* Every row is always there, so every tray and panel is the same height. */}
+        <span className="ams-slot-name">{t.name && t.name !== t.material ? t.name : ""}</span>
+        <span className="ams-slot-amount">{t.material && <TrayAmount tray={t} />}</span>
+        <span className="ams-slot-warn">{why && shown(t) ? why : ""}</span>
       </button>
     );
   };
@@ -143,7 +144,7 @@ export default function TrayPicker({
       return (
         <div key={g.key} className="ams-box collapsed">
           <span className="ams-box-label">{g.label}</span>
-          <span className="hint">no {material}</span>
+          <span className="ams-box-body hint">no {material}</span>
         </div>
       );
     return (
