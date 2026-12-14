@@ -21,6 +21,16 @@ import { errorText, useJson } from "../api";
 import type { Project } from "../projects";
 import { BED_TYPES, loadedTrays, type NozzlePlan, type PrinterStatus } from "../printers";
 import {
+  currentTarget,
+  soleTarget,
+  targetGroups,
+  targetPhrase,
+  typeGroups,
+  type Target,
+  type TargetPrinter,
+} from "../printTargets";
+import TargetPicker from "../components/TargetPicker";
+import {
   defaultSupportMaterials,
   jobFilaments,
   materialsFromJob,
@@ -50,6 +60,21 @@ const COMPUTE_KEY = "farmslicer.compute";
 const GROUP_KEY = "farmslicer.group";
 /** Browser slices keep the model in this browser instead of uploading it. */
 const KEEP_LOCAL_KEY = "farmslicer.keepLocal";
+/** The last "Print on" chosen in this browser (printTargets.ts `Target`). */
+const TARGET_KEY = "farmslicer.slice.target";
+
+/** The last target chosen in this browser, if it's still one of the farm's. */
+function lastTarget(printers: TargetPrinter[]): Target | null {
+  let t: Target | null;
+  try {
+    t = JSON.parse(localStorage.getItem(TARGET_KEY) ?? "null") as Target | null;
+  } catch {
+    return null;
+  }
+  if (t?.kind === "printer" && printers.some((p) => p.id === t.id)) return t;
+  if (t?.kind === "type" && typeGroups(printers).some((g) => g.model === t.model && g.nozzle === t.nozzle)) return t;
+  return null;
+}
 
 /** Changes are saved to the tab's draft once they settle for this long. */
 const DRAFT_SAVE_MS = 800;
@@ -65,6 +90,8 @@ interface FilamentSlot {
 
 interface SliceSettings {
   printerId: string;
+  /** No printer, but any of the model and nozzle (printTargets.ts). */
+  anyOfType?: boolean;
   modelChoice: string;
   nozzleChoice: string;
   plateChoice: string;
@@ -76,7 +103,6 @@ interface SliceSettings {
   overrides: Record<string, string>;
   supports: SupportSettings;
   materialsChoice: { part: string; value: SupportMaterials } | null;
-  routing: string;
   groupChoice: string;
   projectChoice: string;
   newProjectName: string;
@@ -304,6 +330,9 @@ export default function SlicePage() {
   const [processes, setProcesses] = useState<ProfileEntry[]>([]);
   const [filaments, setFilaments] = useState<ProfileEntry[]>([]);
   const [printerId, setPrinterId] = useState("");
+  // With no printer: whether "any printer of this model and nozzle" was chosen
+  // (else no particular printer).
+  const [anyOfType, setAnyOfType] = useState(false);
   const [machineModels, setMachineModels] = useState<MachineModel[]>([]);
   const [modelChoice, setModelChoice] = useState("");
   const [nozzleChoice, setNozzleChoice] = useState("");
@@ -342,7 +371,6 @@ export default function SlicePage() {
   // What the page chose by itself (for the defaults-changed report).
   const proposedPicks = useRef<{ process?: string; filament?: string }>({});
   const [resolvedConfig, setResolvedConfig] = useState<Record<string, string> | null>(null);
-  const [routing, setRouting] = useState("auto");
   const [groupChoice, setGroupChoice] = useState(() => localStorage.getItem(GROUP_KEY) ?? "");
   const me = useJson<MeGroups>("/api/me").data;
   const chargeable = me?.chargeable ?? [];
@@ -444,6 +472,7 @@ export default function SlicePage() {
         if (fromJob && (state.from !== fromJob || files.length === 0)) return;
         const s = state.settings as Partial<SliceSettings>;
         if (s.printerId !== undefined) setPrinterId(s.printerId);
+        if (s.anyOfType !== undefined) setAnyOfType(s.anyOfType);
         if (s.modelChoice !== undefined) setModelChoice(s.modelChoice);
         if (s.nozzleChoice !== undefined) setNozzleChoice(s.nozzleChoice);
         if (s.plateChoice !== undefined) setPlateChoice(s.plateChoice);
@@ -458,7 +487,6 @@ export default function SlicePage() {
         if (s.slots) setSlots(s.slots);
         if (s.firstColor !== undefined) setFirstColor(s.firstColor);
         if (s.heightChanges) setHeightChanges(s.heightChanges);
-        if (s.routing) setRouting(s.routing);
         if (s.groupChoice !== undefined) setGroupChoice(s.groupChoice);
         // ?project= in the address says which project; else the draft's.
         if (s.projectChoice !== undefined && !new URLSearchParams(window.location.search).has("project"))
@@ -516,6 +544,7 @@ export default function SlicePage() {
 
   const settings: SliceSettings = {
     printerId,
+    anyOfType,
     modelChoice,
     nozzleChoice,
     plateChoice,
@@ -530,7 +559,6 @@ export default function SlicePage() {
     slots,
     firstColor,
     heightChanges,
-    routing,
     groupChoice,
     projectChoice,
     newProjectName,
@@ -625,15 +653,19 @@ export default function SlicePage() {
         const printer = printers.find((p) => p.id === inputs.printer_id);
         setPrinterId(printer ? printer.id : "");
         const owner = machineModels.find((m) => Object.values(m.variants).includes(inputs.machine));
+        const ownNozzle = owner ? (Object.entries(owner.variants).find(([, v]) => v === inputs.machine)?.[0] ?? "") : "";
         if (owner) {
           setModelChoice(owner.name);
-          setNozzleChoice(Object.entries(owner.variants).find(([, v]) => v === inputs.machine)?.[0] ?? "");
+          setNozzleChoice(ownNozzle);
         }
+        // No printer: any of its model and nozzle, when the farm has several.
+        setAnyOfType(
+          !printer && !!owner && typeGroups(printers).some((g) => g.model === owner.name && g.nozzle === ownNozzle),
+        );
         if (inputs.process) setProcess(inputs.process);
         if (inputs.filaments[0]) setFilament(inputs.filaments[0]);
         if (inputs.bed_type) setPlateChoice(inputs.bed_type);
         setColor(inputs.color ?? "");
-        if (inputs.routing) setRouting(inputs.routing);
         if (inputs.group_id) setGroupChoice(inputs.group_id);
       }
       const saved: Record<string, string> = (() => {
@@ -715,7 +747,11 @@ export default function SlicePage() {
   }, [printers, printersLoaded, machineModels]);
 
   const selectedPrinter = printers.find((p) => p.id === printerId);
-  const model = selectedPrinter?.machine_profile ?? (modelChoice || offeredModels[0]?.name || "");
+  // A chosen printer is the one it prints on; otherwise any that fits.
+  const routing = selectedPrinter ? "lock" : "auto";
+  // No model chosen: the farm's most common printer.
+  const model =
+    selectedPrinter?.machine_profile ?? (modelChoice || targetGroups(printers)[0]?.model || offeredModels[0]?.name || "");
   const modelInfo = machineModels.find((m) => m.name === model);
   const nozzleOptions = useMemo(
     () => (modelInfo ? modelInfo.nozzle_diameters.filter((n) => n in modelInfo.variants) : []),
@@ -745,6 +781,27 @@ export default function SlicePage() {
     : nozzleOptions.includes(nozzleChoice)
       ? nozzleChoice
       : defaultNozzle(model);
+
+  const target = currentTarget(printerId, anyOfType, model, nozzle);
+  const forWhom = targetPhrase(target, printers, model);
+
+  // Nothing chosen in this tab yet: the farm's only kind of printer, else
+  // the last target chosen here (when it still exists). Once per page, as
+  // soon as the printers and the tab's draft are in (set while rendering:
+  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
+  const [autoPicked, setAutoPicked] = useState(false);
+  if (!autoPicked && printersLoaded && draftLoaded) {
+    setAutoPicked(true);
+    if (!fromJob && !printerId && !anyOfType) {
+      const pick = soleTarget(printers) ?? lastTarget(printers);
+      if (pick?.kind === "printer") setPrinterId(pick.id);
+      else if (pick?.kind === "type") {
+        setAnyOfType(true);
+        setModelChoice(pick.model);
+        setNozzleChoice(pick.nozzle);
+      }
+    }
+  }
 
   // Build plate: the chosen printer's, else what most of the farm's printers
   // of this model carry, else textured PEI (what Bambu printers ship with).
@@ -897,9 +954,19 @@ export default function SlicePage() {
   // here left them empty when the machine stayed the same (the reload never
   // ran), and the job went out with no profiles.
   const [equipmentError, setEquipmentError] = useState("");
-  const handlePrinterChange = (id: string) => {
-    setPrinterId(id);
+  const handleTargetChange = (t: Target) => {
     setEquipmentError("");
+    localStorage.setItem(TARGET_KEY, JSON.stringify(t));
+    if (t.kind === "printer") {
+      setPrinterId(t.id);
+      setAnyOfType(false);
+      return;
+    }
+    setPrinterId("");
+    setAnyOfType(t.kind === "type");
+    // No particular printer keeps the model and nozzle it was slicing for.
+    setModelChoice(t.kind === "type" ? t.model : model);
+    setNozzleChoice(t.kind === "type" ? t.nozzle : nozzle);
   };
 
   // Someone swapped the selected printer's plate or nozzle: record it on
@@ -1419,76 +1486,80 @@ export default function SlicePage() {
             </p>
           )}
 
-          <label>
-            Printer
-            <select
-              value={printerId}
-              onChange={(e) => handlePrinterChange(e.target.value)}
-            >
-              <option value="">Any available</option>
-              {printers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="target-field">
+            <span className="field-label" id="print-on-label">
+              Print on
+            </span>
+            <TargetPicker
+              printers={printers}
+              statuses={statuses ?? []}
+              target={target}
+              onChange={handleTargetChange}
+              model={model}
+              nozzle={nozzle}
+              disabled={slicing}
+              labelId="print-on-label"
+            />
+            {target.kind === "none" && printers.length > 0 && (
+              <p className="hint">
+                Choosing one matches the slice to its nozzle, plate, and filament.
+              </p>
+            )}
+          </div>
 
           <div className="machine-row">
-            <label>
-              Model
-              <select
-                value={model}
-                disabled={!!selectedPrinter}
-                onChange={(e) => {
-                  setModelChoice(e.target.value);
-                  setNozzleChoice("");
-                }}
-              >
-                {selectedPrinter &&
-                  !offeredModels.some((m) => m.name === selectedPrinter.machine_profile) && (
-                    <option value={selectedPrinter.machine_profile}>
-                      {selectedPrinter.machine_profile}
-                    </option>
+            {target.kind === "none" && (
+              <label>
+                Model
+                <select
+                  value={model}
+                  onChange={(e) => {
+                    setModelChoice(e.target.value);
+                    setNozzleChoice("");
+                  }}
+                >
+                  {[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => (
+                    <optgroup key={vendor} label={vendor}>
+                      {offeredModels
+                        .filter((m) => m.vendor_display === vendor)
+                        .map((m) => (
+                          <option key={m.name} value={m.name}>
+                            {m.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            )}
+            {/* Any of a model: the nozzle is part of the choice. A printer: its own. */}
+            {target.kind !== "type" && (
+              <label>
+                Nozzle
+                <select
+                  value={nozzle}
+                  disabled={
+                    selectedPrinter
+                      ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
+                      : nozzleOptions.length < 2
+                  }
+                  onChange={(e) =>
+                    selectedPrinter
+                      ? void saveEquipment({ nozzle_diameter: e.target.value })
+                      : setNozzleChoice(e.target.value)
+                  }
+                >
+                  {selectedPrinter && !nozzleOptions.includes(nozzle) && (
+                    <option value={nozzle}>{nozzle ? `${nozzle} mm` : "—"}</option>
                   )}
-                {[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => (
-                  <optgroup key={vendor} label={vendor}>
-                    {offeredModels
-                      .filter((m) => m.vendor_display === vendor)
-                      .map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-            <label>
-              Nozzle
-              <select
-                value={nozzle}
-                disabled={
-                  selectedPrinter
-                    ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
-                    : nozzleOptions.length < 2
-                }
-                onChange={(e) =>
-                  selectedPrinter
-                    ? void saveEquipment({ nozzle_diameter: e.target.value })
-                    : setNozzleChoice(e.target.value)
-                }
-              >
-                {selectedPrinter && !nozzleOptions.includes(nozzle) && (
-                  <option value={nozzle}>{nozzle ? `${nozzle} mm` : "—"}</option>
-                )}
-                {nozzleOptions.map((n) => (
-                  <option key={n} value={n}>
-                    {n} mm
-                  </option>
-                ))}
-              </select>
-            </label>
+                  {nozzleOptions.map((n) => (
+                    <option key={n} value={n}>
+                      {n} mm
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <label>
             Build plate
@@ -1815,17 +1886,6 @@ export default function SlicePage() {
           />
 
           <label>
-            Routing
-            <select
-              value={routing}
-              onChange={(e) => setRouting(e.target.value)}
-            >
-              <option value="auto">Auto-assign printer</option>
-              <option value="lock">Lock to selected printer</option>
-            </select>
-          </label>
-
-          <label>
             Group
             <select
               value={groupId}
@@ -1960,7 +2020,11 @@ export default function SlicePage() {
             onClick={() => void handleSlice()}
           >
             {slicing ? <span className="spinner" aria-hidden="true" /> : <Icon name={sameSlice ? "layers" : "slice"} />}
-            {slicing ? (progress ? "Slicing in browser…" : "Submitting…") : sameSlice ? "Show slice" : "Slice"}
+            {slicing
+              ? progress
+                ? `Slicing${forWhom ? ` for ${forWhom}` : ""} in this browser…`
+                : "Submitting…"
+              : `${sameSlice ? "Show slice" : "Slice"}${forWhom ? ` for ${forWhom}` : ""}`}
           </button>
           {sameSlice && !slicing && !offBed && (
             <p className="hint slice-again">

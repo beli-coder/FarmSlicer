@@ -1218,7 +1218,7 @@ sent to browsers.
 3. JAVASCRIPT PACKAGES (in the web app's bundle)
 ================================================================================
 
-69 packages.
+81 packages.
 
   @babel/runtime@7.29.2
       MIT  [T259]
@@ -1226,206 +1226,242 @@ sent to browsers.
   @dimforge/rapier3d-compat@0.12.0
       Apache-2.0  [Apache-2.0] [T260]
       https://rapier.rs
+  @internationalized/date@3.12.4
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum/tree/main/packages/@internationalized/date
+  @internationalized/number@3.6.10
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
+  @internationalized/string@3.2.10
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
   @mediapipe/tasks-vision@0.10.17
-      Apache-2.0  [T261]
+      Apache-2.0  [T262]
       http://mediapipe.dev
   @monogrid/gainmap-js@3.4.0
-      MIT  [T262]
+      MIT  [T263]
       https://github.com/MONOGRID/gainmap-js#readme
   @react-three/drei@10.7.7
-      MIT  [T263]
+      MIT  [T264]
       https://github.com/pmndrs/drei
   @react-three/fiber@9.6.1
-      MIT  [T264]
-      https://github.com/pmndrs/react-three-fiber#readme
-  @remix-run/route-pattern@0.22.1
       MIT  [T265]
+      https://github.com/pmndrs/react-three-fiber#readme
+  @react-types/shared@3.37.1
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
+  @remix-run/route-pattern@0.22.1
+      MIT  [T266]
       https://github.com/remix-run/remix/tree/main/packages/route-pattern#readme
   @simplewebauthn/browser@14.0.0
-      MIT  [T266]
-      https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/browser#readme
-  @tweenjs/tween.js@23.1.3
       MIT  [T267]
+      https://github.com/MasterKale/SimpleWebAuthn/tree/master/packages/browser#readme
+  @swc/helpers@0.5.24
+      Apache-2.0  [Apache-2.0] [T268]
+      https://swc.rs
+  @tweenjs/tween.js@23.1.3
+      MIT  [T269]
       https://github.com/tweenjs/tween.js
   @types/draco3d@1.4.10
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/draco3d
   @types/offscreencanvas@2019.7.3
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/offscreencanvas
   @types/react-reconciler@0.28.9
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-reconciler
   @types/stats.js@0.17.4
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/stats.js
   @types/three@0.187.0
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/three
   @types/webxr@0.5.24
-      MIT  [T268]
+      MIT  [T270]
       https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webxr
   @use-gesture/core@10.3.1
-      MIT  [T269]
+      MIT  [T271]
       https://use-gesture.netlify.app
   @use-gesture/react@10.3.1
-      MIT  [T269]
+      MIT  [T271]
       https://use-gesture.netlify.app
+  aria-hidden@1.2.6
+      MIT  [T272]
+      https://github.com/theKashey/aria-hidden#readme
   base64-js@1.5.1
-      MIT  [T270]
+      MIT  [T273]
       https://github.com/beatgammit/base64-js
   bidi-js@1.0.3
-      MIT  [T271]
+      MIT  [T274]
       https://github.com/lojjic/bidi-js.git
   buffer@6.0.3
-      MIT  [T272]
+      MIT  [T275]
       https://github.com/feross/buffer
   camera-controls@3.1.2
-      MIT  [T273]
+      MIT  [T276]
       yomotsu/camera-controls
+  client-only@0.0.1
+      MIT  [T277]
+      https://reactjs.org/
+  clsx@2.1.1
+      MIT  [T278]
+      lukeed/clsx
   cookie-es@3.1.1
-      MIT  [T274]
+      MIT  [T279]
       unjs/cookie-es
   cross-env@7.0.3
-      MIT  [T275]
+      MIT  [T280]
       https://github.com/kentcdodds/cross-env#readme
   cross-spawn@7.0.6
-      MIT  [T276]
+      MIT  [T281]
       https://github.com/moxystudio/node-cross-spawn
   detect-gpu@5.0.70
-      MIT  [T277]
+      MIT  [T282]
       https://github.com/pmndrs/detect-gpu#readme
   draco3d@1.5.7
-      Apache-2.0  [T278]
+      Apache-2.0  [T283]
       https://github.com/google/draco.git
   fflate@0.6.10
-      MIT  [T279]
+      MIT  [T284]
       https://101arrowz.github.io/fflate
   fflate@0.8.3
-      MIT  [T280]
+      MIT  [T285]
       https://101arrowz.github.io/fflate
   glsl-noise@0.0.0
-      MIT  [T281]
+      MIT  [T286]
       git://github.com/hughsk/glsl-noise.git
   hls.js@1.6.16
-      Apache-2.0  [T282]
+      Apache-2.0  [T287]
       https://github.com/video-dev/hls.js
   ieee754@1.2.1
-      BSD-3-Clause  [T283]
+      BSD-3-Clause  [T288]
       git://github.com/feross/ieee754.git
   immediate@3.0.6
-      MIT  [T284]
+      MIT  [T289]
       git://github.com/calvinmetcalf/immediate.git
   is-promise@2.2.2
-      MIT  [T285]
+      MIT  [T290]
       https://github.com/then/is-promise.git
   isexe@2.0.0
-      ISC  [T286]
+      ISC  [T291]
       https://github.com/isaacs/isexe#readme
   its-fine@2.0.0
-      MIT  [T287]
+      MIT  [T292]
       https://github.com/pmndrs/its-fine
   lie@3.3.0
-      MIT  [T288]
+      MIT  [T293]
       https://github.com/calvinmetcalf/lie.git
   maath@0.10.8
-      MIT  [T289]
+      MIT  [T277]
       https://www.npmjs.com/package/maath
   meshline@3.3.1
-      MIT  [T290]
+      MIT  [T294]
       https://github.com/pmndrs/meshline#readme
   meshoptimizer@1.1.1
-      MIT  [T291]
+      MIT  [T295]
       https://github.com/zeux/meshoptimizer
   path-key@3.1.1
-      MIT  [T292]
+      MIT  [T296]
       sindresorhus/path-key
   potpack@1.0.2
-      ISC  [T293]
+      ISC  [T297]
       https://mapbox.github.io/potpack/
   promise-worker-transferable@1.0.4
       Apache-2.0  [Apache-2.0]
       https://github.com/terikon/promise-worker-transferable#readme
   react@19.3.1
-      MIT  [T294]
+      MIT  [T298]
       https://react.dev/
+  react-aria@3.54.0
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
+  react-aria-components@1.23.0
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
   react-dom@19.3.1
-      MIT  [T294]
+      MIT  [T298]
       https://react.dev/
   react-router@8.5.1
-      MIT  [T295]
+      MIT  [T299]
       https://github.com/remix-run/react-router
+  react-stately@3.52.0
+      Apache-2.0  [Apache-2.0] [T261]
+      https://github.com/adobe/react-spectrum
   react-use-measure@2.1.7
-      MIT  [T296]
+      MIT  [T300]
       https://github.com/pmndrs/react-use-measure
   require-from-string@2.0.2
-      MIT  [T297]
+      MIT  [T301]
       floatdrop/require-from-string
   scheduler@0.27.0
-      MIT  [T294]
+      MIT  [T298]
       https://react.dev/
   scheduler@0.28.0
-      MIT  [T294]
+      MIT  [T298]
       https://react.dev/
   shebang-command@2.0.0
-      MIT  [T298]
+      MIT  [T302]
       kevva/shebang-command
   shebang-regex@3.0.0
-      MIT  [T292]
+      MIT  [T296]
       sindresorhus/shebang-regex
   stats-gl@2.4.2
-      MIT  [T299]
+      MIT  [T303]
       https://github.com/RenaudRohlinger/stats-gl
   stats.js@0.17.0
-      MIT  [T300]
+      MIT  [T304]
       https://github.com/mrdoob/stats.js
   suspend-react@0.1.3
-      MIT  [T301]
+      MIT  [T305]
       https://github.com/pmndrs/suspend-react#readme
   three@0.170.0
-      MIT  [T302]
+      MIT  [T306]
       https://threejs.org/
   three@0.187.0
-      MIT  [T303]
+      MIT  [T307]
       https://threejs.org/
   three-mesh-bvh@0.8.3
-      MIT  [T304]
+      MIT  [T308]
       https://github.com/gkjohnson/three-mesh-bvh#readme
   three-stdlib@2.36.1
-      MIT  [T305]
+      MIT  [T309]
       https://github.com/pmndrs/three-stdlib
   troika-three-text@0.52.4
-      MIT  [T306]
+      MIT  [T310]
       https://github.com/protectwise/troika.git
   troika-three-utils@0.52.4
-      MIT  [T306]
+      MIT  [T310]
       https://github.com/protectwise/troika.git
   troika-worker-utils@0.52.0
-      MIT  [T306]
+      MIT  [T310]
       https://github.com/protectwise/troika.git
+  tslib@2.8.1
+      0BSD  [T311]
+      https://www.typescriptlang.org/
   tunnel-rat@0.1.2
-      MIT  [T307]
+      MIT  [T312]
       https://github.com/pmndrs/tunnel-rat#readme
   use-sync-external-store@1.6.0
-      MIT  [T294]
+      MIT  [T298]
       https://github.com/facebook/react.git
   utility-types@3.11.0
-      MIT  [T308]
+      MIT  [T313]
       https://github.com/piotrwitek/utility-types
   webgl-constants@1.1.1
-      NOASSERTION  [T309]
+      NOASSERTION  [T314]
       https://www.npmjs.com/package/webgl-constants
   webgl-sdf-generator@1.1.1
-      MIT  [T271]
+      MIT  [T274]
       https://github.com/lojjic/webgl-sdf-generator.git
   which@2.0.2
-      ISC  [T286]
+      ISC  [T291]
       git://github.com/isaacs/node-which.git
   zustand@4.5.7
-      MIT  [T310]
+      MIT  [T315]
       https://github.com/pmndrs/zustand
   zustand@5.0.13
-      MIT  [T310]
+      MIT  [T315]
       https://github.com/pmndrs/zustand
 
 
@@ -15603,7 +15639,40 @@ END OF TERMS AND CONDITIONS
    limitations under the License.
 
 --------------------------------------------------------------------------------
-[T261] @mediapipe/tasks-vision@0.10.17
+[T261] @internationalized/date@3.12.4, @internationalized/number@3.6.10, @internationalized/string@3.2.10, @react-types/shared@3.37.1, react-aria@3.54.0, react-aria-components@1.23.0, react-stately@3.52.0
+--------------------------------------------------------------------------------
+
+--- LICENSE, after the Apache-2.0 terms ---
+
+END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2019 Adobe
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+--------------------------------------------------------------------------------
+[T262] @mediapipe/tasks-vision@0.10.17
 --------------------------------------------------------------------------------
 
 Copyright (c) mediapipe@google.com
@@ -15611,7 +15680,7 @@ Copyright (c) mediapipe@google.com
 Licensed under Apache-2.0; see the standard text of Apache-2.0 at the end of this file.
 
 --------------------------------------------------------------------------------
-[T262] @monogrid/gainmap-js@3.4.0
+[T263] @monogrid/gainmap-js@3.4.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15639,7 +15708,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T263] @react-three/drei@10.7.7
+[T264] @react-three/drei@10.7.7
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15667,7 +15736,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T264] @react-three/fiber@9.6.1
+[T265] @react-three/fiber@9.6.1
 --------------------------------------------------------------------------------
 
 Copyright (c) Paul Henschel (https://github.com/drcmda)
@@ -15675,7 +15744,7 @@ Copyright (c) Paul Henschel (https://github.com/drcmda)
 Licensed under MIT; see the standard text of MIT at the end of this file.
 
 --------------------------------------------------------------------------------
-[T265] @remix-run/route-pattern@0.22.1
+[T266] @remix-run/route-pattern@0.22.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15703,7 +15772,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T266] @simplewebauthn/browser@14.0.0
+[T267] @simplewebauthn/browser@14.0.0
 --------------------------------------------------------------------------------
 
 --- LICENSE.md ---
@@ -15728,7 +15797,40 @@ OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T267] @tweenjs/tween.js@23.1.3
+[T268] @swc/helpers@0.5.24
+--------------------------------------------------------------------------------
+
+--- LICENSE, after the Apache-2.0 terms ---
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Apache License to your work.
+
+   To apply the Apache License to your work, attach the following
+   boilerplate notice, with the fields enclosed by brackets "[]"
+   replaced with your own identifying information. (Don't include
+   the brackets!)  The text should be enclosed in the appropriate
+   comment syntax for the file format. We also recommend that a
+   file or class name and description of purpose be included on the
+   same "printed page" as the copyright notice for easier
+   identification within third-party archives.
+
+Copyright 2024 SWC contributors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+	http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+--------------------------------------------------------------------------------
+[T269] @tweenjs/tween.js@23.1.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15758,7 +15860,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T268] @types/draco3d@1.4.10, @types/offscreencanvas@2019.7.3, @types/react-reconciler@0.28.9, @types/stats.js@0.17.4, @types/three@0.187.0, @types/webxr@0.5.24
+[T270] @types/draco3d@1.4.10, @types/offscreencanvas@2019.7.3, @types/react-reconciler@0.28.9, @types/stats.js@0.17.4, @types/three@0.187.0, @types/webxr@0.5.24
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15786,7 +15888,7 @@ THE SOFTWARE.
     SOFTWARE
 
 --------------------------------------------------------------------------------
-[T269] @use-gesture/core@10.3.1, @use-gesture/react@10.3.1
+[T271] @use-gesture/core@10.3.1, @use-gesture/react@10.3.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15812,7 +15914,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T270] base64-js@1.5.1
+[T272] aria-hidden@1.2.6
+--------------------------------------------------------------------------------
+
+--- LICENSE ---
+
+MIT License
+
+Copyright (c) 2017 Anton Korzunov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+[T273] base64-js@1.5.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15840,7 +15970,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T271] bidi-js@1.0.3, webgl-sdf-generator@1.1.1
+[T274] bidi-js@1.0.3, webgl-sdf-generator@1.1.1
 --------------------------------------------------------------------------------
 
 --- LICENSE.txt ---
@@ -15869,7 +15999,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T272] buffer@6.0.3
+[T275] buffer@6.0.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15897,7 +16027,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T273] camera-controls@3.1.2
+[T276] camera-controls@3.1.2
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15925,7 +16055,29 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T274] cookie-es@3.1.1
+[T277] client-only@0.0.1, maath@0.10.8
+--------------------------------------------------------------------------------
+
+Licensed under MIT; see the standard text of MIT at the end of this file.
+
+--------------------------------------------------------------------------------
+[T278] clsx@2.1.1
+--------------------------------------------------------------------------------
+
+--- license ---
+
+MIT License
+
+Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+[T279] cookie-es@3.1.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15960,7 +16112,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T275] cross-env@7.0.3
+[T280] cross-env@7.0.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -15987,7 +16139,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T276] cross-spawn@7.0.6
+[T281] cross-spawn@7.0.6
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16015,7 +16167,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T277] detect-gpu@5.0.70
+[T282] detect-gpu@5.0.70
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16043,7 +16195,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T278] draco3d@1.5.7
+[T283] draco3d@1.5.7
 --------------------------------------------------------------------------------
 
 Copyright (c) Google Draco Team
@@ -16051,7 +16203,7 @@ Copyright (c) Google Draco Team
 Licensed under Apache-2.0; see the standard text of Apache-2.0 at the end of this file.
 
 --------------------------------------------------------------------------------
-[T279] fflate@0.6.10
+[T284] fflate@0.6.10
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16079,7 +16231,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T280] fflate@0.8.3
+[T285] fflate@0.8.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16107,7 +16259,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T281] glsl-noise@0.0.0
+[T286] glsl-noise@0.0.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16134,7 +16286,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T282] hls.js@1.6.16
+[T287] hls.js@1.6.16
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16169,7 +16321,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T283] ieee754@1.2.1
+[T288] ieee754@1.2.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16187,7 +16339,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 --------------------------------------------------------------------------------
-[T284] immediate@3.0.6
+[T289] immediate@3.0.6
 --------------------------------------------------------------------------------
 
 --- LICENSE.txt ---
@@ -16214,7 +16366,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T285] is-promise@2.2.2
+[T290] is-promise@2.2.2
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16240,7 +16392,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T286] isexe@2.0.0, which@2.0.2
+[T291] isexe@2.0.0, which@2.0.2
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16262,7 +16414,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T287] its-fine@2.0.0
+[T292] its-fine@2.0.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16290,7 +16442,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T288] lie@3.3.0
+[T293] lie@3.3.0
 --------------------------------------------------------------------------------
 
 --- license.md ---
@@ -16304,13 +16456,7 @@ The above copyright notice and this permission notice shall be included in all c
 **THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
 
 --------------------------------------------------------------------------------
-[T289] maath@0.10.8
---------------------------------------------------------------------------------
-
-Licensed under MIT; see the standard text of MIT at the end of this file.
-
---------------------------------------------------------------------------------
-[T290] meshline@3.3.1
+[T294] meshline@3.3.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16338,7 +16484,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T291] meshoptimizer@1.1.1
+[T295] meshoptimizer@1.1.1
 --------------------------------------------------------------------------------
 
 --- LICENSE.md ---
@@ -16366,7 +16512,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T292] path-key@3.1.1, shebang-regex@3.0.0
+[T296] path-key@3.1.1, shebang-regex@3.0.0
 --------------------------------------------------------------------------------
 
 --- license ---
@@ -16382,7 +16528,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T293] potpack@1.0.2
+[T297] potpack@1.0.2
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16404,7 +16550,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T294] react@19.3.1, react-dom@19.3.1, scheduler@0.27.0, scheduler@0.28.0, use-sync-external-store@1.6.0
+[T298] react@19.3.1, react-dom@19.3.1, scheduler@0.27.0, scheduler@0.28.0, use-sync-external-store@1.6.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16432,7 +16578,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T295] react-router@8.5.1
+[T299] react-router@8.5.1
 --------------------------------------------------------------------------------
 
 --- LICENSE.md ---
@@ -16462,7 +16608,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T296] react-use-measure@2.1.7
+[T300] react-use-measure@2.1.7
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16490,7 +16636,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T297] require-from-string@2.0.2
+[T301] require-from-string@2.0.2
 --------------------------------------------------------------------------------
 
 --- license ---
@@ -16518,7 +16664,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T298] shebang-command@2.0.0
+[T302] shebang-command@2.0.0
 --------------------------------------------------------------------------------
 
 --- license ---
@@ -16534,7 +16680,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T299] stats-gl@2.4.2
+[T303] stats-gl@2.4.2
 --------------------------------------------------------------------------------
 
 Copyright (c) Renaud ROHLINGER (https://github.com/RenaudRohlinger)
@@ -16542,7 +16688,7 @@ Copyright (c) Renaud ROHLINGER (https://github.com/RenaudRohlinger)
 Licensed under MIT; see the standard text of MIT at the end of this file.
 
 --------------------------------------------------------------------------------
-[T300] stats.js@0.17.0
+[T304] stats.js@0.17.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16570,7 +16716,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T301] suspend-react@0.1.3
+[T305] suspend-react@0.1.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16598,7 +16744,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T302] three@0.170.0
+[T306] three@0.170.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16626,7 +16772,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T303] three@0.187.0
+[T307] three@0.187.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16654,7 +16800,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T304] three-mesh-bvh@0.8.3
+[T308] three-mesh-bvh@0.8.3
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16682,7 +16828,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T305] three-stdlib@2.36.1
+[T309] three-stdlib@2.36.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16710,7 +16856,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T306] troika-three-text@0.52.4, troika-three-utils@0.52.4, troika-worker-utils@0.52.0
+[T310] troika-three-text@0.52.4, troika-three-utils@0.52.4, troika-worker-utils@0.52.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16739,7 +16885,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T307] tunnel-rat@0.1.2
+[T311] tslib@2.8.1
+--------------------------------------------------------------------------------
+
+--- LICENSE.txt ---
+
+Copyright (c) Microsoft Corporation.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+--------------------------------------------------------------------------------
+[T312] tunnel-rat@0.1.2
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16767,7 +16932,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T308] utility-types@3.11.0
+[T313] utility-types@3.11.0
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16795,7 +16960,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T309] webgl-constants@1.1.1
+[T314] webgl-constants@1.1.1
 --------------------------------------------------------------------------------
 
 --- LICENSE ---
@@ -16823,7 +16988,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
-[T310] zustand@4.5.7, zustand@5.0.13
+[T315] zustand@4.5.7, zustand@5.0.13
 --------------------------------------------------------------------------------
 
 --- LICENSE ---

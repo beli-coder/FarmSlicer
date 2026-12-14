@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-14",
+    date: "2026-12-14",
+    title: "Say where it prints before you slice",
+    highlights: [
+      "The Slice page starts with Print on: pick a printer, or any free printer of one model, and the slice matches its nozzle and plate. Each printer shows whether it's free, and the Slice button names what it's slicing for. If your farm has one kind of printer it's picked for you, and the page remembers your last choice. Not sure yet? No particular printer lets you pick a model and nozzle yourself.",
+    ],
+  },
+  {
     id: "2026-12-13",
     date: "2026-12-13",
     title: "Pick spools the way the AMS holds them",

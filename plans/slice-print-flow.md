@@ -181,17 +181,35 @@ outside only with 2+ chargeable groups) → Slice. No native selects and no
 
 ## Decisions already made (don't re-ask)
 
-- (none yet)
+- Scope: A now; B planned after A has been in use for a few weeks
+  (owner, 2026-12-14).
+- A target is **encouraged, not required**: slicing works without one
+  (the card asks "Choose a printer" and the Slice button names the model
+  it slices for). This replaces A1's "gate slicing" and A3's "Choose a
+  printer to slice" button (owner, 2026-12-14).
+- Ship in steps: A1+A3 → A2 → A4 → A5/A6 (owner, 2026-12-14).
 
 ## Open questions
 
-1. Scope: A now (A1–A6), B planned after A has been in use for a few
-   weeks? Recommendation: yes.
-2. Gate slicing (not viewing) on a chosen target? Recommendation: yes,
-   as A1 describes.
-3. Ship A in steps (A1+A3 → A2 → A4 → A5/A6) or one release?
-   Recommendation: steps; A1+A3 alone fixes the "sliced for the wrong
-   printer" report.
+(none)
+
+## Findings
+
+- The Slice page doesn't load over plain http on a LAN address
+  (`vite --host 10.255.x.x`): `crypto.randomUUID is not a function` in
+  `sliceDraft.ts` `tabDraftId` (not a secure context). Headless checks
+  polyfill it with an init script; localhost or https are fine.
+- The repo has no Prettier config and isn't Prettier-formatted: running
+  `prettier --write` on `Slice.tsx` reflowed ~1000 lines. Format only new
+  files, at 120 columns.
+- `react-aria-components` (1.23) is the first React Aria piece in the app
+  (`components/TargetPicker.tsx`): `DialogTrigger` + `Popover` + `ListBox`
+  with sections; style through `data-hovered` / `data-focused` /
+  `data-selected` / `data-focus-visible`.
+- `Slice.tsx` lint has two older `set-state-in-effect` errors and one
+  `exhaustive-deps` warning (lines near the profile reload and the
+  resolved config); the step-1 preselect avoids adding a third by setting
+  state while rendering, guarded by `autoPicked`.
 
 ## Neon review (2026-12-13)
 
@@ -210,5 +228,20 @@ server-only slice, so browser-kept models need no special case.
 
 - [x] Survey current flow
 - [x] Neon design review
-- [ ] User picks scope (open questions)
-- [ ] Build A
+- [x] User picks scope
+- [x] **Step 1: A1 + A3** — "Print on" card + popover
+  (`web/src/printTargets.ts`, unit-tested; `components/TargetPicker.tsx`):
+  printers (free first, state pill, time left), "Any <model> · <nozzle>"
+  for groups of 2+ ("2 of 3 free · plate"), "No particular printer" (the
+  Model/Nozzle selects). Model select only without a target; nozzle not
+  for a type. Routing select gone (a printer = `lock`, else `auto`).
+  Preselected: the farm's only kind of printer, else the last choice in
+  this browser (`farmslicer.slice.target`). Unset: the farm's most common
+  model. Slice button: "Slice for X1C-2" / "for any …" / "for <model>".
+  Checked headless (Playwright) at 1400 and 360 px against a stub server.
+- [ ] Step 2: A2 (one filament list, loaded spools first, `tray_info_idx`)
+- [ ] Step 3: A4 (re-target)
+- [ ] Step 4: A5 + A6 (Add to queue, quality labels, More settings,
+  no native selects)
+- [ ] A1 leftovers: access badges/denied printers before slicing (needs
+  access per printer in `/api/printers` or the statuses).
