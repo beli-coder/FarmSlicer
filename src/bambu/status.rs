@@ -287,6 +287,7 @@ fn tray(t: &Value, unit: Option<i64>, nozzle: Option<i64>) -> Option<Tray> {
             .filter(|c| c.len() >= 6)
             .map(|c| format!("#{}", &c[..6])),
         name: text(&t["tray_sub_brands"]),
+        filament_id: text(&t["tray_info_idx"]),
         remain,
         remain_g: remain.zip(weight).map(|(r, w)| (r * w + 50) / 100),
         nozzle_temp_min: int(&t["nozzle_temp_min"]),
@@ -422,7 +423,8 @@ mod tests {
             "print_error": 0, "bed_temper": 55.0, "bed_target_temper": 55.0,
             "device": {"extruder": {"info": [{"id": 0, "temp": (220 << 16) | 218}]}},
             "ams": {"tray_now": "255", "ams": [{"id": "0", "info": "2001", "humidity": "3",
-                "tray": [{"id": "2", "tray_type": "PLA", "tray_color": "0A0B0CFF", "remain": -1, "tray_weight": "1000"}]}]},
+                "tray": [{"id": "2", "tray_type": "PLA", "tray_color": "0A0B0CFF", "remain": -1, "tray_weight": "1000",
+                    "tray_info_idx": "GFA00", "tray_sub_brands": "PLA Basic"}]}]},
             "vt_tray": {"id": "254", "tray_type": "TPU", "tray_color": "000000FF", "remain": 37, "tray_weight": "1000"}
         });
         let s = summarize(true, None, None, &report);
@@ -434,6 +436,10 @@ mod tests {
         assert_eq!(s.ams[0].nozzle, None);
         assert_eq!(s.ams[0].trays[0].slot, 2);
         assert_eq!(s.ams[0].trays[0].color.as_deref(), Some("#0A0B0C"));
+        // What the spool is, for matching it to a profile.
+        assert_eq!(s.ams[0].trays[0].filament_id.as_deref(), Some("GFA00"));
+        assert_eq!(s.ams[0].trays[0].name.as_deref(), Some("PLA Basic"));
+        assert_eq!(s.external[0].filament_id, None);
         assert_eq!((s.ams[0].trays[0].remain, s.ams[0].trays[0].remain_g), (None, None));
         assert_eq!(s.external[0].slot, 254);
         // Percent of the spool's weight, in grams.

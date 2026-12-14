@@ -17,6 +17,7 @@ const tray = (slot: number, unit: number | null, index: number, material: string
   material,
   color: null,
   name: null,
+  filament_id: null,
   remain: null,
   remain_g: null,
   nozzle_temp_min: null,

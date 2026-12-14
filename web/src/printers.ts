@@ -140,6 +140,8 @@ export interface Tray {
   material: string | null;
   color: string | null;
   name: string | null;
+  /** The profiles' `filament_id` for it ("GFA00"), when the printer says (Bambu `tray_info_idx`). */
+  filament_id: string | null;
   /** Percent left, when the AMS knows (Bambu RFID spools). */
   remain: number | null;
   /** Grams left, when the AMS knows the spool's weight too. */

@@ -45,6 +45,9 @@ pub struct Tray {
     /// `#RRGGBB`
     pub color: Option<String>,
     pub name: Option<String>,
+    /// The filament's id as profiles name it (`filament_id`, Bambu's
+    /// `tray_info_idx`: "GFA00" = Bambu PLA Basic), when the printer says.
+    pub filament_id: Option<String>,
     /// Percent left, when the AMS knows (Bambu RFID spools).
     pub remain: Option<i64>,
     /// Grams left: `remain` of the spool's weight, when the AMS knows both.

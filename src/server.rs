@@ -236,6 +236,11 @@ async fn list_filaments(
                     v["support"] = json!(info.support);
                     v["soluble"] = json!(info.soluble);
                     v["tray_material"] = json!(info.tray_material);
+                    // Matches a loaded spool's `filament_id` (the Slice page's
+                    // loaded filaments).
+                    if !info.filament_id.is_empty() {
+                        v["filament_id"] = json!(info.filament_id);
+                    }
                 }
                 v
             })

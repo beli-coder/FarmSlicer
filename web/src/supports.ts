@@ -21,6 +21,8 @@ export interface FilamentOption {
   tray_material?: string;
   /** From the farm's filament prices. */
   price_per_kg?: number;
+  /** The id a loaded spool reports for it ("GFA00"; Bambu `tray_info_idx`). */
+  filament_id?: string;
 }
 
 /** How the part's supports are printed. */

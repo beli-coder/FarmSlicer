@@ -79,6 +79,9 @@ pub struct FilamentInfo {
     /// Which nozzles of a dual-nozzle printer may print it
     /// (`filament_printable`): bit 0 the left, bit 1 the right; 3 = either.
     pub printable: u8,
+    /// `filament_id`: the id printers report for a loaded spool ("GFA00"),
+    /// "" when the profile has none.
+    pub filament_id: String,
 }
 
 impl ProfileStore {
@@ -273,7 +276,8 @@ impl ProfileStore {
             material.clone()
         };
         let printable = first("filament_printable").parse().ok().filter(|&p: &u8| p & 3 != 0).unwrap_or(3);
-        let info = FilamentInfo { material, support, soluble, tray_material, printable };
+        let filament_id = first("filament_id");
+        let info = FilamentInfo { material, support, soluble, tray_material, printable, filament_id };
         self.filament_info.lock().unwrap().insert(name.to_string(), info.clone());
         Some(info)
     }
@@ -885,7 +889,8 @@ mod tests {
             "filament_type": ["PET-CF"], "filament_printable": ["2"]
         }));
         write(&root, "BBL/filament/Bambu PLA @BBL H9.json", json!({
-            "type": "filament", "name": "Bambu PLA @BBL H9", "instantiation": "true", "filament_type": ["PLA"]
+            "type": "filament", "name": "Bambu PLA @BBL H9", "instantiation": "true", "filament_type": ["PLA"],
+            "filament_id": "GFA00"
         }));
         let store = ProfileStore::load(&root);
         assert_eq!(store.machine_model("Bambu Lab H9").map(|m| m.nozzles), Some(2));
@@ -898,6 +903,9 @@ mod tests {
         // Right nozzle only; unset = either.
         assert_eq!(store.filament_info("Bambu PET-CF @BBL H9").map(|f| f.printable), Some(2));
         assert_eq!(store.filament_info("Bambu PLA @BBL H9").map(|f| f.printable), Some(3));
+        // The id a loaded spool reports for it; none set = "".
+        assert_eq!(store.filament_info("Bambu PLA @BBL H9").map(|f| f.filament_id), Some("GFA00".into()));
+        assert_eq!(store.filament_info("Bambu PET-CF @BBL H9").map(|f| f.filament_id), Some(String::new()));
         std::fs::remove_dir_all(&root).ok();
     }
 

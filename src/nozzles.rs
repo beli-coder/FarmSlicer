@@ -249,6 +249,7 @@ mod tests {
                     material: Some((*material).into()),
                     color: Some((*color).into()),
                     name: None,
+                    filament_id: None,
                     remain: None,
                     remain_g: None,
                     nozzle_temp_min: None,
