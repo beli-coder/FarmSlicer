@@ -226,6 +226,29 @@ check(r.status === 201 && r.json?.local_models === 1, "older pages' model_name s
 r = await jobForm(alice, [["source", "browser"], model(CUBE, "cube.stl"), ["local_models", "[]"], ["model_name", "x.stl"]]);
 check(r.status === 400, "uploaded and local models don't mix", json(r));
 
+// ---- sliced again for other printers ----------------------------------------------
+const family = [];
+for (const from of [null, 0, 1]) {
+  r = await jobForm(alice, [["source", "browser"], model(CUBE, "cube.stl"), ...(from === null ? [] : [["retargeted_from", family[from]]])]);
+  check(r.status === 201, `family job ${family.length + 1} made`, json(r));
+  family.push(r.json?.id);
+}
+const alsoIds = (j) => (j?.also_sliced_for ?? []).map((a) => a.id).join(",");
+r = await alice.get(`/api/jobs/${family[2]}`);
+check(r.json?.retargeted_from === family[0], "a re-target of a re-target points at the first", json(r));
+check(alsoIds(r.json) === `${family[0]},${family[1]}`, "and lists the others, oldest first", json(r));
+r = await alice.get(`/api/jobs/${family[0]}`);
+check(r.json?.retargeted_from === null && alsoIds(r.json) === `${family[1]},${family[2]}`, "the first lists its re-targets", json(r));
+r = await jobForm(bob, [["source", "browser"], model(CUBE, "cube.stl"), ["retargeted_from", family[0]]]);
+check(r.status === 400, "nobody re-targets a job they can't see", json(r));
+await alice.post(`/api/jobs/${family[0]}/cancel`);
+r = await alice.call("DELETE", `/api/jobs/${family[0]}`);
+check(r.status === 204, "the first can be deleted", json(r));
+r = await alice.get(`/api/jobs/${family[2]}`);
+check(r.json?.retargeted_from === family[1] && alsoIds(r.json) === family[1], "the next oldest leads the family then", json(r));
+r = await alice.get(`/api/jobs/${family[1]}`);
+check(r.json?.retargeted_from === null && alsoIds(r.json) === family[2], "pointing at nothing itself", json(r));
+
 // ---- refusals leave nothing behind ------------------------------------------------
 let before = (await alice.get("/api/jobs")).json.length;
 for (const [label, fields] of [

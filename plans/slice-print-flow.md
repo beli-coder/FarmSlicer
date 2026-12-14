@@ -195,6 +195,16 @@ outside only with 2+ chargeable groups) → Slice. No native selects and no
 
 ## Findings
 
+- Headless checks that slice need a secure context: over
+  `http://10.255.x.x` `crypto.subtle` is missing ("Cannot read properties
+  of undefined (reading 'digest')" in `fileDigest`). The scripts reach Vite
+  through a localhost TCP proxy (`net.createServer` piping to the LAN
+  address), which is secure.
+- Before step 3, changing machine on the Slice page reset the quality to
+  0.20mm Standard and the filament to basic PLA whenever the names were
+  per machine ("@BBL X1C" vs "@BBL A1"): the material was lost.
+- The go auto-slice is an effect that calls `handleSlice` (state set in an
+  effect): suppressed with a reason; the URL asks for it once loaded.
 - The Slice page doesn't load over plain http on a LAN address
   (`vite --host 10.255.x.x`): `crypto.randomUUID is not a function` in
   `sliceDraft.ts` `tabDraftId` (not a secure context). Headless checks
@@ -210,6 +220,16 @@ outside only with 2+ chargeable groups) → Slice. No native selects and no
   `exhaustive-deps` warning (lines near the profile reload and the
   resolved config); the step-1 preselect avoids adding a third by setting
   state while rendering, guarded by `autoPicked`.
+
+## Step 3 design change (2026-12-14)
+
+The mapping lives in the web app only (`retarget.ts`), not in a Rust
+`retarget?dry_run` endpoint: the Slice page already holds the target's
+profile lists and loaded spools, and the bed-fit check needs the models'
+geometry, which only the Slice page has loaded. So SendDialog's confirm
+says what will happen (that printer, its loaded spools, same parts and
+settings) and the per-setting change list shows on the Slice page while
+it slices; slice history makes going back free.
 
 ## Neon review (2026-12-13)
 
@@ -251,7 +271,27 @@ server-only slice, so browser-kept models need no special case.
   (`printer_id`, also from Job and Jobs pages) with those trays when
   they're still loaded. Checked headless against a stub server with
   mocked statuses.
-- [ ] Step 3: A4 (re-target)
+- [ ] **Step 3: A4 (re-target)** — current: built and checked, Neon copy
+  review, then commit
+  - [x] `web/src/retarget.ts` (pure, unit-tested): process by name stem,
+    then layer height (Standard first); filament: a spool loaded on the
+    target of the same material, else the same profile name for the new
+    machine, else that material's generic, else the maker's default of it.
+  - [x] Slice page: every machine change remaps process and filaments with
+    it (today it falls back to 0.20mm Standard and basic PLA, losing the
+    material); the reslice note lists what changed.
+  - [x] `/slice?from=<job>&printer=<id>[&go=1]`: load the job for that
+    printer; `go` slices once everything is loaded and the parts fit,
+    else says why and waits.
+  - [x] SendDialog: "Slice for A1-1" on rows that don't fit (inline
+    confirm: Slice for X / Edit first / Back); "Use its spools" where the
+    printer has none of a filament's material opens the Slice page for it
+    without slicing (the mapping never switches material by itself, so
+    re-slicing alone would change nothing: Neon caught it). Copy reviewed
+    by Neon (2026-12-14).
+  - [x] Server: `jobs.retargeted_from`, sent by the Slice page when the
+    printer or machine differs from the source job; Job page "Also sliced
+    for: A1-1, H2D-1". e2e test.
 - [ ] Step 4: A5 + A6 (Add to queue, quality labels, More settings,
   no native selects)
 - [ ] A1 leftovers: access badges/denied printers before slicing (needs

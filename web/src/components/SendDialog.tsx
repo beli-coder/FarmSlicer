@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { apiJson, useAuth } from "../auth";
 import { errorText } from "../api";
 import GcodeCheckDetails from "./GcodeCheck";
@@ -81,6 +82,9 @@ export default function SendDialog({
   const [acknowledged, setAcknowledged] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  // A printer to slice it again for (asked inline before going).
+  const [retarget, setRetarget] = useState<Target | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +130,19 @@ export default function SendDialog({
     usable.find((t) => t.printer_id === preferPrinter) ??
     usable[0];
   const waits = !!selected && waitsOn(selected);
+  // The Slice page with this job for another printer (Slice.tsx `printer`).
+  const sliceFor = (t: Target) =>
+    `/slice?from=${encodeURIComponent(jobId)}&printer=${encodeURIComponent(t.printer_id)}`;
+  // A printer that reports its spools but has none of a filament's material.
+  const lacksLoaded = (t: Target) => {
+    const loaded = loadedTrays(t.status);
+    return (
+      !t.incompatible &&
+      !!t.capabilities?.filament_mapping &&
+      loaded.length > 0 &&
+      (currentPlate?.filaments ?? []).some((f) => !loaded.some((tr) => sameMaterial(tr, f.material)))
+    );
+  };
   const trays = loadedTrays(selected?.status);
   // The user's choice here, else the spools picked when slicing (still
   // loaded), else the server's suggestion.
@@ -209,7 +226,30 @@ export default function SendDialog({
         {loadError && <p className="printer-error">{loadError}</p>}
         {!data && !loadError && <p className="hint">Loading printers…</p>}
 
-        {data && currentPlate && (
+        {data && currentPlate && retarget && (
+          <div className="send-retarget">
+            <h4>Slice for {retarget.name}?</h4>
+            <p>
+              Keeps your parts, layout, and custom settings, and slices for {retarget.machine_profile} (
+              {retarget.nozzle_diameter} mm nozzle) with its profiles and the spools it has loaded where the material
+              matches. The Slice page opens, slices it, and shows what changed.
+            </p>
+            {retarget.incompatible && <p className="hint">Can't print as-is: {retarget.incompatible}.</p>}
+            <div className="modal-actions">
+              <button className="btn-sm" onClick={() => setRetarget(null)}>
+                ← Back
+              </button>
+              <button className="btn-sm" onClick={() => navigate(sliceFor(retarget))}>
+                Edit first
+              </button>
+              <button className="btn-primary btn-inline" onClick={() => navigate(`${sliceFor(retarget)}&go=1`)}>
+                Slice for {retarget.name}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {data && currentPlate && !retarget && (
           <>
             <div className="send-plate">
               {currentPlate.has_thumbnail && (
@@ -279,9 +319,22 @@ export default function SendDialog({
                         </span>
                       )}
                     </span>
-                    <span className={`printer-state tone-${tone}`}>
-                      <span className={`status-dot status-${tone}`} />
-                      {label}
+                    <span className="target-side">
+                      <span className={`printer-state tone-${tone}`}>
+                        <span className={`status-dot status-${tone}`} />
+                        {label}
+                      </span>
+                      {!closed(t) && t.incompatible && (
+                        <button type="button" className="btn-sm btn-ghost" onClick={() => setRetarget(t)}>
+                          Slice for {t.name}
+                        </button>
+                      )}
+                      {/* Its spools are of other materials: pick from them on the Slice page. */}
+                      {!closed(t) && lacksLoaded(t) && (
+                        <button type="button" className="btn-sm btn-ghost" onClick={() => navigate(sliceFor(t))}>
+                          Use its spools
+                        </button>
+                      )}
                     </span>
                   </label>
                 );

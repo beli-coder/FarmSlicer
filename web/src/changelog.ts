@@ -27,6 +27,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       "The Slice page starts with Print on: pick a printer, or any free printer of one model, and the slice matches its nozzle and plate. Each printer shows whether it's free, and the Slice button names what it's slicing for. If your farm has one kind of printer it's picked for you, and the page remembers your last choice. Not sure yet? No particular printer lets you pick a model and nozzle yourself.",
       "Choosing a filament is one searchable list now: the spools loaded on the printer you're slicing for come first, with what's left on each, and picking one sets its colour too. If a filament isn't loaded there, the page says so and can switch you to a printer that has it. Print then starts with that printer and those trays already chosen.",
+      "Slice it again for another printer, right from Print: your parts and settings carry over to that printer's own profiles and the spools it has loaded, and the Slice page shows what changed. A printer without the right spools offers Use its spools, to pick from what it has. Job pages link to the same parts sliced for other printers.",
+      "Switching printers on the Slice page now keeps your quality and material instead of resetting them.",
     ],
   },
   {

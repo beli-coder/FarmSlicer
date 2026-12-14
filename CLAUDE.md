@@ -621,7 +621,16 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   choice of materials is `web/src/supports.ts`, unit-tested), overrides,
   **Compute** selector (Auto / Server / This browser), re-slicing
   (`?from=<job>`), what it proposed (`proposed`), models kept in the
-  browser (`web/src/localModels.ts`, IndexedDB)
+  browser (`web/src/localModels.ts`, IndexedDB). Plan:
+  `plans/slice-print-flow.md`. "Print on" first
+  (`web/src/printTargets.ts`, `components/TargetPicker.tsx`); one
+  filament list, the target's loaded spools first (`web/src/filaments.ts`:
+  spool → profile, notes; `components/FilamentPicker.tsx`); every machine
+  change moves the picks onto its profiles (`web/src/retarget.ts`: twins
+  by name, layer height, material, loaded spools; all unit-tested).
+  Re-target: `?from=<job>&printer=<id>[&go=1]` (SendDialog's "Slice for
+  X"), recorded as `jobs.retargeted_from` (the family's first job; the
+  Job page's "Also sliced for")
 - `web/src/sliceHistory.ts` (pure, `web/test/slice-history.test.ts`) +
   `web/src/sliceCache.ts` — the Slice page's recent slices, kept in this
   browser (IndexedDB `farmslicer-slices`, its own DB: `slices` by the

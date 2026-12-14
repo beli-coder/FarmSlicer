@@ -127,6 +127,9 @@ pub struct Job {
     /// the user's browser.
     pub model_count: i64,
     pub local_models: i64,
+    /// The job this one was sliced again from for another printer: the
+    /// first of their family (`Db::job_family`).
+    pub retargeted_from: Option<String>,
 }
 
 /// One of a job's source models (table `job_models`).
@@ -709,6 +712,15 @@ impl Db {
             if conn.prepare(&format!("SELECT {col} FROM jobs LIMIT 0")).is_err() {
                 conn.execute_batch(&format!("ALTER TABLE jobs ADD COLUMN {col} TEXT;")).ok();
             }
+        }
+        // The job this one was sliced again from for another printer (the
+        // first of the family: every re-target of it points there).
+        if conn.prepare("SELECT retargeted_from FROM jobs LIMIT 0").is_err() {
+            conn.execute_batch(
+                "ALTER TABLE jobs ADD COLUMN retargeted_from TEXT REFERENCES jobs(id) ON DELETE SET NULL;
+                 CREATE INDEX IF NOT EXISTS jobs_retargeted_from ON jobs(retargeted_from);",
+            )
+            .expect("failed to add jobs.retargeted_from");
         }
 
         Db { conn: Mutex::new(conn) }
@@ -1336,7 +1348,8 @@ impl Db {
                 j.package_path, j.package_json, j.placement_json,
                 j.inputs_json, j.proposed_json, j.plate_json, j.nozzle_plan_json,
                 (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id),
-                (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id AND m.path = '')
+                (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id AND m.path = ''),
+                j.retargeted_from
          FROM jobs j
          LEFT JOIN printers p ON j.printer_id = p.id
          LEFT JOIN users u ON j.user_id = u.id
@@ -1377,6 +1390,7 @@ impl Db {
             nozzle_plan_json: row.get(30)?,
             model_count: row.get(31)?,
             local_models: row.get(32)?,
+            retargeted_from: row.get(33)?,
         })
     }
 
@@ -1445,6 +1459,28 @@ impl Db {
             params![id, bytes],
         )
         .ok();
+    }
+
+    /// A job and the others sliced from the same one for other printers,
+    /// oldest first (`root` = the first of them).
+    pub fn job_family(&self, root: &str) -> Vec<Job> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{} WHERE j.id = ?1 OR j.retargeted_from = ?1 ORDER BY j.created_at, j.rowid",
+                Self::JOB_SELECT
+            ))
+            .unwrap();
+        stmt.query_map(params![root], Self::job_from_row)
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+    }
+
+    pub fn set_job_retargeted_from(&self, id: &str, root: &str) {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("UPDATE jobs SET retargeted_from = ?2 WHERE id = ?1", params![id, root])
+            .unwrap();
     }
 
     pub fn get_job(&self, id: &str) -> Option<Job> {
@@ -1568,6 +1604,15 @@ impl Db {
         files.extend(gcode_path);
         files.extend(package_path);
         tx.execute("DELETE FROM slices WHERE job_id = ?1", params![id]).ok()?;
+        // The first of a re-target family goes: the next oldest leads it.
+        tx.execute(
+            "UPDATE jobs SET retargeted_from = (SELECT id FROM jobs WHERE retargeted_from = ?1
+                                                 ORDER BY created_at, rowid LIMIT 1)
+             WHERE retargeted_from = ?1",
+            params![id],
+        )
+        .ok()?;
+        tx.execute("UPDATE jobs SET retargeted_from = NULL WHERE retargeted_from = id", []).ok()?;
         tx.execute("DELETE FROM jobs WHERE id = ?1", params![id]).ok()?;
         tx.commit().ok()?;
         files.retain(|f| !f.is_empty());

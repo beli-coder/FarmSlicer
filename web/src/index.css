@@ -3044,8 +3044,33 @@ a.card:hover {
 }
 
 .target-disabled {
-  opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Dimmed, all but the offer to slice it for that printer. */
+.target-disabled > :not(.target-side),
+.target-disabled .printer-state {
+  opacity: 0.55;
+}
+
+.target-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+}
+
+.target-side .btn-sm {
+  white-space: nowrap;
+}
+
+/* Slicing the job again for another printer: asked inline (SendDialog). */
+.send-retarget h4 {
+  margin: 0 0 0.5rem;
+}
+
+.send-retarget p {
+  margin: 0 0 0.75rem;
 }
 
 .target-main {

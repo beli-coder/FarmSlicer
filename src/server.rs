@@ -513,7 +513,18 @@ async fn get_job(
     Extension(CurrentUser(user)): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let (job, _, _) = visible_job(&state, &user, &id)?;
+    let (job, tree, viewer) = visible_job(&state, &user, &id)?;
+    // The same parts sliced for other printers (re-targets of one job).
+    let also: Vec<Value> = state
+        .db
+        .job_family(job.retargeted_from.as_deref().unwrap_or(&job.id))
+        .into_iter()
+        .filter(|j| j.id != job.id && viewer.can_see_job(&tree, j))
+        .map(|j| {
+            let machine = job_inputs(&j).map(|i| i.machine).unwrap_or_default();
+            json!({ "id": j.id, "status": j.status, "printer_name": j.printer_name, "machine": machine, "created_at": j.created_at })
+        })
+        .collect();
     let models: Vec<Value> = state
         .db
         .job_models(&id)
@@ -533,6 +544,7 @@ async fn get_job(
     v["plate"] = if plates.several() { Value::Null } else { json!(plates.plates[0]) };
     v["plates"] = json!(plates.plates);
     v["nozzle_plan"] = job.nozzle_plan_json.as_deref().and_then(|p| serde_json::from_str(p).ok()).unwrap_or(Value::Null);
+    v["also_sliced_for"] = json!(also);
     Ok(Json(v))
 }
 
@@ -871,6 +883,8 @@ fn model_extension(file_name: &str) -> String {
 ///   placement, from older pages still.
 /// - `proposed`: what the page proposed before the user changed anything
 ///   (JSON object; kept for the defaults-changed report).
+/// - `retargeted_from`: the job these parts were sliced from before, for
+///   another printer (one the caller can see); stored as its family's first.
 async fn create_job(
     State(state): State<Arc<AppState>>,
     Extension(CurrentUser(user)): Extension<CurrentUser>,
@@ -895,6 +909,7 @@ async fn create_job(
     let mut proposed_str = String::new();
     let mut height_str = String::new();
     let mut project_str = String::new();
+    let mut retargeted_str = String::new();
 
     while let Some(field) = multipart.next_field().await.map_err(|e| bad(&e))? {
         let name = field.name().unwrap_or("").to_string();
@@ -931,6 +946,7 @@ async fn create_job(
             "plate" | "plates" => plate_str = text.trim().to_string(),
             "proposed" => proposed_str = text.trim().to_string(),
             "project" => project_str = text.trim().to_string(),
+            "retargeted_from" => retargeted_str = text.trim().to_string(),
             "source" => inputs.source = text,
             "local_models" => {
                 let list: Vec<LocalModel> =
@@ -982,6 +998,15 @@ async fn create_job(
 
     // The group the job is charged to, and every quota on the way.
     let (tree, viewer) = groups_api::context(&state, &user);
+    // Sliced again for another printer: the family's first job.
+    let retargeted_root = if retargeted_str.is_empty() {
+        None
+    } else {
+        match state.db.get_job(&retargeted_str) {
+            Some(j) if viewer.can_see_job(&tree, &j) => Some(j.retargeted_from.unwrap_or(j.id)),
+            _ => return Err(bad(&"retargeted_from: job not found")),
+        }
+    };
     match &inputs.group_id {
         // A key's own group: its maker (an admin or the group's manager) may.
         Some(g) if scope.as_ref().is_some_and(|s| s.group_id.as_deref() == Some(g.as_str()))
@@ -1065,6 +1090,9 @@ async fn create_job(
     );
     for (i, m) in models.iter().enumerate() {
         state.db.add_job_model(&job.id, i as i64, &m.name, &m.path, m.bytes, m.sha256.as_deref());
+    }
+    if let Some(root) = &retargeted_root {
+        state.db.set_job_retargeted_from(&job.id, root);
     }
     state.db.set_job_inputs(
         &job.id,

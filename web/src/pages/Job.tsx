@@ -47,6 +47,8 @@ interface Job {
   inputs: { machine: string; process: string; filaments: string[] } | null;
   /** Dual-nozzle printers: which nozzle each filament was given, and why; null = the slicer chose. */
   nozzle_plan: NozzlePlan | null;
+  /** The same parts sliced for other printers (re-targets of one job), oldest first. */
+  also_sliced_for?: { id: string; status: string; printer_name: string | null; machine: string }[];
 }
 
 const SOURCES: Record<Job["source"], string> = {
@@ -191,6 +193,20 @@ export default function JobPage() {
       </div>
 
       <dl className="job-facts">
+        {(job.also_sliced_for?.length ?? 0) > 0 && (
+          <div>
+            <dt>Also sliced for</dt>
+            <dd>
+              {job.also_sliced_for!.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ", "}
+                  <Link to={`/jobs/${a.id}`}>{a.printer_name ?? (a.machine.replace(/ \d+(\.\d+)? nozzle$/, "") || "a job")}</Link>
+                  {a.status !== "done" && ` (${a.status})`}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
         {profiles.length > 0 && (
           <div>
             <dt>Profiles</dt>

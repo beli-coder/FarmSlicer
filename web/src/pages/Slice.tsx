@@ -35,12 +35,11 @@ import {
   filamentDisplayName,
   filamentNotes,
   loadedSpools,
-  materialType,
-  materialVariant,
-  pickDefaultFilament,
   printerSpools,
   type FilamentNote,
+  type PrinterSpools,
 } from "../filaments";
+import { mapFilament, mapProcess, retargetChanges, type RetargetChange } from "../retarget";
 import {
   defaultSupportMaterials,
   jobFilaments,
@@ -249,6 +248,79 @@ interface ProfileEntry extends FilamentOption {
   description?: string;
 }
 
+/** What the page has picked that is named per machine. */
+interface Picks {
+  process: string;
+  filament: string;
+  firstColor: string;
+  firstSpool: SpoolRef | null;
+  slots: FilamentSlot[];
+  materials: { part: string; value: SupportMaterials } | null;
+}
+
+/**
+ * The picks on another machine's profiles (retarget.ts): the same names
+ * where it has them, else their twins, taking a spool `spools` have
+ * loaded where the material matches (`preferLoaded`: even over keeping a
+ * profile this machine has). A spool on `printerId` sets its colour and
+ * tray. The first filament always gets one (the page's default).
+ */
+function mapPicks(
+  picks: Picks,
+  processes: ProfileEntry[],
+  filaments: ProfileEntry[],
+  spools: PrinterSpools[],
+  printerId: string | null,
+  maker: string,
+  preferLoaded: boolean,
+): Picks {
+  const loaded = loadedSpools(spools, filaments, maker);
+  const one = (name: string, color: string, spool: SpoolRef | null) => {
+    const m = mapFilament(name, filaments, loaded, maker, preferLoaded);
+    if (!m) return { name, color, spool };
+    const place = printerId ? m.spool?.places.find((x) => x.printer.id === printerId) : undefined;
+    if (place && m.spool)
+      return {
+        name: m.name,
+        color: m.spool.color ? m.spool.color.toUpperCase() : color,
+        spool: { printerId: place.printer.id, slot: place.tray.slot },
+      };
+    // The same profile and no spool of it: as it was.
+    if (m.name === name) return { name, color, spool };
+    return { name: m.name, color, spool: null };
+  };
+  const first = one(picks.filament, picks.firstColor, picks.firstSpool);
+  const slots = picks.slots.map((x) => {
+    if (!x.name) return x;
+    const r = one(x.name, x.color, x.spool ?? null);
+    return { name: r.name, color: r.color, spool: r.spool ?? undefined };
+  });
+  // A support choice made for this part follows it.
+  let materials = picks.materials;
+  if (materials && materials.part === picks.filament) {
+    const v = materials.value;
+    const twin = (name: string) => (name ? (mapFilament(name, filaments, [], maker)?.name ?? name) : name);
+    materials = {
+      part: first.name,
+      value: v.mode === "separate" ? { mode: "separate", interface: twin(v.interface), base: twin(v.base) } : v,
+    };
+  }
+  return {
+    process: mapProcess(picks.process, processes) ?? picks.process,
+    filament: first.name,
+    firstColor: first.color,
+    firstSpool: first.spool,
+    slots,
+    materials,
+  };
+}
+
+const getProfiles = async (kind: "processes" | "filaments", machine: string): Promise<ProfileEntry[]> => {
+  const r = await fetch(`/api/profiles/${kind}?machine=${encodeURIComponent(machine)}`);
+  if (!r.ok) throw new Error(`${kind} for ${machine}: HTTP ${r.status}`);
+  return r.json();
+};
+
 /** Overrides the Supports section owns (Quick Settings leaves them out). */
 const SUPPORT_KEYS = [
   "enable_support",
@@ -400,6 +472,20 @@ export default function SlicePage() {
   const fromJob = searchParams.get("from");
   const [initialPlate, setInitialPlate] = useState<{ key: string; files: File[]; plates: PlateLayout[] | null } | null>(null);
   const [reslice, setReslice] = useState<{ name: string; error?: string } | null>(null);
+  // Slicing it again for another printer (SendDialog's "Slice for X":
+  // ?from=<job>&printer=<id>[&go=1]). `printer` is applied once and dropped
+  // from the URL; `go` slices once everything has loaded, then goes too.
+  const toPrinter = searchParams.get("printer");
+  const go = searchParams.get("go") === "1";
+  const [retargetNote, setRetargetNote] = useState<{ printer: string; changes: RetargetChange[] } | null>(null);
+  // The ?from= job and what it was made for: a slice of it for another
+  // printer or machine records it (`retargeted_from`).
+  const [source, setSource] = useState<{ jobId: string; printerId: string | null; machine: string } | null>(null);
+  // The machine whose profile lists are loaded.
+  const [listsFor, setListsFor] = useState("");
+  // The plate on the page when a re-target started loading its own.
+  const [goFrom, setGoFrom] = useState<{ layout: PlateState | null } | null>(null);
+  const layoutRef = useRef<PlateState | null>(null);
 
   // Work in progress (sliceDraft.ts): this tab's draft is restored when the
   // page opens, saved as things change, and saved again before an update
@@ -577,7 +663,7 @@ export default function SlicePage() {
   const machineModelsLoaded = machineModels.length > 0;
   useEffect(() => {
     if (!fromJob || !printersLoaded || !machineModelsLoaded || !draftLoaded) return;
-    if (loadedFrom === fromJob) return;
+    if (loadedFrom === fromJob && !toPrinter) return;
     let stale = false;
     (async () => {
       const res = await fetch(`/api/jobs/${encodeURIComponent(fromJob)}`);
@@ -599,8 +685,11 @@ export default function SlicePage() {
       }
       if (stale) return;
       const inputs = job.inputs;
+      const to = toPrinter ? printers.find((p) => p.id === toPrinter) : undefined;
+      if (toPrinter && !to) throw new Error("the printer to slice it for isn't there any more");
+      setSource({ jobId: fromJob, printerId: inputs?.printer_id ?? null, machine: inputs?.machine ?? "" });
       if (inputs) {
-        const printer = printers.find((p) => p.id === inputs.printer_id);
+        const printer = to ?? printers.find((p) => p.id === inputs.printer_id);
         setPrinterId(printer ? printer.id : "");
         const owner = machineModels.find((m) => Object.values(m.variants).includes(inputs.machine));
         const ownNozzle = owner ? (Object.entries(owner.variants).find(([, v]) => v === inputs.machine)?.[0] ?? "") : "";
@@ -612,8 +701,6 @@ export default function SlicePage() {
         setAnyOfType(
           !printer && !!owner && typeGroups(printers).some((g) => g.model === owner.name && g.nozzle === ownNozzle),
         );
-        if (inputs.process) setProcess(inputs.process);
-        if (inputs.filaments[0]) setFilament(inputs.filaments[0]);
         if (inputs.bed_type) setPlateChoice(inputs.bed_type);
         if (inputs.group_id) setGroupChoice(inputs.group_id);
       }
@@ -631,24 +718,69 @@ export default function SlicePage() {
         type: saved.support_type ?? null,
         buildPlateOnly: saved.support_on_build_plate_only === undefined ? null : saved.support_on_build_plate_only === "1",
       });
-      if (inputs?.filaments[0])
-        setMaterialsChoice({ part: inputs.filaments[0], value: materialsFromJob(inputs.filaments, saved) });
       // The model's filaments: all but those only supports used.
       if (inputs) {
         const supportOnly = new Set(
           [saved.support_interface_filament, saved.support_filament].map(Number).filter((n) => n > 1),
         );
-        setSlots(
-          inputs.filaments
+        let picks: Picks = {
+          process: inputs.process,
+          filament: inputs.filaments[0] ?? "",
+          firstColor: inputs.colours?.[0] ?? "",
+          firstSpool: null,
+          slots: inputs.filaments
             .map((name, i) => ({ name, color: inputs.colours?.[i] ?? "" }))
             .filter((_, i) => i > 0 && !supportOnly.has(i + 1)),
-        );
-        setFirstColor(inputs.colours?.[0] ?? "");
+          materials: inputs.filaments[0]
+            ? { part: inputs.filaments[0], value: materialsFromJob(inputs.filaments, saved) }
+            : null,
+        };
+        // For another printer: its profiles, and its spools where they match.
+        if (to) {
+          const machine = printerProfile(to, machineModels);
+          const vendor = machineModels.find((m) => m.name === to.machine_profile)?.vendor_display ?? "";
+          const [procs, fils, sts] = await Promise.all([
+            getProfiles("processes", machine),
+            getProfiles("filaments", machine),
+            fetch("/api/printers/status").then((r) => {
+              if (!r.ok) throw new Error(`printer statuses: HTTP ${r.status}`);
+              return r.json() as Promise<PrinterStatus[]>;
+            }),
+          ]);
+          if (stale) return;
+          const mapped = mapPicks(picks, procs, fils, printerSpools([to], sts), to.id, vendor.split(" ")[0] ?? "", true);
+          const names = (x: Picks) => ({ process: x.process, filaments: [x.filament, ...x.slots.map((y) => y.name)] });
+          setRetargetNote({ printer: to.name, changes: retargetChanges(names(picks), names(mapped)) });
+          picks = mapped;
+        } else setRetargetNote(null);
+        if (picks.process) setProcess(picks.process);
+        if (picks.filament) setFilament(picks.filament);
+        setFirstColor(picks.firstColor);
+        setFirstSpool(picks.firstSpool);
+        setSlots(picks.slots);
+        setMaterialsChoice(picks.materials);
         setHeightChanges(inputs.height_changes ?? []);
       }
       setOverrides(Object.fromEntries(Object.entries(saved).filter(([k]) => !SUPPORT_KEYS.includes(k))));
-      setInitialPlate({ key: fromJob, files, plates: job.plates ?? (job.plate ? [job.plate] : null) });
+      setInitialPlate({
+        key: to ? `${fromJob}>${to.id}` : fromJob,
+        files,
+        plates: job.plates ?? (job.plate ? [job.plate] : null),
+      });
       setLoadedFrom(fromJob);
+      if (to) {
+        setGoFrom({ layout: layoutRef.current });
+        setSliced(null);
+        setView("prepare");
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("printer");
+            return next;
+          },
+          { replace: true },
+        );
+      }
     })().catch((err) => {
       if (!stale) setReslice((r) => ({ name: r?.name ?? "this job", error: err instanceof Error ? err.message : String(err) }));
     });
@@ -657,7 +789,7 @@ export default function SlicePage() {
     };
     // Load once per job; the setters and lists it reads are settled by then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromJob, printersLoaded, machineModelsLoaded, draftLoaded, loadedFrom]);
+  }, [fromJob, toPrinter, printersLoaded, machineModelsLoaded, draftLoaded, loadedFrom]);
 
   const engineVariant = engineManifest ? pickVariant(engineManifest) : null;
   const browserAvailable =
@@ -958,6 +1090,19 @@ export default function SlicePage() {
     }
   };
 
+  // The picks as they are now, for the profile lists arriving later.
+  const pickState = useRef<{ picks: Picks; spools: PrinterSpools[]; printerId: string; maker: string } | null>(null);
+  useEffect(() => {
+    pickState.current = {
+      picks: { process, filament, firstColor, firstSpool, slots, materials: materialsChoice },
+      spools: targetSpools,
+      printerId,
+      maker,
+    };
+    layoutRef.current = layout;
+  });
+  // Another machine: its profiles, and the picks moved onto them (the same
+  // ones where it has them, else their twins; retarget.ts).
   useEffect(() => {
     if (!resolvedMachine) {
       setProcesses([]);
@@ -967,52 +1112,25 @@ export default function SlicePage() {
     // A slower answer for a machine chosen before must not overwrite the
     // current machine's profiles.
     let stale = false;
-    fetch(
-      `/api/profiles/processes?machine=${encodeURIComponent(resolvedMachine)}`,
-    )
-      .then((r) => r.json())
-      .then((data: ProfileEntry[]) => {
-        if (stale) return;
-        setProcesses(data);
-        if (data.length > 0 && !data.some((p) => p.name === process)) {
-          const standard = data.find((p) => p.name.includes("0.20mm"));
-          setProcess(standard?.name ?? data[0].name);
-          proposedPicks.current.process = standard?.name ?? data[0].name;
-        }
+    Promise.all([getProfiles("processes", resolvedMachine), getProfiles("filaments", resolvedMachine)])
+      .then(([procs, fils]) => {
+        if (stale || !pickState.current) return;
+        setProcesses(procs);
+        setFilaments(fils);
+        setListsFor(resolvedMachine);
+        const { picks, spools, printerId: on, maker: by } = pickState.current;
+        const next = mapPicks(picks, procs, fils, spools, on || null, by, false);
+        // What the page chose by itself (the defaults-changed report).
+        if (next.process !== picks.process) proposedPicks.current.process = next.process;
+        if (next.filament !== picks.filament) proposedPicks.current.filament = next.filament;
+        setProcess(next.process);
+        setFilament(next.filament);
+        setFirstColor(next.firstColor);
+        setFirstSpool(next.firstSpool);
+        setSlots(next.slots);
+        setMaterialsChoice(next.materials);
       })
-      .catch(() => {});
-    fetch(
-      `/api/profiles/filaments?machine=${encodeURIComponent(resolvedMachine)}`,
-    )
-      .then((r) => r.json())
-      .then((data: ProfileEntry[]) => {
-        if (stale) return;
-        setFilaments(data);
-        // A filament this machine also has stays chosen (a job sliced
-        // again, a nozzle change), with its material and variant; else PLA.
-        const kept = data.find((f) => f.name === filament);
-        const types = [...new Set(data.map((f) => materialType(f.name)))];
-        const defaultType = kept ? materialType(kept.name) : types.includes("PLA") ? "PLA" : types[0] ?? "";
-        // Else the maker's basic one of that material, without fibres.
-        const ofType = data.filter((f) => materialType(f.name) === defaultType);
-        const variants = [...new Set(ofType.map((f) => materialVariant(f.name)))];
-        const defaultVariant = kept
-          ? materialVariant(kept.name)
-          : variants.includes("Standard")
-            ? "Standard"
-            : variants[0] ?? "";
-        const filtered = ofType.filter((f) => materialVariant(f.name) === defaultVariant);
-        if (filtered.length > 0 && !filtered.some((f) => f.name === filament)) {
-          const basic = pickDefaultFilament(filtered, maker);
-          if (basic) {
-            setFilament(basic.name);
-            proposedPicks.current.filament = basic.name;
-          }
-        } else if (kept) {
-          proposedPicks.current.filament = kept.name;
-        }
-      })
-      .catch(() => {});
+      .catch((err) => console.error(`Couldn't load the profiles for ${resolvedMachine}:`, err));
     return () => {
       stale = true;
     };
@@ -1051,6 +1169,9 @@ export default function SlicePage() {
     formData.append("overrides", JSON.stringify(jobOverrides));
     if (groupId) formData.append("group_id", groupId);
     if (layout) formData.append("plates", JSON.stringify({ plates: layout.plates }));
+    // The ?from= job's parts sliced for another printer or machine.
+    if (source && (printerId !== (source.printerId ?? "") || resolvedMachine !== source.machine))
+      formData.append("retargeted_from", source.jobId);
     // Every model becomes an item of the project, as many as are on the plates.
     if (projectChoice === "new" && newProjectName.trim()) {
       formData.append("project", JSON.stringify({ new: { name: newProjectName.trim() } }));
@@ -1072,7 +1193,7 @@ export default function SlicePage() {
       }),
     );
     return formData;
-  }, [routing, printerId, resolvedMachine, process, filament, plate, jobOverrides, groupId, layout, projectChoice, newProjectName, supportPlan, defaultNozzle, model, defaultPlate, defaultMaterials, jobColours, heightChanges]);
+  }, [routing, printerId, resolvedMachine, process, filament, plate, jobOverrides, groupId, layout, projectChoice, newProjectName, supportPlan, defaultNozzle, model, defaultPlate, defaultMaterials, jobColours, heightChanges, source]);
 
   // What a slice now would be made from (sliceHistory.ts): the job form's
   // choices, the models by digest, the resolved profile, the dual-nozzle
@@ -1337,6 +1458,35 @@ export default function SlicePage() {
   };
   const supportThreshold = Number(profileValue("support_threshold_angle")) || 0;
   const offBed = !!layout && (layout.fit !== "inside" || layout.overlaps);
+  // `go`: the re-target's plate is on the page (the viewer reported it),
+  // its profiles are loaded and resolved: slice, unless parts don't fit
+  // (the plate says which).
+  const goReady =
+    go &&
+    !toPrinter &&
+    !!goFrom &&
+    !!layout &&
+    layout !== goFrom.layout &&
+    layout.files.length === (initialPlate?.files.length ?? -1) &&
+    listsFor === resolvedMachine &&
+    resolvedConfig?.print_settings_id === process &&
+    !slicing;
+  useEffect(() => {
+    if (!goReady) return;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("go");
+        return next;
+      },
+      { replace: true },
+    );
+    // Slicing is the effect: the URL asked for it once the page had loaded.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!offBed) void handleSlice();
+    // Once per go; handleSlice reads the page as it is then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goReady]);
   const partCount = layout?.plates.reduce((n, p) => n + p.objects.length, 0) ?? 0;
   const plateCount = Math.max(1, layout?.plates.length ?? 1);
 
@@ -1416,7 +1566,13 @@ export default function SlicePage() {
             <p className={`hint reslice-note ${reslice.error ? "bad" : ""}`}>
               {reslice.error
                 ? `Can't slice ${reslice.name} again: ${reslice.error}`
-                : `Slicing ${reslice.name} again: its parts and settings are loaded. Change what you like; it becomes a new job.`}
+                : retargetNote
+                  ? `${offBed ? "Some parts don't fit this printer's plate: move them, then slice. " : ""}Loaded ${reslice.name} for ${retargetNote.printer}: the same parts and settings, on this printer's profiles. ${
+                      retargetNote.changes.length
+                        ? retargetNote.changes.map((c) => `${c.what}: ${c.from} → ${c.to}.`).join(" ")
+                        : "Nothing else changed."
+                    }`
+                  : `Slicing ${reslice.name} again: its parts and settings are loaded. Change what you like; it becomes a new job.`}
             </p>
           )}
 

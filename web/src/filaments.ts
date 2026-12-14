@@ -86,7 +86,7 @@ export function offerOrder<F extends { name: string }>(list: F[], maker: string)
 export const filamentDisplayName = (name: string) => name.replace(/@.*$/, "").trim();
 
 /** What a profile prints as on a printer ("PLA", "PLA-S"), upper-case. */
-const trayMaterialOf = (f: FilamentOption) => (f.tray_material ?? f.material ?? materialType(f.name)).toUpperCase();
+export const trayMaterialOf = (f: FilamentOption) => (f.tray_material ?? f.material ?? materialType(f.name)).toUpperCase();
 
 const norm = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 
