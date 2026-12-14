@@ -506,6 +506,15 @@ export function loadedTrays(status: PrinterStatus | null | undefined): Tray[] {
   return [...status.ams.flatMap((u) => u.trays), ...status.external].filter((t) => t.material);
 }
 
+/** A suggested AMS mapping with the trays picked when slicing put back where
+ *  they're still loaded (`prefer`: a tray slot per filament, null = no pick). */
+export function withPickedTrays(mapping: number[], prefer: (number | null)[], trays: Tray[]): number[] {
+  return mapping.map((slot, i) => {
+    const picked = prefer[i];
+    return picked != null && trays.some((t) => t.slot === picked) ? picked : slot;
+  });
+}
+
 /** A tray holds the material a filament was sliced for (case aside). Empty trays hold nothing. */
 export function sameMaterial(t: Tray, material: string): boolean {
   return !!t.material && t.material.trim().toUpperCase() === material.trim().toUpperCase();

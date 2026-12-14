@@ -22,6 +22,8 @@ import { useServerLiveSlice } from "../components/preview/useLiveSlice";
 interface Job {
   id: string;
   model_name: string;
+  /** The printer it was sliced for. */
+  printer_id?: string | null;
   status: string;
   progress: number;
   progress_message: string | null;
@@ -383,6 +385,7 @@ export default function JobPage() {
         <SendDialog
           jobId={job.id}
           jobName={job.model_name}
+          preferPrinter={job.printer_id}
           onClose={() => setSending(false)}
           onSent={() => {
             setSending(false);

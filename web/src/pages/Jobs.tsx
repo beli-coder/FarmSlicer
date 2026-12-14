@@ -327,6 +327,7 @@ export default function JobsPage() {
         <SendDialog
           jobId={sending.id}
           jobName={sending.model_name}
+          preferPrinter={sending.printer_id}
           onClose={() => setSending(null)}
           onSent={() => {
             setSending(null);

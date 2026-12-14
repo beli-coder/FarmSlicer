@@ -1563,6 +1563,107 @@ a.card:hover {
   border-color: var(--error);
 }
 
+/* One filament: its profile and where it comes from; Change opens the
+   list (components/FilamentPicker.tsx). */
+.filament-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.filament-field .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.filament-field .filament-slots {
+  margin-bottom: 0;
+}
+
+.filament-field .hint.warn {
+  margin: 0;
+}
+
+.filament-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filament-pick[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.filament-pick[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.filament-pick[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.filament-pick-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.filament-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.filament-pick-main .hint {
+  font-size: 0.78rem;
+}
+
+.filament-slot-support {
+  padding-left: 1.6rem;
+}
+
+.filament-swatch {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+.filament-search {
+  display: flex;
+  padding: 0.5rem 0.5rem 0;
+}
+
+.filament-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.filament-popover-note {
+  margin: 0.5rem 0.75rem 0;
+}
+
+.target-option.is-current {
+  background: var(--tone-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 /* Ctrl-drag in the viewer: the box that selects the parts inside it. */
 .select-box {
   position: absolute;

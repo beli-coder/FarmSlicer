@@ -8,6 +8,7 @@ import {
   formatCost,
   formatMinutes,
   loadedTrays,
+  withPickedTrays,
   nozzleName,
   sameMaterial,
   trayShort,
@@ -46,11 +47,18 @@ const OPTION_LABELS: [keyof PrintOptions, string, string][] = [
 export default function SendDialog({
   jobId,
   jobName,
+  preferPrinter,
+  preferTrays,
   onClose,
   onSent,
 }: {
   jobId: string;
   jobName: string;
+  /** The printer it was sliced for: chosen first when it can take it now. */
+  preferPrinter?: string | null;
+  /** On `preferPrinter`, the tray slot each filament was picked from on the
+   *  Slice page (index = filament id - 1; null = no pick). */
+  preferTrays?: (number | null)[];
   onClose: () => void;
   onSent: (print: PrintRecord) => void;
 }) {
@@ -112,11 +120,21 @@ export default function SendDialog({
   const waitsOn = (t: Target) => platWaits || t.access?.effect === "approve";
   const closed = (t: Target) => t.access?.effect === "deny";
   const usable = targets.filter((t) => !t.incompatible && !closed(t) && (waitsOn(t) || !t.busy));
-  // Default: the first free, fitting printer.
-  const selected = targets.find((t) => t.printer_id === printerId) ?? usable[0];
+  // Default: the printer it was sliced for, else the first free, fitting one.
+  const selected =
+    targets.find((t) => t.printer_id === printerId) ??
+    usable.find((t) => t.printer_id === preferPrinter) ??
+    usable[0];
   const waits = !!selected && waitsOn(selected);
-  const mapping = selected ? (mappings[selected.printer_id] ?? selected.ams_mapping) : [];
   const trays = loadedTrays(selected?.status);
+  // The user's choice here, else the spools picked when slicing (still
+  // loaded), else the server's suggestion.
+  const mapping = selected
+    ? (mappings[selected.printer_id] ??
+      (selected.printer_id === preferPrinter && preferTrays
+        ? withPickedTrays(selected.ams_mapping, preferTrays, trays)
+        : selected.ams_mapping))
+    : [];
   // Bambu printers map the plate's filaments to AMS trays; elsewhere the
   // G-code names its tools and people load the spools.
   const mapsFilaments = selected?.capabilities?.filament_mapping ?? true;

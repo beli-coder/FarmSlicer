@@ -1,6 +1,15 @@
 // Printer helpers (src/printers.ts): `bun test` in web/.
 import { expect, test } from "bun:test";
-import { hmsCode, hmsHelpUrl, sameMaterial, trayLayout, trayPosition, type PrinterStatus, type Tray } from "../src/printers";
+import {
+  hmsCode,
+  hmsHelpUrl,
+  sameMaterial,
+  trayLayout,
+  trayPosition,
+  withPickedTrays,
+  type PrinterStatus,
+  type Tray,
+} from "../src/printers";
 
 test("HMS codes as Bambu writes them, and their help link", () => {
   const h = { attr: 0x07002000, code: 0x00020001 };
@@ -48,4 +57,11 @@ test("materials match regardless of case; empty trays match nothing", () => {
   expect(sameMaterial(tray(0, 0, 0, "pla"), "PLA ")).toBe(true);
   expect(sameMaterial(tray(0, 0, 0, "PLA-CF"), "PLA")).toBe(false);
   expect(sameMaterial(tray(0, 0, 0, null), "")).toBe(false);
+});
+
+test("picked trays replace the suggestion only while still loaded", () => {
+  const trays = [0, 1, 254].map((slot) => ({ slot }) as Tray);
+  // Filament 1 picked from tray 1, filament 2 not picked, filament 3 from a tray since emptied.
+  expect(withPickedTrays([0, 0, 1], [1, null, 3], trays)).toEqual([1, 0, 1]);
+  expect(withPickedTrays([0, 1], [], trays)).toEqual([0, 1]);
 });

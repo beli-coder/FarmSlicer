@@ -19,7 +19,7 @@ import {
 import type { EngineManifest, PlateLayout, SliceOptions } from "../engine/types";
 import { errorText, useJson } from "../api";
 import type { Project } from "../projects";
-import { BED_TYPES, loadedTrays, type NozzlePlan, type PrinterStatus } from "../printers";
+import { BED_TYPES, loadedTrays, slotLabel, type NozzlePlan, type PrinterStatus } from "../printers";
 import {
   currentTarget,
   soleTarget,
@@ -30,6 +30,17 @@ import {
   type TargetPrinter,
 } from "../printTargets";
 import TargetPicker from "../components/TargetPicker";
+import FilamentPicker, { type FilamentPick } from "../components/FilamentPicker";
+import {
+  filamentDisplayName,
+  filamentNotes,
+  loadedSpools,
+  materialType,
+  materialVariant,
+  pickDefaultFilament,
+  printerSpools,
+  type FilamentNote,
+} from "../filaments";
 import {
   defaultSupportMaterials,
   jobFilaments,
@@ -86,6 +97,14 @@ interface FilamentSlot {
   name: string;
   /** `#RRGGBB`, or "" for the profile's own. */
   color: string;
+  /** The loaded spool it was picked from, on a chosen printer. */
+  spool?: SpoolRef;
+}
+
+/** A spool on a printer: the printer and its tray's slot number. */
+interface SpoolRef {
+  printerId: string;
+  slot: number;
 }
 
 interface SliceSettings {
@@ -97,9 +116,6 @@ interface SliceSettings {
   plateChoice: string;
   process: string;
   filament: string;
-  materialFilter: string;
-  variantFilter: string;
-  color: string;
   overrides: Record<string, string>;
   supports: SupportSettings;
   materialsChoice: { part: string; value: SupportMaterials } | null;
@@ -115,6 +131,7 @@ interface SliceSettings {
   /** Filaments 2.. of the model, and filament 1's colour. */
   slots?: FilamentSlot[];
   firstColor?: string;
+  firstSpool?: SpoolRef | null;
   heightChanges?: HeightChange[];
 }
 
@@ -181,6 +198,8 @@ interface Printer {
   nozzle_reported: boolean;
   /** This account may change its plate (and nozzle, unless reported). */
   can_set_equipment: boolean;
+  /** What its protocol can do (src/printer/mod.rs `Capabilities`). */
+  capabilities?: { filament_mapping?: boolean };
 }
 
 interface MachineModel {
@@ -239,85 +258,20 @@ const SUPPORT_KEYS = [
   "support_interface_filament",
 ];
 
-/**
- * The filament to offer from a list: the machine maker's own "Basic" line
- * (Bambu PLA Basic on a Bambu printer, not another brand's), then any
- * "Basic", then a generic one, then the first.
- */
-function pickDefaultFilament(list: ProfileEntry[], maker: string): ProfileEntry | undefined {
-  const own = (f: ProfileEntry) => maker !== "" && f.name.startsWith(`${maker} `);
-  return (
-    list.find((f) => own(f) && /\bBasic\b/.test(f.name)) ??
-    list.find((f) => /\bBasic\b/.test(f.name)) ??
-    list.find((f) => f.name.startsWith("Generic")) ??
-    list[0]
-  );
-}
-
-// Extract the base material type from a filament profile name.
-// e.g., "Bambu PLA Aero @BBL X1C" → "PLA"
-//       "Generic PETG-CF @BBL H2D" → "PETG"
-//       "Bambu PA6-CF @BBL H2D" → "PA"
-function materialType(name: string): string {
-  const base = name.replace(/@.*$/, "").trim();
-  const afterBrand = base.replace(/^\S+\s+/, "");
-
-  // Ordered: check longer/more-specific prefixes first.
-  // Composites (PA6-CF, PLA-CF, PETG-CF, ...) group with their base polymer.
-  const groups: [string, string][] = [
-    ["PAHT", "PA"],
-    ["PA6", "PA"],
-    ["PA", "PA"],
-    ["PETG", "PETG"],
-    ["PET", "PET"],
-    ["PLA", "PLA"],
-    ["PPS", "PPS"],
-    ["PPA", "PPA"],
-    ["PP", "PP"],
-    ["PCTG", "PCTG"],
-    ["PC", "PC"],
-    ["PE", "PE"],
-    ["ASA", "ASA"],
-    ["ABS", "ABS"],
-    ["TPU", "TPU"],
-    ["PVA", "PVA"],
-    ["BVOH", "BVOH"],
-    ["HIPS", "HIPS"],
-    ["EVA", "EVA"],
-    ["PHA", "PHA"],
-    ["Support", "Support"],
-  ];
-
-  for (const [prefix, group] of groups) {
-    if (afterBrand.startsWith(prefix)) return group;
+/** What a filament note says (the Switch button follows "elsewhere"). */
+function noteText(note: FilamentNote): string {
+  switch (note.kind) {
+    case "elsewhere":
+      return `${note.material} isn't loaded on ${note.printer}. ${note.others[0].name} has it.`;
+    case "nowhere":
+      return `${note.material} isn't loaded on ${note.target}: someone will need to load it before printing.`;
+    case "support":
+      return `${note.material} for the supports isn't loaded on ${note.target}: load it, or print the supports in the part's filament (Supports).`;
+    case "split":
+      return `No single ${note.model} has all of these loaded together.`;
+    case "too-many":
+      return `${note.printer} holds ${note.positions} spool${note.positions === 1 ? "" : "s"}; this uses ${note.needed}.`;
   }
-  return "Other";
-}
-
-// Extract the structural material variant from a filament profile name.
-// CF (Carbon Fiber), GF (Glass Fiber), FR (Fire Retardant) are compositional
-// modifiers that fundamentally change printing requirements (e.g., hardened nozzle).
-// Returns "Standard" for base materials without a structural modifier.
-function materialVariant(name: string): string {
-  const base = name.replace(/@.*$/, "").trim();
-  const afterBrand = base.replace(/^\S+\s+/, "");
-
-  // Match hyphenated structural suffixes: PLA-CF, PA6-GF, PETG-CF, etc.
-  const hyphenMatch = afterBrand.match(/-(\w+)/);
-  if (hyphenMatch) {
-    const suffix = hyphenMatch[1].toUpperCase();
-    if (["CF", "GF", "FR"].includes(suffix)) return suffix;
-  }
-
-  // Space-separated: "PC FR"
-  if (/\bFR\b/.test(afterBrand) && materialType(name) === "PC") return "FR";
-
-  return "Standard";
-}
-
-// Strip the @machine suffix for display
-function filamentDisplayName(name: string): string {
-  return name.replace(/@.*$/, "").trim();
 }
 
 export default function SlicePage() {
@@ -343,15 +297,13 @@ export default function SlicePage() {
   // being `filament`. Their colours show on the plate and go to the job.
   const [slots, setSlots] = useState<FilamentSlot[]>([]);
   const [firstColor, setFirstColor] = useState("");
+  const [firstSpool, setFirstSpool] = useState<SpoolRef | null>(null);
   // From a height on: another filament, a pause, a spool swap.
   const [heightChanges, setHeightChanges] = useState<HeightChange[]>([]);
   const filamentRef = useRef(filament);
   useEffect(() => {
     filamentRef.current = filament;
   });
-  const [materialFilter, setMaterialFilter] = useState("");
-  const [variantFilter, setVariantFilter] = useState("");
-  const [color, setColor] = useState("");
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   // Supports: on by default (libslic3r only adds them where needed); the
   // support materials follow the part's filament unless the user picks.
@@ -362,6 +314,8 @@ export default function SlicePage() {
   // (Preview: the layers, warnings, sending it).
   // `browser`: this browser slices it (the live view is the engine's).
   const [sliced, setSliced] = useState<{ jobId: string; gcode?: Uint8Array; browser?: boolean } | null>(null);
+  // The spools picked for the last slice on its printer (SendDialog `preferTrays`).
+  const [slicedTrays, setSlicedTrays] = useState<(number | null)[] | undefined>(undefined);
   const [view, setView] = useState<"prepare" | "preview">("prepare");
   // The slices this browser remembers (sliceCache.ts), and the one the
   // slice on screen is compared with.
@@ -478,14 +432,12 @@ export default function SlicePage() {
         if (s.plateChoice !== undefined) setPlateChoice(s.plateChoice);
         if (s.process) setProcess(s.process);
         if (s.filament) setFilament(s.filament);
-        if (s.materialFilter !== undefined) setMaterialFilter(s.materialFilter);
-        if (s.variantFilter !== undefined) setVariantFilter(s.variantFilter);
-        if (s.color !== undefined) setColor(s.color);
         if (s.overrides) setOverrides(s.overrides);
         if (s.supports) setSupports(s.supports);
         if (s.materialsChoice !== undefined) setMaterialsChoice(s.materialsChoice);
         if (s.slots) setSlots(s.slots);
         if (s.firstColor !== undefined) setFirstColor(s.firstColor);
+        if (s.firstSpool !== undefined) setFirstSpool(s.firstSpool);
         if (s.heightChanges) setHeightChanges(s.heightChanges);
         if (s.groupChoice !== undefined) setGroupChoice(s.groupChoice);
         // ?project= in the address says which project; else the draft's.
@@ -550,14 +502,12 @@ export default function SlicePage() {
     plateChoice,
     process,
     filament,
-    materialFilter,
-    variantFilter,
-    color,
     overrides,
     supports,
     materialsChoice,
     slots,
     firstColor,
+    firstSpool,
     heightChanges,
     groupChoice,
     projectChoice,
@@ -665,7 +615,6 @@ export default function SlicePage() {
         if (inputs.process) setProcess(inputs.process);
         if (inputs.filaments[0]) setFilament(inputs.filaments[0]);
         if (inputs.bed_type) setPlateChoice(inputs.bed_type);
-        setColor(inputs.color ?? "");
         if (inputs.group_id) setGroupChoice(inputs.group_id);
       }
       const saved: Record<string, string> = (() => {
@@ -919,36 +868,6 @@ export default function SlicePage() {
     };
   }, [nozzlePlanBody, nozzleTick]);
 
-  // Material types available for the current filament list
-  const materialTypes = useMemo(() => {
-    const types = new Set(filaments.map((f) => materialType(f.name)));
-    return [...types].sort();
-  }, [filaments]);
-
-  // Structural variants available for the selected material type
-  const availableVariants = useMemo(() => {
-    if (!materialFilter) return [];
-    const ofType = filaments.filter((f) => materialType(f.name) === materialFilter);
-    const variants = [...new Set(ofType.map((f) => materialVariant(f.name)))];
-    return variants.sort((a, b) =>
-      a === "Standard" ? -1 : b === "Standard" ? 1 : a.localeCompare(b),
-    );
-  }, [filaments, materialFilter]);
-
-  // Filaments filtered by material type and structural variant
-  const filteredFilaments = useMemo(() => {
-    let filtered = filaments;
-    if (materialFilter) {
-      filtered = filtered.filter((f) => materialType(f.name) === materialFilter);
-    }
-    if (variantFilter) {
-      filtered = filtered.filter(
-        (f) => materialVariant(f.name) === variantFilter,
-      );
-    }
-    return filtered;
-  }, [filaments, materialFilter, variantFilter]);
-
   // Keep the process and filament: when the printer's machine differs, the
   // profile reload below replaces choices that don't fit it. Clearing them
   // here left them empty when the machine stayed the same (the reload never
@@ -969,6 +888,56 @@ export default function SlicePage() {
     setNozzleChoice(t.kind === "type" ? t.nozzle : nozzle);
   };
 
+  // What the target has loaded (filaments.ts), for the filament list.
+  const farmSpools = useMemo(() => printerSpools(printers, statuses ?? []), [printers, statuses]);
+  const targetSpools = useMemo(() => {
+    if (target.kind === "printer") return farmSpools.filter((p) => p.printer.id === target.id);
+    if (target.kind === "type")
+      return farmSpools.filter((p) => p.printer.machine_profile === target.model && p.printer.nozzle_diameter === target.nozzle);
+    return [];
+  }, [farmSpools, target.kind, printerId, model, nozzle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const targetLoaded = useMemo(() => loadedSpools(targetSpools, filaments, maker), [targetSpools, filaments, maker]);
+  const loadedTitle = selectedPrinter
+    ? `Loaded on ${selectedPrinter.name}`
+    : target.kind === "type"
+      ? `Loaded on ${model} printers`
+      : "";
+  const loadedNote = !selectedPrinter
+    ? undefined
+    : selectedPrinter.capabilities?.filament_mapping === false
+      ? `${selectedPrinter.name} doesn't report its spools: pick the filament you'll load.`
+      : !targetSpools[0]?.reports
+        ? `${selectedPrinter.name} isn't connected, so what it has loaded isn't known.`
+        : undefined;
+  const filamentNoteList = useMemo(() => {
+    const job = supportPlan.filaments.flatMap((name) => filaments.filter((f) => f.name === name).slice(0, 1));
+    return filamentNotes(job, supportPlan.slots, targetSpools, farmSpools, forWhom, model);
+  }, [supportPlan, filaments, targetSpools, farmSpools, forWhom, model]);
+
+  /** Under a filament's name: the tray it came from on this printer, else its material. */
+  const slotDetail = (name: string, spool: SpoolRef | null): string => {
+    if (spool && spool.printerId === printerId) {
+      const tray = targetSpools[0]?.trays.find((t) => t.slot === spool.slot);
+      if (tray) return `${slotLabel(tray)} on ${selectedPrinter?.name ?? "this printer"}`;
+    }
+    const f = filaments.find((x) => x.name === name);
+    return f?.tray_material ?? f?.material ?? "";
+  };
+
+  /** Filament `i` (0-based) becomes the pick: a loaded spool sets its colour too. */
+  const pickFilament = (i: number, pick: FilamentPick) => {
+    const place = selectedPrinter ? pick.spool?.places.find((p) => p.printer.id === selectedPrinter.id) : undefined;
+    const spool = place ? { printerId: place.printer.id, slot: place.tray.slot } : undefined;
+    const color = pick.color ? pick.color.toUpperCase() : "";
+    if (i === 0) {
+      setFilament(pick.name);
+      setFirstColor(color);
+      setFirstSpool(spool ?? null);
+    } else {
+      setSlots((all) => all.map((x, j) => (j === i - 1 ? { name: pick.name, color, spool } : x)));
+    }
+  };
+
   // Someone swapped the selected printer's plate or nozzle: record it on
   // the printer (POST /api/printers/{id}/equipment), for everyone.
   const saveEquipment = async (change: { plate_type?: string; nozzle_diameter?: string }) => {
@@ -986,38 +955,6 @@ export default function SlicePage() {
       setPrinters((list) => list.map((p) => (p.id === updated.id ? updated : p)));
     } catch (err) {
       setEquipmentError(`Couldn't change ${selectedPrinter.name}: ${errorText(err)}`);
-    }
-  };
-
-  const handleMaterialChange = (type: string) => {
-    setMaterialFilter(type);
-    const ofType = type
-      ? filaments.filter((f) => materialType(f.name) === type)
-      : filaments;
-    // Default to "Standard" variant if available
-    const variants = [...new Set(ofType.map((f) => materialVariant(f.name)))];
-    const defaultVariant = variants.includes("Standard")
-      ? "Standard"
-      : variants[0] ?? "";
-    setVariantFilter(defaultVariant);
-    // Auto-select filament from the variant-filtered set
-    const filtered = ofType.filter(
-      (f) => materialVariant(f.name) === defaultVariant,
-    );
-    if (filtered.length > 0 && !filtered.some((f) => f.name === filament)) {
-      const basic = pickDefaultFilament(filtered, maker);
-      if (basic) setFilament(basic.name);
-    }
-  };
-
-  const handleVariantChange = (variant: string) => {
-    setVariantFilter(variant);
-    const filtered = filaments
-      .filter((f) => materialType(f.name) === materialFilter)
-      .filter((f) => materialVariant(f.name) === variant);
-    if (filtered.length > 0 && !filtered.some((f) => f.name === filament)) {
-      const basic = pickDefaultFilament(filtered, maker);
-      if (basic) setFilament(basic.name);
     }
   };
 
@@ -1056,24 +993,15 @@ export default function SlicePage() {
         const kept = data.find((f) => f.name === filament);
         const types = [...new Set(data.map((f) => materialType(f.name)))];
         const defaultType = kept ? materialType(kept.name) : types.includes("PLA") ? "PLA" : types[0] ?? "";
-        setMaterialFilter(defaultType);
-        // Default to Standard variant
-        const ofType = data.filter(
-          (f) => materialType(f.name) === defaultType,
-        );
-        const variants = [
-          ...new Set(ofType.map((f) => materialVariant(f.name))),
-        ];
+        // Else the maker's basic one of that material, without fibres.
+        const ofType = data.filter((f) => materialType(f.name) === defaultType);
+        const variants = [...new Set(ofType.map((f) => materialVariant(f.name)))];
         const defaultVariant = kept
           ? materialVariant(kept.name)
           : variants.includes("Standard")
             ? "Standard"
             : variants[0] ?? "";
-        setVariantFilter(defaultVariant);
-        // Auto-select a default filament from the filtered material + variant
-        const filtered = ofType.filter(
-          (f) => materialVariant(f.name) === defaultVariant,
-        );
+        const filtered = ofType.filter((f) => materialVariant(f.name) === defaultVariant);
         if (filtered.length > 0 && !filtered.some((f) => f.name === filament)) {
           const basic = pickDefaultFilament(filtered, maker);
           if (basic) {
@@ -1120,7 +1048,6 @@ export default function SlicePage() {
     if (filament && jobColours) formData.append("colours", JSON.stringify(jobColours));
     if (heightChanges.length) formData.append("height_changes", JSON.stringify(heightChanges));
     if (plate) formData.append("bed_type", plate);
-    if (color) formData.append("color", color);
     formData.append("overrides", JSON.stringify(jobOverrides));
     if (groupId) formData.append("group_id", groupId);
     if (layout) formData.append("plates", JSON.stringify({ plates: layout.plates }));
@@ -1145,7 +1072,7 @@ export default function SlicePage() {
       }),
     );
     return formData;
-  }, [routing, printerId, resolvedMachine, process, filament, plate, color, jobOverrides, groupId, layout, projectChoice, newProjectName, supportPlan, defaultNozzle, model, defaultPlate, defaultMaterials, jobColours, heightChanges]);
+  }, [routing, printerId, resolvedMachine, process, filament, plate, jobOverrides, groupId, layout, projectChoice, newProjectName, supportPlan, defaultNozzle, model, defaultPlate, defaultMaterials, jobColours, heightChanges]);
 
   // What a slice now would be made from (sliceHistory.ts): the job form's
   // choices, the models by digest, the resolved profile, the dual-nozzle
@@ -1156,7 +1083,8 @@ export default function SlicePage() {
       process,
       filaments: filament ? supportPlan.filaments : [],
       bed_type: plate,
-      color,
+      // The job's free-text colour, gone from the page (kept for the digest).
+      color: "",
       overrides: jobOverrides,
       printer_id: printerId,
       routing,
@@ -1168,7 +1096,7 @@ export default function SlicePage() {
       colours: jobColours ?? undefined,
       height_changes: heightChanges.length ? heightChanges : undefined,
     }),
-    [resolvedMachine, process, filament, supportPlan, plate, color, jobOverrides, printerId, routing, groupId, layout, modelFiles, resolvedConfig, dualNozzle, nozzlePlan, jobColours, heightChanges],
+    [resolvedMachine, process, filament, supportPlan, plate, jobOverrides, printerId, routing, groupId, layout, modelFiles, resolvedConfig, dualNozzle, nozzlePlan, jobColours, heightChanges],
   );
   // The remembered slice of exactly this (for the project chosen), if any:
   // Slice then shows it instead of slicing again.
@@ -1348,6 +1276,11 @@ export default function SlicePage() {
   /** Slice the plate, or show the remembered slice of it (unless `fresh`). */
   const handleSlice = useCallback(async (fresh = false) => {
     if (modelFiles.length === 0) return;
+    setSlicedTrays(
+      printerId
+        ? [firstSpool, ...slots.map((s) => s.spool ?? null)].map((r) => (r && r.printerId === printerId ? r.slot : null))
+        : undefined,
+    );
     setSlicing(true);
     setResult(null);
     setProgress(null);
@@ -1372,7 +1305,7 @@ export default function SlicePage() {
       setSlicing(false);
       setProgress(null);
     }
-  }, [modelFiles, sliceInputs, showRemembered, chooseTarget, browserAvailable, sliceInBrowser, sliceOnServer]);
+  }, [modelFiles, sliceInputs, showRemembered, chooseTarget, browserAvailable, sliceInBrowser, sliceOnServer, printerId, firstSpool, slots]);
 
   // The Preview tab's recent slices: show one, compare, take its settings back.
   const sliceHistory = useMemo(
@@ -1456,6 +1389,7 @@ export default function SlicePage() {
                 key={sliced.jobId}
                 jobId={sliced.jobId}
                 gcode={sliced.gcode}
+                preferTrays={slicedTrays}
                 bed={bed}
                 onBack={() => setView("prepare")}
                 history={sliceHistory}
@@ -1614,140 +1548,88 @@ export default function SlicePage() {
             </select>
           </label>
 
-          <label>
-            Material
-            <select
-              value={materialFilter}
-              onChange={(e) => handleMaterialChange(e.target.value)}
-              disabled={!resolvedMachine}
-            >
-              {materialTypes.length === 0 ? (
-                <option>
-                  {resolvedMachine
-                    ? "Loading..."
-                    : printers.length === 0
-                      ? "Add a printer first"
-                      : "Select printer first"}
-                </option>
-              ) : (
-                <>
-                  <option value="">All materials</option>
-                  {materialTypes.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
-          </label>
-
-          {availableVariants.length > 1 && (
-            <label>
-              Variant
-              <select
-                value={variantFilter}
-                onChange={(e) => handleVariantChange(e.target.value)}
-              >
-                {availableVariants.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <label>
-            Filament
-            <select
-              value={filament}
-              onChange={(e) => setFilament(e.target.value)}
-              disabled={!resolvedMachine}
-            >
-              {filteredFilaments.length === 0 ? (
-                <option>
-                  {resolvedMachine
-                    ? "Loading..."
-                    : printers.length === 0
-                      ? "Add a printer first"
-                      : "Select printer first"}
-                </option>
-              ) : (
-                filteredFilaments.map((f) => (
-                  <option key={f.name} value={f.name}>
-                    {filamentDisplayName(f.name)}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-
-          <div className="filament-slots" aria-label="The model's filaments">
-            <div className="filament-slot">
-              <span className="filament-slot-number">1</span>
-              <input
-                type="color"
-                value={displayColors[0]}
-                onChange={(e) => setFirstColor(e.target.value.toUpperCase())}
-                title={firstColor ? "Filament 1's colour" : "Filament 1's colour (the profile's until you pick one)"}
-                disabled={!resolvedMachine}
-              />
-              <span className="filament-slot-name">{filament ? filamentDisplayName(filament) : "—"}</span>
-            </div>
-            {slots.map((slot, i) => {
-              const n = i + 2;
-              const used = (layout?.filaments ?? 1) >= n;
-              return (
-                <div className="filament-slot" key={i}>
-                  <span className="filament-slot-number">{n}</span>
-                  <input
-                    type="color"
-                    value={displayColors[i + 1]}
-                    onChange={(e) =>
-                      setSlots((all) => all.map((x, j) => (j === i ? { ...x, color: e.target.value.toUpperCase() } : x)))
-                    }
-                    title={`Filament ${n}'s colour`}
-                  />
-                  <select
-                    value={slot.name}
-                    onChange={(e) => setSlots((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                    aria-label={`Filament ${n}`}
-                  >
-                    {!filaments.some((f) => f.name === slot.name) && <option value={slot.name}>{filamentDisplayName(slot.name)}</option>}
-                    {filaments.map((f) => (
-                      <option key={f.name} value={f.name}>
-                        {filamentDisplayName(f.name)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn-sm btn-ghost"
-                    disabled={used || i !== slots.length - 1}
-                    onClick={() => setSlots((all) => all.slice(0, -1))}
-                    title={
-                      used
-                        ? `A model on the plate prints with filament ${n}`
-                        : i !== slots.length - 1
-                          ? "Remove the last filament first"
-                          : `Remove filament ${n}`
-                    }
-                  >
-                    Remove
-                  </button>
+          <div className="filament-field">
+            <span className="field-label">{slotNames.length > 1 ? "Filaments" : "Filament"}</span>
+            <div className="filament-slots" aria-label="The model's filaments">
+              {slotNames.map((name, i) => {
+                const n = i + 1;
+                const used = (layout?.filaments ?? 1) >= n;
+                const spool = i === 0 ? firstSpool : slots[i - 1].spool;
+                return (
+                  <div className="filament-slot" key={i}>
+                    <span className="filament-slot-number">{n}</span>
+                    <input
+                      type="color"
+                      value={displayColors[i]}
+                      onChange={(e) => {
+                        const c = e.target.value.toUpperCase();
+                        if (i === 0) setFirstColor(c);
+                        else setSlots((all) => all.map((x, j) => (j === i - 1 ? { ...x, color: c } : x)));
+                      }}
+                      aria-label={`Filament ${n}'s colour`}
+                      disabled={!resolvedMachine}
+                    />
+                    <FilamentPicker
+                      label={`Filament ${n}`}
+                      value={name}
+                      detail={slotDetail(name, spool ?? null)}
+                      filaments={filaments}
+                      maker={maker}
+                      spools={targetLoaded}
+                      loadedTitle={loadedTitle}
+                      loadedNote={loadedNote}
+                      onPick={(pick) => pickFilament(i, pick)}
+                      disabled={!resolvedMachine}
+                    />
+                    {i > 0 && (
+                      <button
+                        type="button"
+                        className="btn-sm btn-ghost"
+                        disabled={used || i !== slots.length}
+                        onClick={() => setSlots((all) => all.slice(0, -1))}
+                        aria-label={`Remove filament ${n}`}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {supportPlan.filaments.slice(supportPlan.slots).map((name, i) => (
+                <div className="filament-slot filament-slot-support" key={`support-${i}`}>
+                  <span className="filament-slot-number">{supportPlan.slots + i + 1}</span>
+                  <span className="filament-pick-main">
+                    <span className="filament-pick-name">{filamentDisplayName(name)}</span>
+                    <span className="hint">For supports (set under Supports)</span>
+                  </span>
                 </div>
-              );
-            })}
-            <button
-              type="button"
-              className="btn-sm"
-              disabled={!filament}
-              onClick={() => setSlots((all) => [...all, { name: filament, color: "" }])}
-              title="Another filament for the model: pick it for a part, or paint with it"
-            >
-              + Filament
-            </button>
+              ))}
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={!filament}
+                onClick={() => setSlots((all) => [...all, { name: filament, color: "" }])}
+              >
+                + Add filament
+              </button>
+            </div>
+            {filamentNoteList.map((note, i) => (
+              <p className="hint warn" key={i}>
+                {noteText(note)}
+                {note.kind === "elsewhere" && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="btn-sm btn-inline"
+                      onClick={() => handleTargetChange({ kind: "printer", id: note.others[0].id })}
+                    >
+                      Switch to {note.others[0].name}
+                    </button>
+                  </>
+                )}
+              </p>
+            ))}
           </div>
 
           <div className="filament-slots" aria-label="Changes by height">
@@ -1846,17 +1728,6 @@ export default function SlicePage() {
               + Change by height
             </button>
           </div>
-
-          <label>
-            Color
-            <input
-              type="text"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-              placeholder="Any / not specified"
-              disabled={!resolvedMachine}
-            />
-          </label>
 
           <SupportsPanel
             settings={supports}

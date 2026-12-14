@@ -26,6 +26,8 @@ import type { BedShape } from "./ModelViewer";
 interface ResultJob {
   id: string;
   model_name: string;
+  /** The printer it was sliced for. */
+  printer_id?: string | null;
   status: string;
   /** "server" or "browser". */
   source?: string;
@@ -70,8 +72,11 @@ export default function SliceResult({
   onBack,
   history,
   local,
+  preferTrays,
 }: {
   jobId: string;
+  /** The spools picked for it on the Slice page (SendDialog `preferTrays`). */
+  preferTrays?: (number | null)[];
   /** Plate 1's G-code, when this browser sliced it (no download needed). */
   gcode?: Uint8Array | null;
   bed: BedShape | null;
@@ -304,6 +309,8 @@ export default function SliceResult({
         <SendDialog
           jobId={jobId}
           jobName={job.model_name}
+          preferPrinter={job.printer_id}
+          preferTrays={preferTrays}
           onClose={() => setSending(false)}
           onSent={() => {
             setSending(false);

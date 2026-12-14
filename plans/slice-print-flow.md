@@ -239,7 +239,18 @@ server-only slice, so browser-kept models need no special case.
   this browser (`farmslicer.slice.target`). Unset: the farm's most common
   model. Slice button: "Slice for X1C-2" / "for any …" / "for <model>".
   Checked headless (Playwright) at 1400 and 360 px against a stub server.
-- [ ] Step 2: A2 (one filament list, loaded spools first, `tray_info_idx`)
+- [x] **Step 2: A2** — server: `Tray.filament_id` (Bambu `tray_info_idx`),
+  `/api/filaments` carries each profile's `filament_id` (d2f3f10). Web:
+  `web/src/filaments.ts` (unit-tested: spool → profile by filament id,
+  then name, then generic; loaded spools of a target merged; notes:
+  elsewhere / nowhere / support / split / too-many) and
+  `components/FilamentPicker.tsx` (button + popover: search, loaded
+  sections per nozzle, other profiles by material, maker's own first).
+  Material/Variant/Filament selects and the free-text colour are gone.
+  A pick records its spool; the Send dialog starts on the job's printer
+  (`printer_id`, also from Job and Jobs pages) with those trays when
+  they're still loaded. Checked headless against a stub server with
+  mocked statuses.
 - [ ] Step 3: A4 (re-target)
 - [ ] Step 4: A5 + A6 (Add to queue, quality labels, More settings,
   no native selects)
