@@ -1,7 +1,7 @@
 // Moving settings to another printer (src/retarget.ts): `bun test` in web/.
 import { expect, test } from "bun:test";
 import type { LoadedSpool } from "../src/filaments";
-import { layerHeight, mapFilament, mapProcess, retargetChanges } from "../src/retarget";
+import { layerHeight, mapFilament, mapProcess, qualityLabel, qualityOptions, retargetChanges } from "../src/retarget";
 import type { FilamentOption } from "../src/supports";
 
 const A1 = [
@@ -11,6 +11,23 @@ const A1 = [
   "0.20mm Strength @BBL A1",
   "0.24mm Draft @BBL A1",
 ].map((name) => ({ name }));
+
+test("qualities read cleanly, finest first", () => {
+  expect(qualityLabel("0.20mm Standard @BBL X1C")).toBe("0.20 mm Standard");
+  expect(qualityLabel("My PETG settings")).toBe("My PETG settings");
+  expect(qualityOptions([{ name: "0.24mm Draft @BBL A1" }, ...A1.slice(0, 3), { name: "Custom" }])).toEqual([
+    { id: "0.08mm Extra Fine @BBL A1", label: "0.08 mm Extra Fine" },
+    { id: "0.12mm Fine @BBL A1", label: "0.12 mm Fine" },
+    { id: "0.20mm Standard @BBL A1", label: "0.20 mm Standard" },
+    { id: "0.24mm Draft @BBL A1", label: "0.24 mm Draft" },
+    { id: "Custom", label: "Custom" },
+  ]);
+  // Two that would read the same keep their full names.
+  expect(qualityOptions([{ name: "0.20mm Standard @BBL A1" }, { name: "0.20mm Standard @BBL A1 mini" }])).toEqual([
+    { id: "0.20mm Standard @BBL A1", label: "0.20mm Standard @BBL A1" },
+    { id: "0.20mm Standard @BBL A1 mini", label: "0.20mm Standard @BBL A1 mini" },
+  ]);
+});
 
 test("layer heights come from the name", () => {
   expect(layerHeight("0.20mm Standard @BBL X1C")).toBe(0.2);

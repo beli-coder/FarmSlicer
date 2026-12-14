@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { apiJson, useAuth } from "../auth";
 import { errorText } from "../api";
 import GcodeCheckDetails from "./GcodeCheck";
@@ -84,6 +84,8 @@ export default function SendDialog({
   const [error, setError] = useState("");
   // A printer to slice it again for (asked inline before going).
   const [retarget, setRetarget] = useState<Target | null>(null);
+  // Busy printers this plate was queued for: "" = queued, else the error.
+  const [queuedFor, setQueuedFor] = useState<Record<string, string>>({});
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -142,6 +144,22 @@ export default function SendDialog({
       loaded.length > 0 &&
       (currentPlate?.filaments ?? []).some((f) => !loaded.some((tr) => sameMaterial(tr, f.material)))
     );
+  };
+  // Busy, but it would take this plate: it can wait in the queue for it.
+  const queueable = (t: Target) => !!t.busy && !t.incompatible && !closed(t) && !waitsOn(t);
+  const queueFor = async (t: Target) => {
+    if (!currentPlate) return;
+    try {
+      await apiJson("/api/queue", "POST", {
+        job_id: jobId,
+        plate: currentPlate.index,
+        count: 1,
+        printer_id: t.printer_id,
+      });
+      setQueuedFor((q) => ({ ...q, [t.printer_id]: "" }));
+    } catch (e) {
+      setQueuedFor((q) => ({ ...q, [t.printer_id]: errorText(e) }));
+    }
   };
   const trays = loadedTrays(selected?.status);
   // The user's choice here, else the spools picked when slicing (still
@@ -309,9 +327,10 @@ export default function SendDialog({
                     <span className="target-main">
                       <strong>{t.name}</strong>
                       <span className="hint">
-                        {t.machine_profile} · {t.nozzle_diameter} mm
+                        {t.machine_profile} · {t.nozzle_diameter}{"\u00A0"}mm
                       </span>
                       {(t.incompatible || t.busy) && <span className="hint">{t.incompatible ?? t.busy}</span>}
+                      {queuedFor[t.printer_id] && <span className="hint printer-error">{queuedFor[t.printer_id]}</span>}
                       {t.access && t.access.effect !== "allow" && (
                         <span className={t.access.effect === "deny" ? "hint printer-error" : "hint"}>
                           {t.access.effect === "deny" ? "Not open to you" : "Needs approval"}
@@ -329,6 +348,16 @@ export default function SendDialog({
                           Slice for {t.name}
                         </button>
                       )}
+                      {queueable(t) &&
+                        (queuedFor[t.printer_id] === "" ? (
+                          <span className="hint">
+                            Queued · <Link to="/queue">View queue</Link>
+                          </span>
+                        ) : (
+                          <button type="button" className="btn-sm btn-ghost" onClick={() => void queueFor(t)}>
+                            Queue for {t.name}
+                          </button>
+                        ))}
                       {/* Its spools are of other materials: pick from them on the Slice page. */}
                       {!closed(t) && lacksLoaded(t) && (
                         <button type="button" className="btn-sm btn-ghost" onClick={() => navigate(sliceFor(t))}>

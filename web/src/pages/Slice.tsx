@@ -39,7 +39,19 @@ import {
   type FilamentNote,
   type PrinterSpools,
 } from "../filaments";
-import { mapFilament, mapProcess, retargetChanges, type RetargetChange } from "../retarget";
+import { mapFilament, mapProcess, qualityOptions, retargetChanges, type RetargetChange } from "../retarget";
+import {
+  Button,
+  Checkbox,
+  Disclosure,
+  DisclosurePanel,
+  Group,
+  Heading,
+  Input,
+  NumberField,
+  TextField,
+} from "react-aria-components";
+import { Chips, Choice, ColorButton, SelectField } from "../components/Choice";
 import {
   defaultSupportMaterials,
   jobFilaments,
@@ -411,6 +423,8 @@ export default function SlicePage() {
   // (?project=<id> picks one).
   const [projectChoice, setProjectChoice] = useState(() => new URLSearchParams(window.location.search).get("project") ?? "");
   const [newProjectName, setNewProjectName] = useState("");
+  // More settings: closed until opened (its line says what's set inside).
+  const [moreOpen, setMoreOpen] = useState(false);
   const projects = useJson<Project[]>("/api/projects?status=open,on_hold").data?.filter((p) => p.can_edit);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
     null,
@@ -803,7 +817,7 @@ export default function SlicePage() {
 
   const engineStatusText = useMemo(() => {
     if (engineManifest === undefined) return "Checking for a browser engine…";
-    if (engineManifest === null) return "No browser engine is deployed on this server.";
+    if (engineManifest === null) return "Browser slicing isn't set up here.";
     if (!browserSupportsEngine()) return "This browser can't run the slicing engine.";
     if (!engineVariant) return "The deployed engine has no usable build.";
     const mb = ((engineManifest.variants[engineVariant]?.bytes ?? 0) / 1024 / 1024).toFixed(0);
@@ -1501,6 +1515,42 @@ export default function SlicePage() {
     engineRef.current?.cancel();
   }, []);
 
+  // Group: on its own with a real choice of groups, else under More settings.
+  const groupOutside = chargeable.length >= 2;
+  const groupField = (
+    <SelectField
+      label="Group"
+      value={groupId || "personal"}
+      onChange={(v) => {
+        const g = v === "personal" ? "" : v;
+        setGroupChoice(g);
+        localStorage.setItem(GROUP_KEY, g);
+      }}
+      disabled={slicing}
+      options={[
+        { id: "personal", label: "Personal: only you and admins see it" },
+        ...chargeable.map((g) => ({ id: g.id, label: g.path })),
+      ]}
+    />
+  );
+  // What More settings holds that isn't the default, said while it's closed.
+  const customCount = Object.keys(overrides).filter((k) => !SUPPORT_KEYS.includes(k)).length;
+  const moreSet = [
+    customCount ? `${customCount} custom setting${customCount === 1 ? "" : "s"}` : "",
+    heightChanges.length ? `${heightChanges.length} height change${heightChanges.length === 1 ? "" : "s"}` : "",
+    projectChoice === "new"
+      ? "Project: new"
+      : projectChoice
+        ? `Project: ${projects?.find((p) => p.id === projectChoice)?.name ?? "one you can't add to"}`
+        : "",
+    !groupOutside && groupId ? `Group: ${chargeable.find((g) => g.id === groupId)?.path ?? "?"}` : "",
+    compute === "server" ? "Server slicing" : compute === "browser" ? "Browser slicing" : "",
+    compute !== "server" && browserAvailable && keepLocal ? "Kept on this device" : "",
+  ].filter(Boolean);
+  const moreAbout = "Quick Settings, changes by height, project, and where it slices";
+  // Where it slices is a choice only when this browser can slice too.
+  const computeChoice = browserAvailable || compute !== "auto";
+
   return (
     // Saved as a draft: edits here don't keep an update from loading.
     <div className="page slice-page" data-autosave>
@@ -1515,7 +1565,6 @@ export default function SlicePage() {
               aria-selected={view === "preview"}
               className={view === "preview" ? "active" : ""}
               disabled={!sliced}
-              title={sliced ? "The last slice: its layers, warnings, sending it" : "Slice something first"}
               onClick={() => setView("preview")}
             >
               Preview
@@ -1606,76 +1655,51 @@ export default function SlicePage() {
 
           <div className="machine-row">
             {target.kind === "none" && (
-              <label>
-                Model
-                <select
-                  value={model}
-                  onChange={(e) => {
-                    setModelChoice(e.target.value);
-                    setNozzleChoice("");
-                  }}
-                >
-                  {[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => (
-                    <optgroup key={vendor} label={vendor}>
-                      {offeredModels
-                        .filter((m) => m.vendor_display === vendor)
-                        .map((m) => (
-                          <option key={m.name} value={m.name}>
-                            {m.name}
-                          </option>
-                        ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Model"
+                value={model}
+                onChange={(m) => {
+                  setModelChoice(m);
+                  setNozzleChoice("");
+                }}
+                sections={[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => ({
+                  title: vendor,
+                  options: offeredModels
+                    .filter((m) => m.vendor_display === vendor)
+                    .map((m) => ({ id: m.name, label: m.name })),
+                }))}
+              />
             )}
             {/* Any of a model: the nozzle is part of the choice. A printer: its own. */}
             {target.kind !== "type" && (
-              <label>
-                Nozzle
-                <select
-                  value={nozzle}
-                  disabled={
-                    selectedPrinter
-                      ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
-                      : nozzleOptions.length < 2
-                  }
-                  onChange={(e) =>
-                    selectedPrinter
-                      ? void saveEquipment({ nozzle_diameter: e.target.value })
-                      : setNozzleChoice(e.target.value)
-                  }
-                >
-                  {selectedPrinter && !nozzleOptions.includes(nozzle) && (
-                    <option value={nozzle}>{nozzle ? `${nozzle} mm` : "—"}</option>
-                  )}
-                  {nozzleOptions.map((n) => (
-                    <option key={n} value={n}>
-                      {n} mm
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Choice
+                label="Nozzle"
+                value={nozzle}
+                disabled={
+                  selectedPrinter
+                    ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
+                    : nozzleOptions.length < 2
+                }
+                onChange={(n) =>
+                  selectedPrinter ? void saveEquipment({ nozzle_diameter: n }) : setNozzleChoice(n)
+                }
+                options={[...(nozzle && !nozzleOptions.includes(nozzle) ? [nozzle] : []), ...nozzleOptions].map((n) => ({
+                  id: n,
+                  label: `${n}\u00A0mm`,
+                }))}
+                placeholder="—"
+              />
             )}
           </div>
-          <label>
-            Build plate
-            <select
-              value={plate}
-              disabled={!!selectedPrinter?.plate_type && !selectedPrinter.can_set_equipment}
-              onChange={(e) =>
-                selectedPrinter?.can_set_equipment
-                  ? void saveEquipment({ plate_type: e.target.value })
-                  : setPlateChoice(e.target.value)
-              }
-            >
-              {BED_TYPES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Build plate"
+            value={plate}
+            disabled={!!selectedPrinter?.plate_type && !selectedPrinter.can_set_equipment}
+            onChange={(p) =>
+              selectedPrinter?.can_set_equipment ? void saveEquipment({ plate_type: p }) : setPlateChoice(p)
+            }
+            options={BED_TYPES.map(([id, label]) => ({ id, label }))}
+          />
           {selectedPrinter && (
             <p className="hint">
               {selectedPrinter.can_set_equipment
@@ -1685,31 +1709,6 @@ export default function SlicePage() {
             </p>
           )}
           {equipmentError && <p className="hint bad">{equipmentError}</p>}
-
-          <label>
-            Print Quality
-            <select
-              value={process}
-              onChange={(e) => setProcess(e.target.value)}
-              disabled={!resolvedMachine}
-            >
-              {processes.length === 0 ? (
-                <option>
-                  {resolvedMachine
-                    ? "Loading..."
-                    : printers.length === 0
-                      ? "Add a printer first"
-                      : "Select printer first"}
-                </option>
-              ) : (
-                processes.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
 
           <div className="filament-field">
             <span className="field-label">{slotNames.length > 1 ? "Filaments" : "Filament"}</span>
@@ -1721,15 +1720,13 @@ export default function SlicePage() {
                 return (
                   <div className="filament-slot" key={i}>
                     <span className="filament-slot-number">{n}</span>
-                    <input
-                      type="color"
+                    <ColorButton
+                      label={`Filament ${n}'s colour`}
                       value={displayColors[i]}
-                      onChange={(e) => {
-                        const c = e.target.value.toUpperCase();
+                      onChange={(c) => {
                         if (i === 0) setFirstColor(c);
                         else setSlots((all) => all.map((x, j) => (j === i - 1 ? { ...x, color: c } : x)));
                       }}
-                      aria-label={`Filament ${n}'s colour`}
                       disabled={!resolvedMachine}
                     />
                     <FilamentPicker
@@ -1795,102 +1792,14 @@ export default function SlicePage() {
             ))}
           </div>
 
-          <div className="filament-slots" aria-label="Changes by height">
-            {heightChanges.length > 0 && <span className="filament-slot-name">Changes by height</span>}
-            {heightChanges.map((h, i) => (
-              <div className="filament-slot" key={i}>
-                <input
-                  type="number"
-                  className="height-change-z"
-                  min={0}
-                  step={layerStep}
-                  defaultValue={h.z}
-                  key={`${i}:${h.z}`}
-                  aria-label="Height (mm)"
-                  title="From the first layer at or above this height (mm)"
-                  onBlur={(e) => {
-                    const z = snapToLayer(Number(e.target.value));
-                    if (z > 0) setHeightChanges((all) => all.map((x, j) => (j === i ? { ...x, z } : x)).sort((a, b) => a.z - b.z));
-                  }}
-                  onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                />
-                <span className="placement-unit">mm</span>
-                <select
-                  value={h.kind === "filament" ? `f${h.filament ?? 1}` : h.kind}
-                  aria-label="What happens there"
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    const next: HeightChange =
-                      v === "pause" || v === "swap"
-                        ? { z: h.z, kind: v, ...(h.plate ? { plate: h.plate } : {}) }
-                        : { z: h.z, kind: "filament", filament: Number(v.slice(1)), ...(h.plate ? { plate: h.plate } : {}) };
-                    setHeightChanges((all) => all.map((x, j) => (j === i ? next : x)));
-                  }}
-                >
-                  {slotNames.map((_, f) => (
-                    <option key={f} value={`f${f + 1}`}>
-                      Filament {f + 1}
-                    </option>
-                  ))}
-                  <option value="pause">Pause</option>
-                  <option value="swap">Swap the spool</option>
-                </select>
-                {(plateCount > 1 || h.plate) && (
-                  <select
-                    value={h.plate ?? 0}
-                    aria-label="On which plate"
-                    title={h.plate && h.plate > plateCount ? "That plate is gone: pick another" : "On every plate, or just one"}
-                    aria-invalid={Boolean(h.plate && h.plate > plateCount)}
-                    onChange={(e) => {
-                      const plate = Number(e.target.value);
-                      setHeightChanges((all) =>
-                        all.map((x, j) => {
-                          if (j !== i) return x;
-                          const { plate: _, ...rest } = x;
-                          void _;
-                          return plate ? { ...rest, plate } : rest;
-                        }),
-                      );
-                    }}
-                  >
-                    <option value={0}>Every plate</option>
-                    {Array.from({ length: Math.max(plateCount, h.plate ?? 0) }, (_, p) => (
-                      <option key={p} value={p + 1}>
-                        Plate {p + 1}
-                        {p + 1 > plateCount ? " (gone)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  type="button"
-                  className="btn-sm btn-ghost"
-                  onClick={() => setHeightChanges((all) => all.filter((_, j) => j !== i))}
-                  title="Remove this change"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="btn-sm"
-              disabled={!filament}
-              onClick={() =>
-                setHeightChanges((all) =>
-                  [
-                    ...all,
-                    slotNames.length > 1
-                      ? { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "filament" as const, filament: 2 }
-                      : { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "swap" as const },
-                  ].sort((a, b) => a.z - b.z),
-                )
-              }
-              title="From a height on: another filament, a pause, or a spool swap (on every plate, or one)"
-            >
-              + Change by height
-            </button>
-          </div>
+          <Choice
+            label="Quality"
+            value={process}
+            onChange={setProcess}
+            disabled={!resolvedMachine || processes.length === 0}
+            options={qualityOptions(processes)}
+            placeholder={resolvedMachine ? "Loading…" : printers.length === 0 ? "Add a printer first" : "Choose a printer first"}
+          />
 
           <SupportsPanel
             settings={supports}
@@ -1909,112 +1818,214 @@ export default function SlicePage() {
 
           {nozzlePlan && <NozzlePlanView plan={nozzlePlan} filaments={supportPlan.filaments} />}
 
-          <OverridesPanel
-            resolvedConfig={resolvedConfig}
-            overrides={overrides}
-            onChange={setOverrides}
-            disabled={!resolvedMachine}
-            processName={process}
-            filamentName={filament}
-            hiddenKeys={SUPPORT_KEYS}
-          />
+          {groupOutside && groupField}
 
-          <label>
-            Group
-            <select
-              value={groupId}
-              onChange={(e) => {
-                setGroupChoice(e.target.value);
-                localStorage.setItem(GROUP_KEY, e.target.value);
-              }}
-              disabled={slicing}
-            >
-              <option value="">Personal (only you and admins see it)</option>
-              {chargeable.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.path}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Project
-            <select value={projectChoice} onChange={(e) => setProjectChoice(e.target.value)} disabled={slicing}>
-              <option value="">None</option>
-              <option value="new">New project…</option>
-              {projects?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-              {projectChoice && projectChoice !== "new" && projects && !projects.some((p) => p.id === projectChoice) && (
-                <option value={projectChoice}>(a project you can't add to)</option>
-              )}
-            </select>
-            {projectChoice === "new" && (
-              <input
-                placeholder="Project name"
-                value={newProjectName}
-                onChange={(e) => setNewProjectName(e.target.value)}
-                maxLength={200}
-                disabled={slicing}
-                aria-label="New project's name"
+          <Disclosure className="more-settings" isExpanded={moreOpen} onExpandedChange={setMoreOpen}>
+            <Heading className="more-settings-heading">
+              <Button slot="trigger" className="more-settings-trigger">
+                <span className="more-settings-chevron" aria-hidden="true" />
+                <span className="more-settings-title">
+                  More settings
+                  {!moreOpen && (
+                    <span className={`hint${moreSet.length ? " more-settings-set" : ""}`}>
+                      {moreSet.length ? moreSet.join(" · ") : moreAbout}
+                    </span>
+                  )}
+                </span>
+              </Button>
+            </Heading>
+            <DisclosurePanel className="more-settings-panel">
+              <OverridesPanel
+                resolvedConfig={resolvedConfig}
+                overrides={overrides}
+                onChange={setOverrides}
+                disabled={!resolvedMachine}
+                processName={process}
+                filamentName={filament}
+                hiddenKeys={SUPPORT_KEYS}
               />
-            )}
-            {projectChoice && (
-              <span className="hint">Each model becomes one of the project's parts, as many as are on the plates.</span>
-            )}
-          </label>
 
-          <label>
-            Compute
-            <select
-              value={compute}
-              onChange={(e) => setCompute(e.target.value as ComputeMode)}
-              disabled={slicing}
-            >
-              <option value="auto">Auto (this browser when the server is busy)</option>
-              <option value="server">Server</option>
-              <option value="browser" disabled={!browserAvailable}>
-                This browser{browserAvailable ? "" : " (unavailable)"}
-              </option>
-            </select>
-          </label>
-          <p className="hint compute-status">
-            {engineStatusText}
-            {serverStatus && (
-              <>
-                {" "}
-                Server: {serverStatus.server_active_jobs === 0
-                  ? "idle"
-                  : `${serverStatus.server_active_jobs} active job${serverStatus.server_active_jobs === 1 ? "" : "s"}`}
-                {compute === "auto" && (
-                  <> → will slice {chooseTarget() === "browser" ? "in this browser" : "on the server"}.</>
+              <div className="filament-slots height-changes" aria-label="Changes by height">
+                <span className="field-label">Changes by height</span>
+                <span className="hint">
+                  Switch filament, pause, or swap the spool from the first layer at or above a height.
+                </span>
+                {heightChanges.map((h, i) => (
+                  <div className="filament-slot height-change" key={i}>
+                    <NumberField
+                      className="number-field height-change-z"
+                      aria-label="Height (mm)"
+                      minValue={0}
+                      value={h.z}
+                      formatOptions={{ maximumFractionDigits: 2 }}
+                      onChange={(v) => {
+                        const z = snapToLayer(v);
+                        if (z > 0) setHeightChanges((all) => all.map((x, j) => (j === i ? { ...x, z } : x)).sort((a, b) => a.z - b.z));
+                      }}
+                    >
+                      <Group className="number-group">
+                        <Input />
+                        <span className="placement-unit">mm</span>
+                      </Group>
+                    </NumberField>
+                    <SelectField
+                      ariaLabel="What happens there"
+                      value={h.kind === "filament" ? `f${h.filament ?? 1}` : h.kind}
+                      onChange={(v) => {
+                        const next: HeightChange =
+                          v === "pause" || v === "swap"
+                            ? { z: h.z, kind: v, ...(h.plate ? { plate: h.plate } : {}) }
+                            : { z: h.z, kind: "filament", filament: Number(v.slice(1)), ...(h.plate ? { plate: h.plate } : {}) };
+                        setHeightChanges((all) => all.map((x, j) => (j === i ? next : x)));
+                      }}
+                      options={[
+                        ...slotNames.map((_, f) => ({ id: `f${f + 1}`, label: `Filament ${f + 1}` })),
+                        { id: "pause", label: "Pause" },
+                        { id: "swap", label: "Swap spool" },
+                      ]}
+                    />
+                    {(plateCount > 1 || h.plate) && (
+                      <SelectField
+                        ariaLabel="On which plate"
+                        value={String(h.plate ?? 0)}
+                        invalid={Boolean(h.plate && h.plate > plateCount)}
+                        onChange={(v) => {
+                          const plate = Number(v);
+                          setHeightChanges((all) =>
+                            all.map((x, j) => {
+                              if (j !== i) return x;
+                              const { plate: _, ...rest } = x;
+                              void _;
+                              return plate ? { ...rest, plate } : rest;
+                            }),
+                          );
+                        }}
+                        options={[
+                          { id: "0", label: "Every plate" },
+                          ...Array.from({ length: Math.max(plateCount, h.plate ?? 0) }, (_, p) => ({
+                            id: String(p + 1),
+                            label: `Plate ${p + 1}${p + 1 > plateCount ? " (removed: pick another)" : ""}`,
+                          })),
+                        ]}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="btn-sm btn-ghost"
+                      onClick={() => setHeightChanges((all) => all.filter((_, j) => j !== i))}
+                      aria-label={`Remove the change at ${h.z} mm`}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="btn-sm"
+                  disabled={!filament}
+                  onClick={() =>
+                    setHeightChanges((all) =>
+                      [
+                        ...all,
+                        slotNames.length > 1
+                          ? { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "filament" as const, filament: 2 }
+                          : { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "swap" as const },
+                      ].sort((a, b) => a.z - b.z),
+                    )
+                  }
+                >
+                  + Change by height
+                </button>
+              </div>
+
+              <div className="choice-field">
+                <SelectField
+                  label="Project"
+                  value={projectChoice || "none"}
+                  onChange={(v) => setProjectChoice(v === "none" ? "" : v)}
+                  disabled={slicing}
+                  options={[
+                    { id: "none", label: "None" },
+                    { id: "new", label: "New project…" },
+                    ...(projects ?? []).map((p) => ({ id: p.id, label: p.name })),
+                    ...(projectChoice && projectChoice !== "new" && projects && !projects.some((p) => p.id === projectChoice)
+                      ? [{ id: projectChoice, label: "(a project you can't add to)" }]
+                      : []),
+                  ]}
+                />
+                {projectChoice === "new" && (
+                  <TextField
+                    className="text-field"
+                    aria-label="New project's name"
+                    value={newProjectName}
+                    onChange={setNewProjectName}
+                    maxLength={200}
+                    isDisabled={slicing}
+                  >
+                    <Input placeholder="Project name" />
+                  </TextField>
                 )}
-              </>
-            )}
-          </p>
-          {compute !== "server" && (
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={keepLocal}
-                disabled={slicing}
-                onChange={(e) => {
-                  setKeepLocal(e.target.checked);
-                  localStorage.setItem(KEEP_LOCAL_KEY, e.target.checked ? "1" : "0");
-                }}
-              />
-              Keep the model on this device only
-            </label>
-          )}
-          {compute !== "server" && keepLocal && (
-            <p className="hint">
-              Browser slices keep the model in this browser; the job is tagged local and can be
-              sliced again only here. Server slices always upload it.
-            </p>
-          )}
+                {projectChoice && (
+                  <span className="hint">Each model becomes one of the project's parts, as many as are on the plates.</span>
+                )}
+              </div>
+
+              {!groupOutside && chargeable.length > 0 && groupField}
+
+              {computeChoice && (
+                <Chips
+                  label="Slice on"
+                  value={compute}
+                  onChange={(v) => setCompute(v as ComputeMode)}
+                  disabled={slicing}
+                  options={[
+                    { id: "auto", label: "Auto" },
+                    { id: "server", label: "Server" },
+                    { id: "browser", label: "This browser", disabled: !browserAvailable },
+                  ]}
+                />
+              )}
+              <p className="hint compute-status">
+                {compute === "auto" && browserAvailable && "Auto slices in this browser when the server is busy. "}
+                {engineStatusText}
+                {serverStatus && (
+                  <>
+                    {" "}
+                    {serverStatus.server_active_jobs === 0
+                      ? "The server is idle."
+                      : `The server has ${serverStatus.server_active_jobs} job${serverStatus.server_active_jobs === 1 ? "" : "s"} going.`}
+                    {compute === "auto" && browserAvailable && (
+                      <> → will slice {chooseTarget() === "browser" ? "in this browser" : "on the server"}.</>
+                    )}
+                  </>
+                )}
+              </p>
+              {compute !== "server" && browserAvailable && (
+                <Checkbox
+                  className="check-row rac-check"
+                  isSelected={keepLocal}
+                  isDisabled={slicing}
+                  onChange={(on) => {
+                    setKeepLocal(on);
+                    localStorage.setItem(KEEP_LOCAL_KEY, on ? "1" : "0");
+                  }}
+                >
+                  <span className="check-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M5 12.5l4.5 4.5L19 7" />
+                    </svg>
+                  </span>
+                  Keep the model on this device only
+                </Checkbox>
+              )}
+              {compute !== "server" && browserAvailable && keepLocal && (
+                <p className="hint">
+                  Browser slices keep the model in this browser; the job is tagged local and can be
+                  sliced again only here. Server slices always upload it.
+                </p>
+              )}
+            </DisclosurePanel>
+          </Disclosure>
 
           {layout && (
             <div className="model-info">

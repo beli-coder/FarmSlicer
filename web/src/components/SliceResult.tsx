@@ -17,6 +17,7 @@ import SliceView from "./preview/SliceView";
 import type { LiveSlice } from "./preview/liveSlice";
 import { useServerLiveSlice } from "./preview/useLiveSlice";
 import SliceCompare from "./preview/SliceCompare";
+import QueueButton from "./QueueButton";
 import SendDialog from "./SendDialog";
 import SliceHistory from "./SliceHistory";
 import { sliceTime } from "../useSliceHistory";
@@ -28,6 +29,7 @@ interface ResultJob {
   model_name: string;
   /** The printer it was sliced for. */
   printer_id?: string | null;
+  printer_name?: string | null;
   status: string;
   /** "server" or "browser". */
   source?: string;
@@ -195,6 +197,7 @@ export default function SliceResult({
               {plates.length > 1 && `${plates.length} plates: `}
               {formatDuration(job.print_time_sec)} · {(job.filament_used_g ?? 0).toFixed(1)} g ·{" "}
               {formatCost(job.estimated_cost, currency)}
+              {plate && ` · plate ${plate.index}: ${formatDuration(plate.print_time_sec)} · ${(plate.weight_g ?? 0).toFixed(1)} g`}
             </span>
             {job.package_json && <GcodeChip {...packageVerdict(job.package_json)} />}
             {warnings > 0 && (
@@ -215,7 +218,6 @@ export default function SliceResult({
                     aria-selected={p.index === plate.index}
                     className={p.index === plate.index ? "active" : ""}
                     onClick={() => setPlateChoice(p.index)}
-                    title={`${formatDuration(p.print_time_sec)} · ${(p.weight_g ?? 0).toFixed(1)} g`}
                   >
                     Plate {p.index}
                   </button>
@@ -226,6 +228,14 @@ export default function SliceResult({
               <Link className="btn-sm" to={`/jobs/${jobId}`}>
                 Job page
               </Link>
+              {/* Sliced for a printer: queued for it; for a model, any that fits takes it. */}
+              {job.package_json && (
+                <QueueButton
+                  jobId={jobId}
+                  plates={plates.map((p) => p.index)}
+                  printer={job.printer_id ? { id: job.printer_id, name: job.printer_name ?? "its printer" } : null}
+                />
+              )}
               {job.package_json && (
                 <button className="btn-primary btn-inline" onClick={() => setSending(true)}>
                   Send to printer…

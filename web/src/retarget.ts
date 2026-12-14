@@ -19,6 +19,25 @@ export function layerHeight(name: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** A process as people read it: "0.20mm Standard @BBL X1C" → "0.20 mm Standard". */
+export const qualityLabel = (name: string) => profileStem(name).replace(/^(\d*\.?\d+)\s*mm\b/i, "$1 mm");
+
+/**
+ * A machine's processes to choose from: finest layers first, each by its
+ * `qualityLabel`, or by its full name where two would read the same.
+ */
+export function qualityOptions(list: { name: string }[]): { id: string; label: string }[] {
+  const labels = list.map((p) => qualityLabel(p.name));
+  return list
+    .map((p, i) => ({
+      id: p.name,
+      label: labels.filter((l) => l === labels[i]).length > 1 ? p.name : labels[i],
+      height: layerHeight(p.name) ?? Infinity,
+    }))
+    .sort((a, b) => a.height - b.height)
+    .map(({ id, label }) => ({ id, label }));
+}
+
 /**
  * The process on another machine that prints like `current`: the same
  * one, else the one of the same name ("0.20mm Standard"), else one of the

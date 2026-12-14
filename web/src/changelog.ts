@@ -29,6 +29,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Choosing a filament is one searchable list now: the spools loaded on the printer you're slicing for come first, with what's left on each, and picking one sets its colour too. If a filament isn't loaded there, the page says so and can switch you to a printer that has it. Print then starts with that printer and those trays already chosen.",
       "Slice it again for another printer, right from Print: your parts and settings carry over to that printer's own profiles and the spools it has loaded, and the Slice page shows what changed. A printer without the right spools offers Use its spools, to pick from what it has. Job pages link to the same parts sliced for other printers.",
       "Switching printers on the Slice page now keeps your quality and material instead of resetting them.",
+      "Queue prints straight from the Slice page: a slice for one printer waits for that printer, and a slice for any printer of a model goes to the first one free. In Print, a busy printer lets you queue the plate for when it's done.",
+      "Cleaner Slice settings: qualities read plainly (0.20 mm Standard), finest first. Quick Settings, changes by height, project, and where it slices sit under More settings, which sums up what's set while it's closed.",
     ],
   },
   {

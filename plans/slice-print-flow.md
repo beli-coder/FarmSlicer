@@ -271,8 +271,7 @@ server-only slice, so browser-kept models need no special case.
   (`printer_id`, also from Job and Jobs pages) with those trays when
   they're still loaded. Checked headless against a stub server with
   mocked statuses.
-- [ ] **Step 3: A4 (re-target)** — current: built and checked, Neon copy
-  review, then commit
+- [x] **Step 3: A4 (re-target)** (cdafdc0)
   - [x] `web/src/retarget.ts` (pure, unit-tested): process by name stem,
     then layer height (Standard first); filament: a spool loaded on the
     target of the same material, else the same profile name for the new
@@ -292,7 +291,40 @@ server-only slice, so browser-kept models need no special case.
   - [x] Server: `jobs.retargeted_from`, sent by the Slice page when the
     printer or machine differs from the source job; Job page "Also sliced
     for: A1-1, H2D-1". e2e test.
-- [ ] Step 4: A5 + A6 (Add to queue, quality labels, More settings,
-  no native selects)
+- [x] **Step 4: A5 + A6**
+  - [x] `components/Choice.tsx`: React Aria `Chips` (RadioGroup, up to 4
+    short options), `SelectField` (Select + ListBox, sections), `Choice`
+    (picks one), `ColorButton` (ColorPicker in a popover). Replaces every
+    native select, the colour inputs, the height number input, the new
+    project's name and the keep-local checkbox on the Slice page.
+  - [x] Quality: clean labels from the profile stem ("0.20 mm Standard"),
+    sorted by layer height; full names only where two would read the same.
+  - [x] Panel order: Print on → equipment → Filament → Quality → Supports
+    → Group (only with 2+ chargeable groups) → **More settings** (React
+    Aria Disclosure: Quick settings, Changes by height, Project, Group with
+    fewer than 2, "Slice on" only when this browser can slice); closed
+    until opened, its line says what's set inside (Neon: opening by
+    itself pushed Slice off a phone's screen).
+  - [x] Add to queue: SliceResult (pinned to the printer it was sliced
+    for, else any that fits); SendDialog busy rows "Queue for X1C-2"
+    (that plate, pinned). `QueueButton` takes a printer.
+  - [x] No `title=` in the pieces rebuilt: the texts move inline (hints)
+    or to `aria-label`; SliceResult's plate tabs put the plate's time and
+    weight in the stats line.
+  - [x] Checks (tsc, 170 unit tests, lint: only the 2 older errors);
+    headless at 1400 and 360 px against the stub (shots/shoot5.mjs):
+    qualities, colour picker, More settings summary, Group outside with
+    2 groups, queue from the result (pinned) and from Send's busy row.
+  - [x] Neon copy/UX review (2026-12-14): taken: More settings stays
+    closed, summary only while closed, "Slice on" hidden without a browser
+    engine, "View queue" links, the queue form on its own line, Send rows
+    wrap below 480 px, nozzle chips on one row, non-breaking "0.4 mm",
+    height changes as cards with the hint first, shorter copy, changelog
+    rewrite. Not taken: Quick Settings' own chevron (OverridesPanel isn't
+    in this step); "10m" vs "10 min" (two older formatters).
+  - Not in step 4: `title=` in the 3D view's toolbars and tools
+    (ModelViewer, ObjectPanel, PaintTool, CutTool, MeasureTool), native
+    inputs inside OverridesPanel/SupportsPanel and SendDialog's radios,
+    checkboxes and plate select.
 - [ ] A1 leftovers: access badges/denied printers before slicing (needs
   access per printer in `/api/printers` or the statuses).

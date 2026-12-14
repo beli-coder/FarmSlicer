@@ -256,6 +256,12 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   containers). Shared pieces: `btn-primary` (+ `btn-inline`), `btn-sm`
   (+ `btn-ghost`, `btn-icon`, `btn-accent`, `btn-danger`), `segmented`,
   `list-toolbar` + `search-field`, `status-badge`, `empty-state`
+- `web/src/components/Choice.tsx` — the choice controls on React Aria
+  (`react-aria-components`): `Chips` (a radio group drawn as `segmented`),
+  `SelectField` (Select + ListBox, sections), `Choice` (chips for up to
+  4 short options, else a list), `ColorButton` (swatch → ColorPicker).
+  Use these, not native selects, colour inputs or `title=` tooltips;
+  `rac-check` styles a React Aria Checkbox, `number-group` a NumberField
 - `web/src/components/Icon.tsx` — the app's icons (hand-drawn SVG paths,
   no icon package) and `BrandMark`; `PageHeader.tsx` — every page's
   title, subtitle and actions, plus `EmptyState` (icon, what's missing,

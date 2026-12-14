@@ -1521,20 +1521,6 @@ a.card:hover {
   gap: 0.4rem;
 }
 
-.filament-slot select {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.filament-slot input[type="color"] {
-  width: 2rem;
-  height: 1.8rem;
-  padding: 0.1rem;
-  margin: 0;
-  flex-shrink: 0;
-}
-
 .filament-slot-number {
   width: 1.2rem;
   text-align: right;
@@ -1554,13 +1540,36 @@ a.card:hover {
   align-self: flex-start;
 }
 
-.filament-slot .height-change-z {
-  width: 5rem;
-  margin: 0;
+/* A change by height: height, what happens, which plate, Remove; wraps
+   in a narrow panel. */
+.height-changes .filament-slot {
+  flex-wrap: wrap;
 }
 
-.filament-slot select[aria-invalid="true"] {
-  border-color: var(--error);
+.height-changes .height-change {
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.filament-slot .height-change-z {
+  width: 6.5rem;
+  flex-shrink: 0;
+}
+
+.filament-slot .select-field {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.height-changes {
+  margin-bottom: 0;
+}
+
+.height-changes .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
 }
 
 /* One filament: its profile and where it comes from; Change opens the
@@ -1875,8 +1884,22 @@ a.card:hover {
 .slice-result-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.4rem;
+}
+
+/* The queue form takes a line of its own under Job page and Send. */
+.slice-result-actions .add-item {
+  flex-basis: 100%;
+  order: 1;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.add-item .queue-plate {
+  width: 9.5rem;
 }
 
 .btn-primary.btn-inline {
@@ -2121,10 +2144,6 @@ a.card:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.75rem;
-}
-
-.settings-panel .machine-row select {
-  width: 100%;
 }
 
 .settings-panel .machine-row:empty {
@@ -3062,6 +3081,21 @@ a.card:hover {
 
 .target-side .btn-sm {
   white-space: nowrap;
+}
+
+/* Phones: a printer's state and its buttons go under its name. */
+@media (max-width: 480px) {
+  .target {
+    flex-wrap: wrap;
+  }
+
+  .target-side {
+    flex-basis: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+  }
 }
 
 /* Slicing the job again for another printer: asked inline (SendDialog). */
@@ -6536,6 +6570,437 @@ select.select-sm {
   background: var(--bg-card);
   color: var(--text);
   box-shadow: var(--shadow-sm);
+}
+
+/* components/Choice.tsx: chips, lists, colours, on React Aria. */
+.choice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.choice-field .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+/* Chips: a segmented control of radios. */
+.segmented.chips {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+/* Nozzle sizes: one row, shared out evenly. */
+.machine-row .segmented.chips {
+  align-self: stretch;
+  flex-wrap: nowrap;
+}
+
+.machine-row .segmented.chips .chip {
+  flex: 1;
+  justify-content: center;
+  padding-inline: 0.3rem;
+}
+
+.segmented.chips .chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented.chips .chip[data-hovered] {
+  color: var(--text);
+}
+
+.segmented.chips .chip[data-selected] {
+  background: var(--bg-card);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.segmented.chips .chip[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.segmented.chips .chip[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A list behind a button, drawn like the app's other fields. */
+.select-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.45rem 2rem 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset) var(--chevron) no-repeat right 0.55rem center / 14px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.select-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.select-button[data-focus-visible] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.select-button[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.select-field[data-invalid] .select-button {
+  border-color: var(--error);
+}
+
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-value[data-placeholder] {
+  color: var(--text-faint);
+}
+
+.select-popover {
+  min-width: var(--trigger-width);
+  max-width: calc(100vw - 1rem);
+  max-height: min(60vh, 26rem);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.select-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  outline: none;
+}
+
+.select-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.select-option[data-hovered],
+.select-option[data-focused] {
+  background: var(--bg-card-hover);
+}
+
+.select-option[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.select-option[data-selected] {
+  background: var(--tone-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.select-option[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Number and text fields: the app's field look on React Aria's input. */
+.number-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.number-group input,
+.text-field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.count-field {
+  width: 5.5rem;
+}
+
+/* A checkbox (React Aria): the box, then its label. */
+.rac-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.rac-check .check-box {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-inset);
+}
+
+.rac-check .check-box svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: var(--bg-card);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.rac-check[data-selected] .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.rac-check[data-selected] .check-box svg {
+  visibility: visible;
+}
+
+.rac-check[data-focus-visible] .check-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rac-check[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A colour: the swatch opens the picker. */
+.color-button {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  cursor: pointer;
+}
+
+.color-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.color-button[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-button[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.color-swatch {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.color-popover {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.color-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(15rem, calc(100vw - 2rem));
+  padding: 0.75rem;
+  outline: none;
+}
+
+.color-area {
+  width: calc(100% - 1rem);
+  margin: 0.5rem;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.color-slider {
+  width: 100%;
+}
+
+.color-track {
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+}
+
+.color-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    inset 0 0 0 1px rgb(0 0 0 / 0.4);
+  top: 50%;
+}
+
+.color-thumb[data-focus-visible] {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.color-field {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.color-field input {
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.35rem;
+}
+
+.color-swatch-item {
+  aspect-ratio: 1;
+  padding: 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+}
+
+.color-swatch-item .color-swatch {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.color-swatch-item[data-selected] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.color-swatch-item[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The Slice page's More settings (a React Aria disclosure). */
+.more-settings {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.page .settings-panel .more-settings-heading {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.more-settings-trigger {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-settings-trigger[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.more-settings-trigger[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.more-settings-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.more-settings-title .hint {
+  font-weight: 400;
+}
+
+/* Something inside is set: the summary says so in the text colour. */
+.more-settings-title .more-settings-set {
+  color: var(--text);
+}
+
+.more-settings-chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.2rem;
+  background: var(--chevron) no-repeat center / 14px;
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+
+.more-settings[data-expanded] .more-settings-chevron {
+  transform: none;
+}
+
+.more-settings[data-expanded] .more-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 0.8rem 0.9rem;
 }
 
 .segmented-count {

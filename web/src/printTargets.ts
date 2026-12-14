@@ -78,7 +78,7 @@ export function parseTargetKey(key: string): Target {
   return { kind: "none" };
 }
 
-const nozzleText = (nozzle: string) => (nozzle ? ` · ${nozzle} mm` : "");
+const nozzleText = (nozzle: string) => (nozzle ? ` · ${nozzle}\u00A0mm` : "");
 
 /** "Any Bambu Lab X1 Carbon · 0.4 mm". */
 export const typeName = (model: string, nozzle: string) => `Any ${model}${nozzleText(nozzle)}`;
@@ -96,7 +96,7 @@ export function targetPhrase(t: Target, printers: TargetPrinter[], model: string
 
 /** A printer's model, nozzle and plate: "Bambu Lab X1 Carbon · 0.4 mm · Textured PEI". */
 export function printerLine(p: TargetPrinter): string {
-  return [p.machine_profile, p.nozzle_diameter && `${p.nozzle_diameter} mm`, p.plate_type && plateLabel(p.plate_type)]
+  return [p.machine_profile, p.nozzle_diameter && `${p.nozzle_diameter}\u00A0mm`, p.plate_type && plateLabel(p.plate_type)]
     .filter(Boolean)
     .join(" · ");
 }
