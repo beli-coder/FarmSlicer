@@ -1,5 +1,7 @@
 # Replace ESLint with oxlint, gate CI on lint, land TypeScript 7
 
+Done 2026-12-17.
+
 ## Goal
 
 Merge Renovate's TypeScript 7 PR (#22). typescript-eslint 8.x peers
@@ -24,8 +26,9 @@ with the same rules, and CI runs lint so it can't silently break again.
 4. [x] PR #36, CI green, squash-merged as `75c6f4f`
 5. [x] #22: master merged into its branch (Renovate's daily run was over and
        removing ESLint conflicted); lint, `tsc -b`, build, unit tests and
-       notices pass on TS 7.0.2; merge once its CI is green
-6. [ ] After #22 merges: `gh api -X DELETE notifications/threads/27057806400`
+       notices pass on TS 7.0.2; squash-merged as `46c05b0`, master build
+       green (check, wasm, image)
+6. [x] After #22 merges: `gh api -X DELETE notifications/threads/27057806400`
        (expect 204); only that thread, nothing else
 
 ## Findings
