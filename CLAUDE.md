@@ -99,7 +99,10 @@ toolchain + deps). Dev containers run on **port 9338**; 9337 is production.
 
 Never from this repo. CI pushes `ghcr.io/cinderblock/farmslicer:<sha>`; the
 ops repo (`OWNER/ops`, `servers/buildhost/stacks/farmslicer/`) pins the
-digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
+digest and deploys. **A push to master ships by itself**: CI's image becomes
+`:latest`, and Renovate in the ops repo moves the pin to it on its next run
+(three a day, often hours late; 7 AM to 10 PM Pacific) once the image boots
+there, which deploys it. Rollback: revert the pin commit. The old SSH `deploy.sh` skill is gone on purpose.
 
 ## Project Structure
 

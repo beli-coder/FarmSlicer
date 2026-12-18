@@ -10,10 +10,11 @@ name: Build image
 #
 # What runs on buildhost is decided in the ops repo (OWNER/ops) by
 # servers/buildhost/stacks/farmslicer/pin.json, which names an image digest.
-# Shipping a build therefore takes two steps:
+# Shipping a build therefore takes two steps, the second one automatic:
 #
-#   1. push here → CI publishes ghcr.io/cinderblock/farmslicer:<sha>
-#   2. edit pin.json in ops to that image's digest, commit, push
+#   1. push here → CI publishes ghcr.io/cinderblock/farmslicer:<sha>, :latest
+#   2. Renovate in ops moves pin.json to :latest's digest on its next run,
+#      once the image boots there (or edit it by hand), which deploys it
 #
 # This repo has no self-hosted runner and no access to buildhost.
 on:
