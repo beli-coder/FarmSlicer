@@ -160,7 +160,7 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   `mod.rs`; references in `plans/printer-drivers/*.md`):
   - `src/bambu/` — MQTT/TLS (`link.rs`: request/response by `sequence_id`,
     delta reports merged in `status.rs`), `ftps.rs` (implicit FTPS; the data
-    channel must resume the control channel's TLS session), `send.rs`
+    channel must resume the control channel's TLS session), `videos.rs`, `send.rs`
     (`project_file`, AMS mapping fields), `models.rs`, `hms.rs` (HMS
     codes' and `print_error`'s texts per device type = serial prefix,
     fetched from Bambu's server at run time like Bambu Studio does and kept
@@ -331,6 +331,16 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
 - `src/printer_thumbs.rs` — job pictures for printer cards (the job's
   package, or from the printer: Bambu project over FTPS, Moonraker/OctoPrint
   thumbnails, PrusaLink `/thumb/l`, SDCP history image)
+- `src/videos.rs` — videos printers keep of their prints (capability
+  `recordings`; only Bambu so far), relayed on demand, never stored:
+  `GET /api/prints/{id}/videos` finds them (`src/bambu/videos.rs`: by time,
+  measured from the print's uploaded file, because the printers' clocks are
+  hours to days off), `.../videos/{key}` serves one with byte ranges. A
+  recording is many 250 MB MP4s: `src/mp4.rs` joins their indexes (`moov`)
+  into one in front of their media data, so a range maps to a file and an
+  FTP `REST` offset (`bambu/ftps.rs`). Web:
+  `components/PrintVideos.tsx` + `printVideos.ts`, on the Print page.
+  Plan: `plans/print-videos.md`
 - `src/overlay.rs` — thumbnail label (inherited group setting
   `thumbnail_label`, `{key}`/`{group}` template) and per-group logos
   (`data/logos/<group>.png`); `resources/fonts/` — the label font (OFL)

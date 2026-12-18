@@ -12,8 +12,8 @@ resume, stop.
 
 | Printer | Protocol | Checked |
 | --- | --- | --- |
-| Bambu Lab X1 Carbon | Bambu | 2026-10-12: status, AMS trays, camera (RTSPS), pictures of outside prints, sending and starting prints, stop (0300_400C → cancelled) |
-| Bambu Lab H2D | Bambu | 2026-10-12: status (both nozzles, AMS), camera (RTSPS), pictures of outside prints. No print sent yet. Untried: a multi-filament job (supports in a support material), where the AMS mapping keeps each filament on an AMS that feeds the nozzle it was given (`AmsUnit.nozzle` from bits 8-11 of the unit's `info`, as Bambu's device code reads them: 0 = right, 1 = left); FarmSlicer's nozzle choice from what's loaded (src/nozzles.rs); external spools' sides (`vir_slot` 255 = right, 254 = left) |
+| Bambu Lab X1 Carbon | Bambu | 2026-12-18: videos of prints (finding, playing, and seeking recordings; a timelapse on the X1C). 2026-10-12: status, AMS trays, camera (RTSPS), pictures of outside prints, sending and starting prints, stop (0300_400C → cancelled) |
+| Bambu Lab H2D | Bambu | 2026-12-18: videos of prints (finding, playing, and seeking recordings). 2026-10-12: status (both nozzles, AMS), camera (RTSPS), pictures of outside prints. No print sent yet. Untried: a multi-filament job (supports in a support material), where the AMS mapping keeps each filament on an AMS that feeds the nozzle it was given (`AmsUnit.nozzle` from bits 8-11 of the unit's `info`, as Bambu's device code reads them: 0 = right, 1 = left); FarmSlicer's nozzle choice from what's loaded (src/nozzles.rs); external spools' sides (`vir_slot` 255 = right, 254 = left) |
 
 ## Tested against real printer software, not a printer
 
@@ -33,6 +33,6 @@ resume, stop.
 
 | Model | Notes |
 | --- | --- |
-| P1P, P1S, A1, A1 mini | JPEG camera on port 6000 (tested against the fake printer only); delta reports |
+| P1P, P1S, A1, A1 mini | JPEG camera on port 6000 (tested against the fake printer only); delta reports; videos of prints (said to be AVI: offered as downloads, not played) |
 | X1, X1E, H2S, H2D Pro, P2S, X2D | model ids from OrcaSlicer's profiles |
 | H2C | no OrcaSlicer profile yet |

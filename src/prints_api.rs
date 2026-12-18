@@ -602,7 +602,7 @@ async fn send_plate_now(
 
 // -- Prints ----------------------------------------------------------------------
 
-fn can_see_print(state: &AppState, tree: &Tree, viewer: &Viewer, print: &PrintRecord) -> bool {
+pub(crate) fn can_see_print(state: &AppState, tree: &Tree, viewer: &Viewer, print: &PrintRecord) -> bool {
     viewer.can(Cap::LibraryViewAll)
         || viewer.can(Cap::PrintersOperate)
         || print.user_id.as_deref() == Some(viewer.user.id.as_str())

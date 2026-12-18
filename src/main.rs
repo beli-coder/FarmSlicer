@@ -28,6 +28,7 @@ mod live;
 mod mcp;
 mod model_check;
 mod moonraker;
+mod mp4;
 mod notifications;
 mod nozzles;
 mod octoprint;
@@ -61,6 +62,7 @@ mod server;
 mod sessions_api;
 mod shares;
 mod slicer;
+mod videos;
 mod webhooks;
 
 use std::collections::HashMap;

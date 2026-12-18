@@ -132,6 +132,7 @@ impl Protocol {
                 ],
                 package: PackageFormat::Bambu3mf,
                 outside_pictures: true,
+                recordings: true,
             },
             Protocol::Sdcp => Capabilities {
                 pause: true,
@@ -144,6 +145,7 @@ impl Protocol {
                 print_options: &["bed_leveling", "timelapse"],
                 package: PackageFormat::Gcode,
                 outside_pictures: true,
+                recordings: false,
             },
             Protocol::PrusaLink => Capabilities {
                 pause: true,
@@ -155,6 +157,7 @@ impl Protocol {
                 print_options: &[],
                 package: PackageFormat::Gcode,
                 outside_pictures: true,
+                recordings: false,
             },
             // Klipper and OctoPrint: the same controls.
             Protocol::Moonraker | Protocol::OctoPrint => Capabilities {
@@ -167,6 +170,7 @@ impl Protocol {
                 print_options: &[],
                 package: PackageFormat::Gcode,
                 outside_pictures: true,
+                recordings: false,
             },
         }
     }
@@ -239,6 +243,9 @@ pub struct Capabilities {
     pub package: PackageFormat,
     /// Pictures of prints started elsewhere can be fetched from the printer.
     pub outside_pictures: bool,
+    /// The printer keeps videos of its prints that FarmSlicer can fetch
+    /// (src/videos.rs).
+    pub recordings: bool,
 }
 
 /// A speed change.

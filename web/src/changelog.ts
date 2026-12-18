@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-18",
+    date: "2026-12-18",
+    title: "Watch the video of a print",
+    highlights: [
+      "Bambu printers record their prints, and now you can watch that without a trip to the SD card: open a print and click Video. The full recording plays as one video, however long the print was, and you can skip to any point or download it. Nothing is loaded from the printer until you ask.",
+      "If the print was sent with Timelapse on, its timelapse is there too.",
+    ],
+  },
+  {
     id: "2026-12-14",
     date: "2026-12-14",
     title: "Say where it prints before you slice",

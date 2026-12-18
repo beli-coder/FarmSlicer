@@ -1,6 +1,7 @@
 // One print: its plate's G-code preview following the printer while it
 // prints (components/preview/live.ts says how close that can be per
-// printer), with the printer's status, camera and controls beside it.
+// printer), with the printer's status, camera and controls beside it, and
+// the videos the printer recorded of it.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -9,6 +10,7 @@ import CameraView from "../components/CameraView";
 import Icon from "../components/Icon";
 import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
+import PrintVideos from "../components/PrintVideos";
 import GcodePreview, { type PrintProgress } from "../components/preview/GcodePreview";
 import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
 import { previewPath } from "../links";
@@ -38,6 +40,7 @@ export default function PrintPage() {
   const [rev, setRev] = useState(0);
   const [recording, setRecording] = useState(false);
   const [camera, setCamera] = useState(false);
+  const [videos, setVideos] = useState(false);
   const { data: print, error, status: httpStatus } = useJson<PrintRecord>(`/api/prints/${id}`, rev);
   const active = !!print && (ACTIVE_PRINT.includes(print.status) || print.status === "pending_approval");
   useEffect(() => {
@@ -130,6 +133,11 @@ export default function PrintPage() {
               <Icon name="camera" /> Camera
             </button>
           )}
+          {printer?.capabilities?.recordings && print.started_at && (
+            <button className="btn-sm" onClick={() => setVideos((v) => !v)} aria-expanded={videos}>
+              <Icon name="play" /> Video
+            </button>
+          )}
           {print.job_id && print.name && (
             <Link className="btn-sm" to={previewPath(print.job_id, print.plate)}>
               Job details
@@ -191,6 +199,8 @@ export default function PrintPage() {
           <CameraView printerId={print.printer_id} />
         </div>
       )}
+
+      {videos && <PrintVideos print={print} />}
 
       {source ? (
         <div className="job-preview">

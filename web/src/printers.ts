@@ -14,6 +14,8 @@ export interface Capabilities {
   /** What the printer takes: a sliced Bambu project or plain G-code. */
   package: "bambu3mf" | "gcode";
   outside_pictures: boolean;
+  /** It keeps videos of its prints to watch or download (src/videos.rs). */
+  recordings: boolean;
 }
 
 /** One connection setting on the printer form (src/printer/mod.rs `Field`). */

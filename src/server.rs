@@ -50,6 +50,8 @@ pub struct AppState {
     pub cameras: crate::camera::CameraHub,
     /// Pictures of prints started outside FarmSlicer, fetched from printers.
     pub printer_thumbs: crate::printer_thumbs::PrinterThumbs,
+    /// Videos of prints found on printers, and who is watching.
+    pub videos: crate::videos::Videos,
     /// WebAuthn relying party + in-flight ceremonies (src/auth.rs).
     pub rp: auth::Rp,
 }
@@ -80,6 +82,7 @@ impl AppState {
             printers,
             cameras: Default::default(),
             printer_thumbs: Default::default(),
+            videos: Default::default(),
             rp,
         }
     }
@@ -2009,6 +2012,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(overlay::routes())
         .merge(crate::farm_api::routes())
         .merge(crate::printer_thumbs::routes())
+        .merge(crate::videos::routes())
         .merge(crate::feedback_api::routes())
         .merge(crate::reports_api::routes())
         .merge(crate::roles_api::routes())

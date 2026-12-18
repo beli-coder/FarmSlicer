@@ -5059,6 +5059,42 @@ a.btn-sm {
   margin-bottom: 1rem;
 }
 
+/* The printer's videos of a print (components/PrintVideos.tsx). */
+.print-videos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  max-width: 960px;
+  margin-bottom: 1rem;
+}
+
+.print-videos p {
+  margin: 0;
+}
+
+.print-videos video {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+  background: #000;
+}
+
+.print-video-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
+.print-video-facts .btn-sm {
+  flex: none;
+}
+
+.print-video-facts .hint {
+  flex: 1 1 16rem;
+}
+
 .gp-live .hint {
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
