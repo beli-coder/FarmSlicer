@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-20b",
+    date: "2026-12-20",
+    title: "Go back in time while it prints",
+    highlights: [
+      "A print's live camera and its recording are one player now: open a print and click Video. On a Bambu printer, drag the bar back to see what happened earlier. The live view stays in the corner while you do, and a click on it brings you back to now.",
+    ],
+  },
+  {
     id: "2026-12-20",
     date: "2026-12-20",
     title: "Camera previews on every printer, and specialty spools stay saved",

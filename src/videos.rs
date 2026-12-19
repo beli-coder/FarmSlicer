@@ -70,7 +70,7 @@ pub struct Span {
 }
 
 /// A file on the printer.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RemoteFile {
     pub path: String,
     pub size: u64,
@@ -135,7 +135,12 @@ struct Served {
     head: Bytes,
     extents: Vec<Extent>,
     total: u64,
+    /// The pieces' own indexes, kept while the print runs (see [`prepare`]).
+    indexes: Indexes,
 }
+
+/// Indexes already read, by the file they're of.
+type Indexes = HashMap<RemoteFile, Arc<mp4::Piece>>;
 
 #[derive(Debug, PartialEq, Clone)]
 struct Extent {
@@ -147,7 +152,7 @@ struct Extent {
 impl Served {
     fn new(head: Vec<u8>, extents: Vec<Extent>) -> Self {
         let total = head.len() as u64 + extents.iter().map(|e| e.len).sum::<u64>();
-        Self { head: head.into(), extents, total }
+        Self { head: head.into(), extents, total, indexes: Indexes::new() }
     }
 
     /// What to read for `range` of the whole: some of the head, then parts
@@ -176,7 +181,8 @@ struct Known {
     served: OnceCell<Served>,
 }
 
-/// An index of a ten-hour recording takes about 15 MB.
+/// An index of a ten-hour recording takes about 15 MB (twice that while the
+/// print runs).
 const KEPT: usize = 8;
 /// Reads under way per printer: a player has one or two (it starts a new
 /// one to seek before it drops the old).
@@ -211,6 +217,13 @@ impl Videos {
             known.pop_front();
         }
         entry
+    }
+
+    /// The indexes read for earlier versions of a video.
+    fn indexes(&self, print_id: &str, key: &str) -> Indexes {
+        let known = self.known.lock().unwrap();
+        let earlier = known.iter().filter(|k| k.print_id == print_id && k.video.key == key);
+        earlier.filter_map(|k| k.served.get()).flat_map(|s| s.indexes.clone()).collect()
     }
 
     fn forget(&self, entry: &Arc<Known>) {
@@ -308,17 +321,29 @@ async fn read_indexes(source: &Source, files: &[RemoteFile]) -> Result<Vec<Optio
     Ok(read.into_iter().flatten().collect())
 }
 
-/// Work out how to serve a video.
-async fn prepare(source: &Source, video: &Video) -> Result<Served, String> {
+/// Work out how to serve a video. `had`: indexes that needn't be read
+/// again. `growing`: the print still runs, so the same video comes back with
+/// one more piece every few minutes; keep its indexes for then.
+async fn prepare(source: &Source, video: &Video, had: &Indexes, growing: bool) -> Result<Served, String> {
     if !video.playable {
         let whole = |f: &RemoteFile| Extent { path: f.path.clone(), offset: 0, len: f.size };
         return Ok(Served::new(Vec::new(), video.files.iter().map(whole).collect()));
     }
+    let missing: Vec<RemoteFile> = video.files.iter().filter(|f| !had.contains_key(f)).cloned().collect();
+    let mut read = read_indexes(source, &missing).await?.into_iter();
     let mut pieces = Vec::new();
     let mut extents = Vec::new();
-    for (file, index) in video.files.iter().zip(read_indexes(source, &video.files).await?) {
+    let mut indexes = Indexes::new();
+    for file in &video.files {
+        let index = match had.get(file) {
+            Some(piece) => Some(piece.clone()),
+            None => read.next().flatten().map(Arc::new),
+        };
         match index {
             Some(piece) => {
+                if growing {
+                    indexes.insert(file.clone(), piece.clone());
+                }
                 extents.push(Extent { path: file.path.clone(), offset: piece.data_offset, len: piece.data_len });
                 pieces.push(piece);
             }
@@ -331,7 +356,7 @@ async fn prepare(source: &Source, video: &Video) -> Result<Served, String> {
     let joined = tokio::task::spawn_blocking(move || mp4::join(&pieces))
         .await
         .map_err(|e| format!("joining the recording failed: {e}"))??;
-    Ok(Served::new(joined.head, extents))
+    Ok(Served { indexes, ..Served::new(joined.head, extents) })
 }
 
 type Chunks = mpsc::Sender<Result<Bytes, std::io::Error>>;
@@ -533,7 +558,10 @@ async fn serve_video(
     let source = Source::of(&printer);
     let served = known
         .served
-        .get_or_try_init(|| prepare(&source, &known.video))
+        .get_or_try_init(|| async {
+            let had = state.videos.indexes(&print.id, &key);
+            prepare(&source, &known.video, &had, print.finished_at.is_none()).await
+        })
         .await
         .map_err(|e| unreachable(&printer, &e))?;
 
@@ -671,8 +699,15 @@ mod tests {
 
         let source = Source { address: "127.0.0.1".into(), port, access_code: "12345678".into() };
         let video = Video::mp4(Kind::Recording, None, files);
-        let served = prepare(&source, &video).await.unwrap();
+        let served = prepare(&source, &video, &Indexes::new(), true).await.unwrap();
         assert_eq!(served.extents.len(), 3);
+
+        // Asked again a piece later, only the new one is read.
+        seen.lock().unwrap().reads.clear();
+        let again = prepare(&source, &video, &served.indexes, false).await.unwrap();
+        assert_eq!(again.head, served.head);
+        assert!(again.indexes.is_empty());
+        assert!(seen.lock().unwrap().reads.iter().all(|r| r.0 == "/ipcam/3.mp4"));
 
         let whole = collect(&source, &served, 0..served.total).await.unwrap();
         assert_eq!(whole.len() as u64, served.total);
@@ -736,7 +771,7 @@ mod tests {
         println!("found {} in {:.1?}", videos.len(), started.elapsed());
         for video in videos {
             let started = std::time::Instant::now();
-            let served = prepare(&source, &video).await.unwrap();
+            let served = prepare(&source, &video, &Indexes::new(), false).await.unwrap();
             println!(
                 "{}: {} files, {:?}, {} bytes, index {} bytes in {:.1?}",
                 video.key,

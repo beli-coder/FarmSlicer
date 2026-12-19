@@ -23,6 +23,9 @@ use crate::videos::{Found, Kind, RemoteFile, Span, Video};
 const ZONES: TimeDelta = TimeDelta::hours(15);
 /// The last piece is closed a little after the print ends (2 to 21 s seen).
 const RECORDING_SLACK: TimeDelta = TimeDelta::seconds(90);
+/// A file changed this recently is still being written. It can't be played
+/// until it's finished, and it grows with every look.
+const WRITING: TimeDelta = TimeDelta::seconds(60);
 /// A timelapse is written when the print has ended.
 const TIMELAPSE_SLACK: TimeDelta = TimeDelta::minutes(10);
 
@@ -69,7 +72,8 @@ pub async fn find(session: &mut Session, file_name: &str, print: Span, running: 
     let ended = uploaded + (print.end - print.start);
 
     let mut videos = Vec::new();
-    let pieces = finished_files(session, "/ipcam", uploaded, ended + RECORDING_SLACK).await?;
+    let until = if running { ended - WRITING } else { ended + RECORDING_SLACK };
+    let pieces = finished_files(session, "/ipcam", uploaded, until).await?;
     let first = match pieces.first() {
         None => None,
         // Its thumbnail is written as the recording starts.
@@ -171,11 +175,14 @@ mod tests {
         let span = videos[0].span.unwrap();
         assert_eq!((span.start, span.end), (utc("2026-12-17 08:05:33"), utc("2026-12-17 08:48:35")));
 
-        // While it runs there's no timelapse yet.
+        // While it runs there's no timelapse yet, and the newest piece is
+        // still being written.
         let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print, true).await.unwrap() else {
             panic!("the upload is there");
         };
         assert_eq!(videos.len(), 1);
+        assert_eq!(videos[0].files.len(), 2);
+        assert_eq!(videos[0].span.unwrap().end, utc("2026-12-17 08:15:01"));
 
         // Without the upload the printer's clock can't be told.
         assert!(matches!(find(&mut session, "Other.gcode.3mf", print, false).await.unwrap(), Found::CantTell));

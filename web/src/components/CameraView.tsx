@@ -17,6 +17,8 @@ export interface CameraViewProps {
   paused?: boolean;
   /** Show live viewer controls (zoom, snapshot, enlarge, fullscreen). */
   controls?: boolean;
+  /** Its own full screen button; off inside a player that has one. */
+  ownFullscreen?: boolean;
   /** Whether the parent container is currently enlarged (theater / wide). */
   expanded?: boolean;
   /** Toggle parent enlarged size. */
@@ -44,6 +46,7 @@ export default function CameraView({
   priority = "active",
   paused = false,
   controls = false,
+  ownFullscreen = true,
   expanded = false,
   onToggleExpand,
   onPopOut,
@@ -519,7 +522,7 @@ export default function CameraView({
                   <Icon name="external" size={15} />
                 </button>
               )}
-              {canFullscreen && (
+              {canFullscreen && ownFullscreen && (
                 <button
                   type="button"
                   className={`camera-ctrl-btn${fullscreen ? " active" : ""}`}

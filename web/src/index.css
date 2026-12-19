@@ -299,6 +299,7 @@ select option {
 .gp-viewport,
 .cmp-pane,
 .slice-result-waiting,
+.print-player,
 .camera-view {
   color-scheme: dark;
   --bg-surface: #131823;
@@ -5566,17 +5567,7 @@ a.btn-sm {
   animation: none;
 }
 
-.print-camera {
-  max-width: 720px;
-  margin-bottom: 1rem;
-  transition: max-width 0.18s ease;
-}
-
-.print-camera.print-camera-wide {
-  max-width: 100%;
-}
-
-/* The printer's videos of a print (components/PrintVideos.tsx). */
+/* A print's video, live and recorded (components/PrintPlayer.tsx). */
 .print-videos {
   display: flex;
   flex-direction: column;
@@ -5590,11 +5581,230 @@ a.btn-sm {
   margin: 0;
 }
 
-.print-videos video {
+.print-videos-wide {
+  max-width: 100%;
+}
+
+.print-player {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
   background: #000;
+}
+
+.print-player-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+}
+
+.print-player-full {
+  height: 100%;
+  border-radius: 0;
+}
+
+.print-player-full .print-player-stage {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.print-player-live,
+.print-player-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.print-player-stage video {
+  object-fit: contain;
+  cursor: pointer;
+}
+
+/* The player says "Live" itself. */
+.print-player .camera-hud-top {
+  display: none;
+}
+
+.print-player .camera-view {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+/* Now, in the corner, while the recording plays. */
+.print-player-pip {
+  inset: auto 0.6rem 0.6rem auto;
+  z-index: 2;
+  width: clamp(6.5rem, 26%, 17rem);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.print-player-pip .camera-status {
+  padding: 0.25rem;
+  font-size: 0.7rem;
+}
+
+.print-player-return {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.print-player-return .live-mark {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.8);
+  font-size: 0.7rem;
+}
+
+.print-player-return:hover,
+.print-player-return:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.live-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.live-mark::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--error);
+  content: "";
+}
+
+.live-mark-off::before {
+  background: var(--text-faint);
+}
+
+.print-player-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: min(26rem, 90%);
+  padding: 0.5rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: rgba(13, 17, 23, 0.8);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.print-player-controls {
+  padding: 0.2rem 0.6rem 0.4rem;
+  background: var(--bg-surface);
+}
+
+.print-player-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.2rem;
+}
+
+.print-player-buttons .btn-sm {
+  flex: none;
+  padding-inline: 0.45rem;
+}
+
+.print-player-time {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.print-player-gap {
+  flex: 1;
+}
+
+/* A phone's player is as wide as the page already. */
+@media (max-width: 800px) {
+  .print-player-wider {
+    display: none;
+  }
+}
+
+.time-bar {
+  padding: 0.7rem 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.time-bar-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+
+/* Not saved by the printer yet, so it can't be played. */
+.time-bar-unsaved {
+  position: absolute;
+  inset: 0 0 0 auto;
+  border-radius: 0 3px 3px 0;
+  background: repeating-linear-gradient(-45deg, var(--bg-surface) 0 3px, var(--border-strong) 3px 5px);
+}
+
+.time-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.time-bar-handle {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text);
+  outline: none;
+}
+
+.time-bar-handle:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.time-bar-bubble {
+  position: absolute;
+  bottom: 1.1rem;
+  z-index: 3;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(13, 17, 23, 0.9);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
 .print-video-facts {

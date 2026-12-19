@@ -7,6 +7,9 @@ recorded of it: the full recording, and the timelapse as a separate choice.
 Nothing is fetched from the printer until someone asks, and then only the
 parts they watch. Asked for on 2026-12-18.
 
+Since 2026-12-19 (asked for): the live camera and the recording are one
+player. Going back in time keeps a small picture of now in the corner.
+
 ## Environment / context
 
 - Bambu printers only for now: `Capabilities.recordings`. The seam is
@@ -14,7 +17,8 @@ parts they watch. Asked for on 2026-12-18.
   `src/bambu/videos.rs` (finding them on the printer). Klipper's and
   OctoPrint's timelapse plugins and SDCP's export could follow.
 - `src/mp4.rs` joins the pieces; `src/bambu/ftps.rs` reads byte ranges.
-- Web: `web/src/components/PrintVideos.tsx` on `pages/Print.tsx`.
+- Web: `web/src/components/PrintPlayer.tsx` (+ `TimeBar.tsx`,
+  `printVideos.ts`) on `pages/Print.tsx`.
 
 ## Decisions already made (don't re-ask)
 
@@ -25,6 +29,8 @@ parts they watch. Asked for on 2026-12-18.
   every account already).
 - Videos are offered per print sent from FarmSlicer. Browsing everything on
   a printer would be a new page: not asked for.
+- One "Video" button and one player (2026-12-19), not a live view and a
+  video side by side. "Now" stays visible while looking back.
 
 ## How it works
 
@@ -34,6 +40,21 @@ parts they watch. Asked for on 2026-12-18.
    piece's index (`moov`, ~100 KB) and build one index for all of them.
    The file served is that index followed by the pieces' media data, so a
    byte range maps to a file and an offset on the printer (FTP `REST`).
+
+## The player
+
+- Opens live while the print runs on a printer with a camera, else with the
+  recording. The bar runs from the recording's start to now in clock time.
+- The end of the bar is hatched: what the printer hasn't saved yet. A click
+  there goes to the nearer of the newest saved moment and live.
+- The live feed is one `CameraView` for as long as the player is open. CSS
+  moves it between the stage and the corner, so it doesn't reconnect.
+- The list is asked for when the player opens, every 2 minutes while the
+  print runs, when someone goes back from live, and when the recording plays
+  to its end. If more was saved by then it goes on there, else it goes live.
+- Own controls, because the browser's can't show a bar that goes on to now.
+  iPhones can't make anything but a `<video>` full screen: there, full
+  screen has no corner view, and the live view has no full screen button.
 
 ## Findings (real printers, 2026-12-18: two X1Cs, an H2D, read-only)
 
@@ -52,6 +73,14 @@ parts they watch. Asked for on 2026-12-18.
 - `/timelapse/video_<date>_<time>.mp4`: one per print, a few MB, 24 fps,
   kept for years. `MDTM` = when it was finished.
 - Both: `ftyp free mdat moov`, the index last.
+- While printing (2026-12-19, an X1C 20 minutes in, through the deployed
+  API): 5 finished pieces and the one being written, whose `MDTM` is always
+  now. It was counted, so the video's version changed with every list
+  (each one read all the indexes again) and its end said "now" while
+  the file held 1270 s of 1390 s. Now a piece changed in the last 60 s is
+  left out. Opening took 5.3 s.
+- The pieces have no gaps: the joined length matches the clock times to a
+  few seconds, so one linear mapping between them is enough.
 - vsftpd 3.0.3 with `MDTM`, `SIZE`, `REST STREAM`. Hanging up in the middle
   of a file gives 426 and the session stays usable.
 - Speed differs: about 1 MB/s from an X1C (as fast as the video plays, so
@@ -76,8 +105,12 @@ parts they watch. Asked for on 2026-12-18.
 - [x] Push to master (maintainer's OK, 2026-12-18: push now, fix the wording
       later)
 - [ ] Deploy (needs the maintainer's OK)
-- [ ] After deploying: a print that is still running (its newest piece has
-      no index yet and is left out; only unit-tested), and an iPhone
+- [x] One player, live and recorded (2026-12-19): headless Chrome against a
+      stand-in server at 1280 and 360 px (live, back, keys, catching up, a
+      piece saved meanwhile, the print ending, errors, AVI, no recordings)
+- [ ] Gemini 4 Neon review of the player's wording too
+- [ ] After deploying: the player on a print that is still running, and an
+      iPhone
 
 ## Open questions
 

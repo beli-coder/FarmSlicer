@@ -15,6 +15,8 @@
 //!
 //! One video track is kept (printers record no sound).
 
+use std::borrow::Borrow;
+
 /// One piece: its index and where its media data lies in its file.
 pub struct Piece {
     /// The `moov` box, header included.
@@ -227,8 +229,8 @@ struct Tables {
 }
 
 /// One index for all the pieces, in the order given.
-pub fn join(pieces: &[Piece]) -> Result<Joined> {
-    let tracks = pieces.iter().map(|p| read_track(&p.moov)).collect::<Result<Vec<_>>>()?;
+pub fn join<P: Borrow<Piece>>(pieces: &[P]) -> Result<Joined> {
+    let tracks = pieces.iter().map(|p| read_track(&p.borrow().moov)).collect::<Result<Vec<_>>>()?;
     let first = tracks.first().ok_or("nothing to join")?;
     let (timescale, shape) = (first.timescale, first.shape.clone());
     let reordered = tracks.iter().any(|t| t.offsets.is_some());
@@ -236,7 +238,7 @@ pub fn join(pieces: &[Piece]) -> Result<Joined> {
 
     let mut t = Tables::default();
     let mut data_start = 0u64;
-    for (piece, track) in pieces.iter().zip(tracks) {
+    for (piece, track) in pieces.iter().map(P::borrow).zip(tracks) {
         if track.timescale != timescale {
             return Err("the pieces use different time scales".into());
         }
@@ -474,7 +476,7 @@ pub mod tests {
 
     #[test]
     fn broken_indexes_are_refused() {
-        assert!(join(&[]).is_err());
+        assert!(join::<Piece>(&[]).is_err());
         let file = recording(4, 0);
         let (good, _) = piece(&file);
         let mut cut = good.moov.clone();

@@ -359,9 +359,13 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   hours to days off), `.../videos/{key}` serves one with byte ranges. A
   recording is many 250 MB MP4s: `src/mp4.rs` joins their indexes (`moov`)
   into one in front of their media data, so a range maps to a file and an
-  FTP `REST` offset (`bambu/ftps.rs`). Web:
-  `components/PrintVideos.tsx` + `printVideos.ts`, on the Print page.
-  Plan: `plans/print-videos.md`
+  FTP `REST` offset (`bambu/ftps.rs`). While the print runs, the piece
+  being written is left out and the indexes already read are kept for the
+  next, longer version. Web: `components/PrintPlayer.tsx`, the Print
+  page's one player: live camera (`CameraView`, mounted once and moved to
+  the corner by CSS, so it never reconnects) and recording on one
+  `TimeBar.tsx`; where a click or key goes and clock ↔ video time are in
+  `printVideos.ts` (pure, unit-tested). Plan: `plans/print-videos.md`
 - `src/overlay.rs` — thumbnail label (inherited group setting
   `thumbnail_label`, `{key}`/`{group}` template) and per-group logos
   (`data/logos/<group>.png`); `resources/fonts/` — the label font (OFL)

@@ -1,18 +1,16 @@
 // One print: its plate's G-code preview following the printer while it
 // prints (components/preview/live.ts says how close that can be per
-// printer), with the printer's status, camera and controls beside it, and
-// the videos the printer recorded of it.
+// printer), with the printer's status and controls beside it, and one player
+// for the live camera and what the printer recorded.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { formatDuration, localDateTime, useJson } from "../api";
-import { CAMERA_INLINE_WIDE_KEY, readBoolPref, writeBoolPref } from "../camera";
 import CameraModal from "../components/CameraModal";
-import CameraView from "../components/CameraView";
 import Icon from "../components/Icon";
 import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
-import PrintVideos from "../components/PrintVideos";
+import PrintPlayer from "../components/PrintPlayer";
 import GcodePreview, { type PrintProgress } from "../components/preview/GcodePreview";
 import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
 import { previewPath } from "../links";
@@ -41,9 +39,7 @@ export default function PrintPage() {
   const { id = "" } = useParams();
   const [rev, setRev] = useState(0);
   const [recording, setRecording] = useState(false);
-  const [camera, setCamera] = useState(false);
-  const [videos, setVideos] = useState(false);
-  const [cameraWide, setCameraWide] = useState(() => readBoolPref(CAMERA_INLINE_WIDE_KEY, false));
+  const [watching, setWatching] = useState(false);
   const [cameraModal, setCameraModal] = useState(false);
   const { data: print, error, status: httpStatus } = useJson<PrintRecord>(`/api/prints/${id}`, rev);
   const active = !!print && (ACTIVE_PRINT.includes(print.status) || print.status === "pending_approval");
@@ -110,6 +106,8 @@ export default function PrintPage() {
 
   const name = print.name ?? "A print you can't see";
   const remaining = printing ? status?.remaining_minutes : null;
+  const camera = !!printer?.capabilities?.camera && printer.configured && ACTIVE_PRINT.includes(print.status);
+  const recordings = !!printer?.capabilities?.recordings && !!print.started_at;
 
   return (
     <div className="page job-page">
@@ -132,14 +130,14 @@ export default function PrintPage() {
               {print.outcome ? "Change outcome" : "How did it go?"}
             </button>
           )}
-          {printer?.capabilities?.camera && printer.configured && (printing || status?.online) && (
-            <button className="btn-sm" onClick={() => setCamera((c) => !c)} aria-pressed={camera}>
-              <Icon name="camera" /> Camera
+          {(camera || recordings || watching) && (
+            <button className="btn-sm" onClick={() => setWatching((w) => !w)} aria-expanded={watching}>
+              <Icon name="play" /> Video
             </button>
           )}
-          {printer?.capabilities?.recordings && print.started_at && (
-            <button className="btn-sm" onClick={() => setVideos((v) => !v)} aria-expanded={videos}>
-              <Icon name="play" /> Video
+          {!camera && printer?.capabilities?.camera && printer.configured && status?.online && (
+            <button className="btn-sm" onClick={() => setCameraModal(true)}>
+              <Icon name="camera" /> Printer now
             </button>
           )}
           {print.job_id && print.name && (
@@ -198,28 +196,7 @@ export default function PrintPage() {
 
       {print.error && <p className="login-error">{print.error}</p>}
 
-      {camera && print.printer_id && (
-        <div className={`print-camera${cameraWide ? " print-camera-wide" : ""}`}>
-          <CameraView
-            printerId={print.printer_id}
-            mode="live"
-            paused={cameraModal}
-            controls
-            expanded={cameraWide}
-            onToggleExpand={() => {
-              setCameraWide((prev) => {
-                const next = !prev;
-                writeBoolPref(CAMERA_INLINE_WIDE_KEY, next);
-                return next;
-              });
-            }}
-            onPopOut={() => setCameraModal(true)}
-            title={printer?.name ?? print.printer_name}
-          />
-        </div>
-      )}
-
-      {videos && <PrintVideos print={print} />}
+      {watching && <PrintPlayer print={print} camera={camera} recordings={recordings} />}
 
       {source ? (
         <div className="job-preview">

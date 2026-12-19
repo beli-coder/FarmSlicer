@@ -199,6 +199,10 @@ can run in the user's browser.
   and printer credentials never leave the server process.
 - **Videos of prints:** Bambu printers record what they print. A print's
   page plays the full recording, or its timelapse, and downloads either.
+  While it prints, the live camera and the recording are one player: drag
+  its bar back to see what happened earlier, with the live view in the
+  corner (the last few minutes aren't there yet: the printer saves its
+  recording in pieces of about 5 minutes).
   The printer keeps a recording in many files; it's served as one MP4 with
   byte ranges, read from the printer as it's watched and not stored on the
   server (nothing is fetched until someone asks).
