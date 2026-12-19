@@ -16,15 +16,23 @@ import { BLOCKER, ENFORCER, PaintLayer, type Cursor, type PaintKind } from "../.
 import type { PaintChange } from "./history";
 import type { Brush, PaintSettings } from "./paintSettings";
 import { filamentColor, meshInfo, type Part } from "./part";
+import { Tip } from "../Tip";
 
 const BRUSHES: { brush: Brush; label: string; title: string; kinds?: PaintKind[] }[] = [
   { brush: "circle", label: "Circle", title: "Paints what you see under the circle" },
   { brush: "sphere", label: "Sphere", title: "Paints the surface within the sphere, front and back" },
-  { brush: "triangle", label: "Triangles", title: "Whole triangles under the circle, no splitting" },
+  { brush: "triangle", label: "Triangles", title: "Paint whole triangles of the surface, without cutting any of them" },
   { brush: "smart", label: "Smart fill", title: "A smooth region: stops at edges sharper than the angle" },
   { brush: "bucket", label: "Fill", title: "The connected region painted like the face you click" },
   { brush: "height", label: "Height range", title: "Everything in a band of heights", kinds: ["color"] },
 ];
+
+const CLEAR_LABEL: Record<PaintKind, string> = {
+  color: "Clear colours",
+  supports: "Clear supports",
+  seam: "Clear seam",
+  fuzzy: "Clear fuzzy skin",
+};
 
 /** What the second button / Shift paints instead: block for enforce, erase otherwise. */
 function alternate(kind: PaintKind, state: number): number {
@@ -67,13 +75,13 @@ export function PaintControls({
               key={s.state}
               className={`btn-sm ${settings.state === s.state ? "active" : ""}`}
               onClick={() => set({ state: s.state })}
-              title={kind === "color" ? `Paint filament ${s.state}` : s.label}
+              aria-label={kind === "color" ? `Paint filament ${s.state}` : undefined}
             >
               {s.color && <span className="filament-swatch" style={{ background: s.color }} aria-hidden />}
               {s.label}
             </button>
           ))}
-          <button className={`btn-sm ${settings.state === 0 ? "active" : ""}`} onClick={() => set({ state: 0 })} title="Erase paint">
+          <button className={`btn-sm ${settings.state === 0 ? "active" : ""}`} onClick={() => set({ state: 0 })}>
             Erase
           </button>
         </div>
@@ -82,14 +90,14 @@ export function PaintControls({
         <span className="placement-label">Brush</span>
         <div className="paint-states">
           {BRUSHES.filter((b) => !b.kinds || b.kinds.includes(kind)).map((b) => (
-            <button
-              key={b.brush}
-              className={`btn-sm ${settings.brush === b.brush ? "active" : ""}`}
-              onClick={() => set({ brush: b.brush })}
-              title={b.title}
-            >
-              {b.label}
-            </button>
+            <Tip key={b.brush} text={b.title}>
+              <button
+                className={`btn-sm ${settings.brush === b.brush ? "active" : ""}`}
+                onClick={() => set({ brush: b.brush })}
+              >
+                {b.label}
+              </button>
+            </Tip>
           ))}
         </div>
       </div>
@@ -115,8 +123,8 @@ export function PaintControls({
         </label>
       )}
       {kind === "supports" && (
-        <label className="placement-row" title="Only faces hanging over more than this get paint">
-          <span className="placement-label">Overhangs</span>
+        <label className="placement-row">
+          <span className="placement-label">Faces</span>
           <input
             type="range"
             min={0}
@@ -125,14 +133,14 @@ export function PaintControls({
             value={settings.overhangDeg}
             onChange={(e) => set({ overhangDeg: Number(e.target.value) })}
           />
-          <span className="placement-unit">{settings.overhangDeg ? `${settings.overhangDeg}°` : "any face"}</span>
+          <span className="placement-unit">{settings.overhangDeg ? `overhanging ${settings.overhangDeg}°+` : "any"}</span>
         </label>
       )}
       <div className="placement-row paint-hint">
         {settings.brush === "smart" || settings.brush === "bucket" ? "Click a face" : "Drag on the part"} ·{" "}
         {kind === "supports" || kind === "seam" ? "Shift: block" : "Shift: erase"} · right-drag turns the view
-        <button className="btn-sm btn-ghost" onClick={onClear} title="Remove this kind of paint from the model">
-          Clear
+        <button className="btn-sm btn-ghost" onClick={onClear}>
+          {CLEAR_LABEL[kind]}
         </button>
       </div>
     </div>

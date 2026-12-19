@@ -21,6 +21,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-21",
+    date: "2026-12-21",
+    title: "See which printers you can use before you slice",
+    highlights: [
+      "Print on shows whether each printer is open to you, needs someone's approval, or isn't open to you, with your farm's note on who to ask or why.",
+      "Hover over a button in the 3D view, or press and hold it on a phone, to see what it does.",
+    ],
+    fixes: "Quick Settings keeps the exact number you type, and settings given as a percentage stay a percentage. On phones, the 3D view stays put while you swipe through its buttons.",
+  },
+  {
     id: "2026-12-20b",
     date: "2026-12-20",
     title: "Go back in time, and compare a print with its model",

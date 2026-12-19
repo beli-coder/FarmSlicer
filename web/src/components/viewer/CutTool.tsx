@@ -12,6 +12,7 @@ import type { ConnectorKind, ConnectorShape } from "../../model/cut";
 import { cutNormal, cutPivot, type CutSettings } from "./cutSettings";
 import { toScreen, useDrag, worldPerPixel } from "./drag";
 import type { Part } from "./part";
+import { Tip } from "../Tip";
 
 const PLANE_COLOR = "#ffd23f";
 const HOVER_COLOR = "#ffffff";
@@ -345,14 +346,14 @@ export function CutControls({
                 None
               </button>
               {CONNECTORS.map(({ kind: k, label, title }) => (
-                <button
-                  key={k}
-                  className={`btn-sm ${settings.count > 0 && c.kind === k ? "active" : ""}`}
-                  onClick={() => set({ count: settings.count || 1, connector: { ...c, kind: k } })}
-                  title={title}
-                >
-                  {label}
-                </button>
+                <Tip key={k} text={title}>
+                  <button
+                    className={`btn-sm ${settings.count > 0 && c.kind === k ? "active" : ""}`}
+                    onClick={() => set({ count: settings.count || 1, connector: { ...c, kind: k } })}
+                  >
+                    {label}
+                  </button>
+                </Tip>
               ))}
             </div>
           </div>
@@ -399,13 +400,14 @@ export function CutControls({
           Cut
         </button>
         {onCutToFit && (
-          <button
-            className="btn-sm"
-            onClick={onCutToFit}
-            title="Too big for the printer: cut it into as few pieces as fit, with these connectors"
-          >
-            Cut to fit
-          </button>
+          <Tip text="Too big for the printer: cut it into as few pieces as fit, with these connectors">
+            <button
+              className="btn-sm"
+              onClick={onCutToFit}
+            >
+              Cut to fit
+            </button>
+          </Tip>
         )}
         <span className="paint-hint">
           Drag the arrow to move the plane, the rings to tilt it · every copy of the model is cut · Esc leaves the tool

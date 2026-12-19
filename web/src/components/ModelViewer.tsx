@@ -36,6 +36,7 @@ import { bestOrientation } from "../model/orient";
 import { DEFAULT_PAINT, PAINT_TOOLS, type PaintSettings } from "./viewer/paintSettings";
 import { ENFORCER, type PaintKind } from "../model/paint";
 import type { PaintChange } from "./viewer/history";
+import { Tip } from "./Tip";
 
 export type { Fit } from "./viewer/part";
 export type { SupportCheck } from "./viewer/overhangs";
@@ -1696,12 +1697,16 @@ export default function ModelViewer({
       {parts.length > 0 && (
         <div className="viewer-top">
           <div className="viewer-toolbar">
-            <button onClick={undo} disabled={!undoable.undo} title={undoable.undo ? `Undo ${undoable.undo} (Ctrl+Z)` : "Undo (Ctrl+Z)"}>
-              Undo
-            </button>
-            <button onClick={redo} disabled={!undoable.redo} title={undoable.redo ? `Redo ${undoable.redo} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}>
-              Redo
-            </button>
+            <Tip text={undoable.undo ? `Undo ${undoable.undo} (Ctrl+Z)` : "Undo (Ctrl+Z)"}>
+              <button onClick={undo} disabled={!undoable.undo}>
+                Undo
+              </button>
+            </Tip>
+            <Tip text={undoable.redo ? `Redo ${undoable.redo} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}>
+              <button onClick={redo} disabled={!undoable.redo}>
+                Redo
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
             {TOOLS.map((t) => (
               <button
@@ -1725,49 +1730,62 @@ export default function ModelViewer({
             <button onClick={resetOrientation} disabled={!selected}>
               Reset rotation
             </button>
-            <button onClick={autoOrient} disabled={!selected} title="Turn it the way it prints best: least overhang, most on the plate">
-              Auto orient <kbd>O</kbd>
-            </button>
+            <Tip text="Turn it the way it prints best: least overhang, most on the plate">
+              <button onClick={autoOrient} disabled={!selected}>
+                Auto orient <kbd>O</kbd>
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
             {PAINT_TOOLS.map((t) => (
-              <button
-                key={t.kind}
-                className={painting === t.kind ? "active" : ""}
-                disabled={!selected}
-                onClick={() => togglePaint(t.kind)}
-                title={`Paint ${t.label.toLowerCase()} on the selected model`}
-              >
-                {t.label} <kbd>{t.key}</kbd>
-              </button>
+              <Tip key={t.kind} text={`Paint ${t.label.toLowerCase()} on the selected model`}>
+                <button
+                  className={painting === t.kind ? "active" : ""}
+                  disabled={!selected}
+                  onClick={() => togglePaint(t.kind)}
+                >
+                  {t.label} <kbd>{t.key}</kbd>
+                </button>
+              </Tip>
             ))}
           </div>
           <div className="viewer-toolbar">
-            <button onClick={() => inputRef.current?.click()} title="Load more model files onto this plate">
-              {loading ? "Loading…" : "Add parts…"}
-            </button>
-            <button onClick={duplicate} disabled={!selected} title="Another copy of the selected parts, in free space">
-              Duplicate
-            </button>
-            <button onClick={fill} disabled={!selected} title="As many copies of the selected part as fit">
-              Fill plate
-            </button>
-            <button onClick={arrangeAll} title="Pack every part on this plate; what doesn't fit goes onto new plates">
-              Arrange <kbd>A</kbd>
-            </button>
-            <button
-              className={showOverhangs ? "active" : ""}
-              onClick={() => setShowOverhangs((v) => !v)}
-              title="Paint what hangs over nothing: amber where supports will hold it, red where it would print in the air"
-            >
-              Overhangs
-            </button>
+            <Tip text="Load more model files onto this plate">
+              <button onClick={() => inputRef.current?.click()}>
+                {loading ? "Loading…" : "Add parts…"}
+              </button>
+            </Tip>
+            <Tip text="Another copy of the selected parts, in free space">
+              <button onClick={duplicate} disabled={!selected}>
+                Duplicate
+              </button>
+            </Tip>
+            <Tip text="As many copies of the selected part as fit">
+              <button onClick={fill} disabled={!selected}>
+                Fill plate
+              </button>
+            </Tip>
+            <Tip text="Pack every part on this plate; what doesn't fit goes onto new plates">
+              <button onClick={arrangeAll}>
+                Arrange <kbd>A</kbd>
+              </button>
+            </Tip>
+            <Tip text="Highlight overhangs: amber where supports will hold them, red where they would print in mid-air">
+              <button
+                className={showOverhangs ? "active" : ""}
+                onClick={() => setShowOverhangs((v) => !v)}
+              >
+                Overhangs
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
-            <button onClick={remove} disabled={!selected} title="Remove the selected parts">
+            <button onClick={remove} disabled={!selected}>
               Delete <kbd>Del</kbd>
             </button>
-            <button onClick={clear} title="Remove every part from every plate">
-              Clear
-            </button>
+            <Tip text="Remove every part from every plate">
+              <button onClick={clear}>
+                Clear
+              </button>
+            </Tip>
           </div>
           <div className="viewer-toolbar plate-tabs" role="tablist" aria-label="Plates">
             {status.plates.map((facts, i) => (
@@ -1777,15 +1795,17 @@ export default function ModelViewer({
                 aria-selected={i === active}
                 className={`${i === active ? "active" : ""} ${plateProblem(facts, true) ? "plate-bad" : ""}`}
                 onClick={() => showPlate(i)}
-                title={`Plate ${i + 1}: ${facts.parts} ${facts.parts === 1 ? "part" : "parts"}${plateProblem(facts, true) ? ` · ${plateProblem(facts, facts.parts > 1)}` : ""}`}
+                aria-label={`Plate ${i + 1}: ${facts.parts} ${facts.parts === 1 ? "part" : "parts"}${plateProblem(facts, true) ? ` · ${plateProblem(facts, facts.parts > 1)}` : ""}`}
               >
                 Plate {i + 1}
                 {facts.parts > 0 ? <span className="plate-count">{facts.parts}</span> : <span className="plate-count">empty</span>}
               </button>
             ))}
-            <button onClick={addPlate} title="Another plate (sliced and sent with the others)">
-              + Plate
-            </button>
+            <Tip text="Another plate (sliced and sent with the others)">
+              <button onClick={addPlate}>
+                + Plate
+              </button>
+            </Tip>
             {selected && (plateCount > 1 || shown.length > 1) && (
               <select
                 className="plate-move"
@@ -1807,7 +1827,7 @@ export default function ModelViewer({
               </select>
             )}
             {plateCount > 1 && (
-              <button onClick={deletePlate} title="Delete this plate and its parts">
+              <button onClick={deletePlate}>
                 Delete plate
               </button>
             )}
@@ -1824,9 +1844,11 @@ export default function ModelViewer({
               {(() => {
                 const big = shown.find((p) => tooBig(p));
                 return big ? (
-                  <button onClick={() => cutToFit(big)} title="Cut it into as few pieces as fit, with plugs to join them">
-                    Cut to fit
-                  </button>
+                  <Tip text="Cut it into as few pieces as fit, with plugs to join them">
+                    <button onClick={() => cutToFit(big)}>
+                      Cut to fit
+                    </button>
+                  </Tip>
                 ) : null;
               })()}
               {shown.length > 1 ? (
@@ -1909,12 +1931,16 @@ export default function ModelViewer({
             );
           })()}
           <div className="placement-row">
-            <button className="btn-sm" onClick={duplicate} title="Another copy of each, in free space">
-              Duplicate
-            </button>
-            <button className="btn-sm" onClick={mergeSelected} title="Make them one model, its parts where they are">
-              Merge into one model
-            </button>
+            <Tip text="Another copy of each, in free space">
+              <button className="btn-sm" onClick={duplicate}>
+                Duplicate
+              </button>
+            </Tip>
+            <Tip text="Make them one model, its parts where they are">
+              <button className="btn-sm" onClick={mergeSelected}>
+                Merge into one model
+              </button>
+            </Tip>
             <button className="btn-sm btn-danger" onClick={remove}>
               Delete
             </button>
@@ -1961,7 +1987,7 @@ export default function ModelViewer({
               />
             ))}
             <span className="placement-unit">%</span>
-            <label className="placement-check" title="Scale every axis together">
+            <label className="placement-check">
               <input type="checkbox" checked={uniformScale} onChange={(e) => setUniformScale(e.target.checked)} />
               Uniform
             </label>
@@ -1976,7 +2002,7 @@ export default function ModelViewer({
           <div className="placement-row">
             <span className="placement-label">Mirror</span>
             {([0, 1, 2] as const).map((a) => (
-              <button key={a} className="btn-sm" onClick={() => mirror(a)} title={`Mirror along ${"XYZ"[a]}`}>
+              <button key={a} className="btn-sm" onClick={() => mirror(a)} aria-label={`Mirror along ${"XYZ"[a]}`}>
                 {"XYZ"[a]}
               </button>
             ))}

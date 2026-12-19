@@ -97,8 +97,8 @@ async fn mine(State(state): State<Arc<AppState>>, Extension(CurrentUser(user)): 
         .list_printers()
         .iter()
         .map(|p| {
-            let d = access::decide(&state.db, &tree, Some(&viewer), p);
-            json!({"printer_id": p.id, "name": p.name, "effect": d.effect, "why": d.why})
+            let d = access::standing(&state, &tree, &viewer, p);
+            json!({"printer_id": p.id, "name": p.name, "effect": d.effect, "why": d.why, "note": d.note})
         })
         .collect();
     Json(json!({

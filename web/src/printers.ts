@@ -397,7 +397,7 @@ export interface Target {
   busy: string | null;
   /** Printer access for the caller (src/access.rs): deny = not theirs to use,
    *  approve = sending asks for approval. */
-  access?: { effect: AccessEffect; why: string | null };
+  access?: { effect: AccessEffect; why: string | null; note: string | null };
   ams_mapping: number[];
   problems: string[];
   status: PrinterStatus | null;

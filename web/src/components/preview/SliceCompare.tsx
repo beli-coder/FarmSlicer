@@ -30,6 +30,7 @@ import { useGcode } from "./useGcode";
 import LayerSlider from "./LayerSlider";
 import { autoMode, Toolpaths, type RenderMode, type ViewRange } from "./scene";
 import type { ParsedGcode } from "./types";
+import { Tip } from "../Tip";
 
 export interface CompareSide {
   jobId: string;
@@ -189,9 +190,11 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
         <section className="cmp-controls">
           <div className="cmp-sides">
             <span className="cmp-a">A · {a.label}</span>
-            <button className="btn-sm" onClick={onSwap} title="Swap A and B">
-              ⇄
-            </button>
+            <Tip text="Swap A and B">
+              <button aria-label="Swap A and B" className="btn-sm" onClick={onSwap}>
+                ⇄
+              </button>
+            </Tip>
             <span className="cmp-b">B · {b.label}</span>
           </div>
           <div className="cmp-buttons" role="group" aria-label="Layout">
@@ -211,8 +214,8 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
                   ["b", "B", "2"],
                 ] as const
               ).map(([value, label, k]) => (
-                <button key={value} className={`btn-sm${show === value ? " active" : ""}`} aria-pressed={show === value} onClick={() => setShow(value)} title={`Key ${k}`}>
-                  {label}
+                <button key={value} className={`btn-sm${show === value ? " active" : ""}`} aria-pressed={show === value} onClick={() => setShow(value)}>
+                  {label} <kbd>{k}</kbd>
                 </button>
               ))}
             </div>
@@ -242,7 +245,10 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
                 </select>
               </label>
               {(colorMode === "speed" || colorMode === "layerTime") && (
-                <div className="gp-gradient-bar" style={{ background: `linear-gradient(to right, ${RANGE_COLORS.join(", ")})` }} title="One scale for both" />
+                <>
+                  <div className="gp-gradient-bar" style={{ background: `linear-gradient(to right, ${RANGE_COLORS.join(", ")})` }} />
+                  <span className="hint">One scale for both</span>
+                </>
               )}
               <label>
                 <input type="checkbox" checked={travel} onChange={(e) => setTravel(e.target.checked)} /> Travel moves
@@ -522,14 +528,25 @@ function Numbers({ pa, pb }: { pa: ParsedGcode; pb: ParsedGcode }) {
 /** Settings shown before "N more". */
 const FIRST_SETTINGS = 10;
 
+/** A long value (G-code, a list) is cut until it's clicked. */
+const CUT_AT = 48;
+
 function ChangeRow({ c }: { c: Change }) {
-  const cut = (v: string | null) => (v === null ? "—" : v.length > 48 ? `${v.slice(0, 47)}…` : v);
+  const [whole, setWhole] = useState(false);
+  const long = [c.a, c.b].some((v) => v !== null && v.length > CUT_AT);
+  const shown = (v: string | null) =>
+    v === null ? "not set" : !whole && v.length > CUT_AT ? `${v.slice(0, CUT_AT - 1)}…` : v;
   return (
-    <li title={`${c.key}\nA: ${c.a ?? "(not set)"}\nB: ${c.b ?? "(not set)"}`}>
+    <li className={whole ? "cmp-whole" : undefined}>
       <span className="cmp-setting">{c.label}</span>
-      <span className="cmp-a">{cut(c.a)}</span>
+      <span className="cmp-a">{shown(c.a)}</span>
       <span aria-hidden="true">→</span>
-      <span className="cmp-b">{cut(c.b)}</span>
+      <span className="cmp-b">{shown(c.b)}</span>
+      {long && (
+        <button type="button" className="btn-sm btn-ghost" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Less" : "Show all"}
+        </button>
+      )}
     </li>
   );
 }

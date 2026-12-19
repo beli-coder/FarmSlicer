@@ -221,6 +221,15 @@ outside only with 2+ chargeable groups) → Slice. No native selects and no
   resolved config); the step-1 preselect avoids adding a third by setting
   state while rendering, guarded by `autoPicked`.
 
+- React Aria's NumberField rounds to `step` on commit, and even rounds the
+  value it's given ("snap"): profiles' 0.15 would show as 0.16.
+  `commitBehavior="validate"` keeps it; a step the value isn't on then
+  counts as invalid, so `stepFor` picks a finer one.
+- React Aria's hidden inputs carry `title=""` (it hides the browser's own
+  validation tip): a check for leftover `title=` must skip empty ones.
+- `.setting-row` was defined twice (Quick Settings' rows and the Settings
+  page's cards), so Quick Settings had card padding: now `.override-row`.
+
 ## Step 3 design change (2026-12-14)
 
 The mapping lives in the web app only (`retarget.ts`), not in a Rust
@@ -326,5 +335,32 @@ server-only slice, so browser-kept models need no special case.
     (ModelViewer, ObjectPanel, PaintTool, CutTool, MeasureTool), native
     inputs inside OverridesPanel/SupportsPanel and SendDialog's radios,
     checkboxes and plate select.
-- [ ] A1 leftovers: access badges/denied printers before slicing (needs
-  access per printer in `/api/printers` or the statuses).
+- [x] Pushed as 862f1a3.
+- [x] **Step 5: what steps 1–4 left** (owner, 2026-12-18: "do it", "should
+  never had been created in the first place. fix it")
+  - [x] Access before slicing: the Slice page joins
+    `/api/printer-access/mine` to the printers (`printTargets.ts`
+    `withAccess`, `isOpen`, `accessText`). Closed printers are listed last,
+    can't be chosen, and don't count for "any <model>", the automatic
+    choice, loaded spools, or the default plate; ones that need approval say
+    so in the list and on the card. `access::standing` (an approval you
+    could give yourself = allowed) now answers for both that endpoint and
+    the Print dialog; e2e checks in `printer-access-e2e.mjs`.
+  - [x] No `title=` in the 3D view, the G-code preview, or the comparison:
+    `components/Tip.tsx`; texts that only repeated a label are gone,
+    long values in the comparison open in place.
+  - [x] Quick Settings (and the profile editor, same `SettingInput`),
+    Supports, and the Print dialog on React Aria controls.
+  - [x] Checks: tsc, unit tests, lint, every e2e (`printers-e2e` stops on
+    buildhost on master too: ISSUES.md; it passes in CI);
+    headless at 1400 and 360 px (shots/shoot6.mjs, mocked access).
+  - [x] Neon copy/UX review, 2026-12-21. Taken: shorter access texts (the
+    rule's `note` is its own field now), "1 of 2 needs approval", clearer
+    tips and What's new, outlined row buttons in Print, Save as Profile
+    opens clear of the Slice button, and the phone toolbars (they grew to
+    1014 px, so focusing a button scrolled the whole 3D view sideways).
+    Not taken: a pinned footer in the Print dialog (its actions are at the
+    end of a page that scrolls; the screenshot had cut it off).
+  - Still native or `title=`: the 3D view's own number boxes, sliders, and
+    selects, and pages outside the Slice and Print flow (up to 95 `title=`
+    in Queue, Jobs, PrinterCard, Layout, ...).

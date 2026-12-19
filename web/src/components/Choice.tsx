@@ -1,11 +1,12 @@
 // The app's choice controls, on React Aria (no native form controls):
 // `Chips` for a few short options, `SelectField` for a longer list (with
-// sections), `Choice` to pick between them, and `ColorButton`, a swatch
-// that opens a colour picker.
+// sections), `Choice` to pick between them, `CheckField` for on or off, and
+// `ColorButton`, a swatch that opens a colour picker.
 
 import type { ReactNode } from "react";
 import {
   Button,
+  Checkbox,
   ColorArea,
   ColorField,
   ColorPicker,
@@ -153,6 +154,33 @@ export function Choice(props: FieldProps & { options: ChoiceOption[]; chips?: nu
     <Chips {...props} />
   ) : (
     <SelectField {...props} />
+  );
+}
+
+/** On or off: a box and its label, with an optional explanation beside it. */
+export function CheckField({
+  selected,
+  onChange,
+  disabled,
+  ariaLabel,
+  children,
+}: {
+  selected: boolean;
+  onChange: (on: boolean) => void;
+  disabled?: boolean;
+  /** When the label alone doesn't say what it's for ("On"). */
+  ariaLabel?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Checkbox className="rac-check" isSelected={selected} onChange={onChange} isDisabled={disabled} aria-label={ariaLabel}>
+      <span className="check-box" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M5 12.5l4.5 4.5L19 7" />
+        </svg>
+      </span>
+      <span>{children}</span>
+    </Checkbox>
   );
 }
 

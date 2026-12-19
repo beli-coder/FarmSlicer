@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { apiJson, useAuth } from "../auth";
 import { errorText } from "../api";
+import { Label, Radio, RadioGroup } from "react-aria-components";
+import { accessText } from "../printTargets";
+import { CheckField, Choice } from "./Choice";
 import GcodeCheckDetails from "./GcodeCheck";
 import Icon from "./Icon";
 import TrayPicker from "./TrayPicker";
@@ -137,6 +140,8 @@ export default function SendDialog({
     usable.find((t) => t.printer_id === preferPrinter) ??
     usable[0];
   const waits = !!selected && waitsOn(selected);
+  const accessNote = selected?.access?.effect === "approve" ? selected.access.note : null;
+  const approvalReasons = [...(data?.needs_approval ?? []), ...(accessNote ? [accessNote] : [])];
   // The Slice page with this job for another printer (Slice.tsx `printer`).
   const sliceFor = (t: Target) =>
     `/slice?from=${encodeURIComponent(jobId)}&printer=${encodeURIComponent(t.printer_id)}`;
@@ -304,16 +309,12 @@ export default function SendDialog({
               )}
               <div>
                 {data.plates.length > 1 && (
-                  <label>
-                    Plate{" "}
-                    <select value={currentPlate.index} onChange={(e) => setPlate(Number(e.target.value))}>
-                      {data.plates.map((p) => (
-                        <option key={p.index} value={p.index}>
-                          Plate {p.index}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <Choice
+                    ariaLabel="Plate"
+                    value={String(currentPlate.index)}
+                    onChange={(id) => setPlate(Number(id))}
+                    options={data.plates.map((p) => ({ id: String(p.index), label: `Plate ${p.index}` }))}
+                  />
                 )}
                 <p className="hint">
                   {[
@@ -334,70 +335,72 @@ export default function SendDialog({
               </div>
             </div>
 
-            <h4>Printer</h4>
-            <div className="target-list">
+            <RadioGroup
+              className="target-list"
+              value={selected?.printer_id ?? null}
+              onChange={(id) => {
+                setPrinterId(id);
+                setForce(false);
+                setAllowSpecialty(false);
+              }}
+            >
+              <Label className="send-heading">Printer</Label>
               {targets.length === 0 && <p className="hint">No printers configured.</p>}
               {targets.map((t) => {
                 const disabled = !!(t.incompatible || closed(t) || (t.busy && !waitsOn(t)));
                 const { label, tone } = describeState(t.status ?? undefined);
+                const limited = accessText(t.access);
+                const unusable = t.incompatible ?? t.busy;
+                const offers = closed(t)
+                  ? null
+                  : [
+                      t.incompatible && (
+                        <button key="slice" type="button" className="btn-sm" onClick={() => setRetarget(t)}>
+                          Slice for {t.name}
+                        </button>
+                      ),
+                      queueable(t) &&
+                        (queuedFor[t.printer_id] === "" ? (
+                          <span key="queued" className="hint">
+                            Queued · <Link to="/queue">View queue</Link>
+                          </span>
+                        ) : (
+                          <button key="queue" type="button" className="btn-sm" onClick={() => void queueFor(t)}>
+                            Queue for {t.name}
+                          </button>
+                        )),
+                      // Its spools are of other materials: pick from them on the Slice page.
+                      lacksLoaded(t) && (
+                        <button key="spools" type="button" className="btn-sm" onClick={() => navigate(sliceFor(t))}>
+                          Use its spools
+                        </button>
+                      ),
+                    ].filter(Boolean);
                 return (
-                  <label key={t.printer_id} className={`target${disabled ? " target-disabled" : ""}`}>
-                    <input
-                      type="radio"
-                      name="printer"
-                      disabled={disabled}
-                      checked={selected?.printer_id === t.printer_id}
-                      onChange={() => {
-                        setPrinterId(t.printer_id);
-                        setForce(false);
-                        setAllowSpecialty(false);
-                      }}
-                    />
-                    <span className="target-main">
-                      <strong>{t.name}</strong>
-                      <span className="hint">
-                        {t.machine_profile} · {t.nozzle_diameter}{"\u00A0"}mm
-                      </span>
-                      {(t.incompatible || t.busy) && <span className="hint">{t.incompatible ?? t.busy}</span>}
-                      {queuedFor[t.printer_id] && <span className="hint printer-error">{queuedFor[t.printer_id]}</span>}
-                      {t.access && t.access.effect !== "allow" && (
-                        <span className={t.access.effect === "deny" ? "hint printer-error" : "hint"}>
-                          {t.access.effect === "deny" ? "Not open to you" : "Needs approval"}
-                          {t.access.why ? `: ${t.access.why}` : ""}
+                  <div key={t.printer_id} className={`target${disabled ? " target-disabled" : ""}`}>
+                    <Radio value={t.printer_id} isDisabled={disabled} className="target-radio">
+                      <span className="radio-dot" aria-hidden="true" />
+                      <span className="target-main">
+                        <strong>{t.name}</strong>
+                        <span className="hint">
+                          {t.machine_profile} · {t.nozzle_diameter}{"\u00A0"}mm
                         </span>
-                      )}
-                    </span>
-                    <span className="target-side">
+                        {unusable && <span className="hint">{unusable[0].toUpperCase() + unusable.slice(1)}</span>}
+                        {queuedFor[t.printer_id] && <span className="hint printer-error">{queuedFor[t.printer_id]}</span>}
+                        {limited && (
+                          <span className={`target-access${closed(t) ? " target-access-closed" : ""}`}>{limited}</span>
+                        )}
+                      </span>
                       <span className={`printer-state tone-${tone}`}>
                         <span className={`status-dot status-${tone}`} />
                         {label}
                       </span>
-                      {!closed(t) && t.incompatible && (
-                        <button type="button" className="btn-sm btn-ghost" onClick={() => setRetarget(t)}>
-                          Slice for {t.name}
-                        </button>
-                      )}
-                      {queueable(t) &&
-                        (queuedFor[t.printer_id] === "" ? (
-                          <span className="hint">
-                            Queued · <Link to="/queue">View queue</Link>
-                          </span>
-                        ) : (
-                          <button type="button" className="btn-sm btn-ghost" onClick={() => void queueFor(t)}>
-                            Queue for {t.name}
-                          </button>
-                        ))}
-                      {/* Its spools are of other materials: pick from them on the Slice page. */}
-                      {!closed(t) && lacksLoaded(t) && (
-                        <button type="button" className="btn-sm btn-ghost" onClick={() => navigate(sliceFor(t))}>
-                          Use its spools
-                        </button>
-                      )}
-                    </span>
-                  </label>
+                    </Radio>
+                    {!!offers?.length && <span className="target-side">{offers}</span>}
+                  </div>
                 );
               })}
-            </div>
+            </RadioGroup>
 
             {selected && !selected.incompatible && !closed(selected) && (waits || !selected.busy) && (
               <>
@@ -431,15 +434,14 @@ export default function SendDialog({
                 {optionLabels.length > 0 && <h4>Options</h4>}
                 <div className="send-options">
                   {optionLabels.map(([key, label, help]) => (
-                    <label key={key}>
-                      <input
-                        type="checkbox"
-                        checked={options[key]}
-                        onChange={(e) => setOptions((o) => ({ ...o, [key]: e.target.checked }))}
-                      />{" "}
+                    <CheckField
+                      key={key}
+                      selected={options[key]}
+                      onChange={(on) => setOptions((o) => ({ ...o, [key]: on }))}
+                    >
                       {label}
                       <span className="hint"> · {help}</span>
-                    </label>
+                    </CheckField>
                   ))}
                 </div>
 
@@ -461,14 +463,9 @@ export default function SendDialog({
                         );
                       })}
                     </ul>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={allowSpecialty}
-                        onChange={(e) => setAllowSpecialty(e.target.checked)}
-                      />{" "}
+                    <CheckField selected={allowSpecialty} onChange={setAllowSpecialty}>
                       I want this print to use the specialty spool{specialtyPicked.length > 1 ? "s" : ""} above
-                    </label>
+                    </CheckField>
                   </div>
                 )}
 
@@ -479,10 +476,9 @@ export default function SendDialog({
                         {p}
                       </p>
                     ))}
-                    <label>
-                      <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> Send
-                      anyway (I've checked what's loaded)
-                    </label>
+                    <CheckField selected={force} onChange={setForce}>
+                      Send anyway (I've checked what's loaded)
+                    </CheckField>
                   </div>
                 )}
               </>
@@ -504,10 +500,9 @@ export default function SendDialog({
                   ))}
                 </ul>
                 {reviewsGcode ? (
-                  <label>
-                    <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />{" "}
+                  <CheckField selected={acknowledged} onChange={setAcknowledged}>
                     I've reviewed these and want to print it anyway (recorded on the print)
-                  </label>
+                  </CheckField>
                 ) : (
                   <span>Sending asks an admin to review it; it prints once they approve.</span>
                 )}
@@ -515,9 +510,8 @@ export default function SendDialog({
             )}
             {(data.needs_approval.length > 0 || selected?.access?.effect === "approve") && (
               <div className="send-approval">
-                <strong>Needs approval:</strong>{" "}
-                {[...data.needs_approval, ...(selected?.access?.effect === "approve" && selected.access.why ? [selected.access.why] : [])].join("; ")}
-                . Sending asks someone who can approve it; it prints once they do.
+                <strong>Needs approval{approvalReasons.length > 0 && ":"}</strong>
+                {approvalReasons.length > 0 && ` ${approvalReasons.join("; ")}`}. Sending asks someone who can approve it; it prints once they do.
               </div>
             )}
             {error && <p className="printer-error">{error}</p>}

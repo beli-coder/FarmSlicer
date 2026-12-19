@@ -30,6 +30,7 @@ import { featureColors, featureOrder } from "./features";
 import { formatMegabytes as mb, formatSeconds } from "./format";
 import type { PrintProgress } from "./live";
 import { GAP, type CameraPose, type GcodeInfo, type ParsedGcode } from "./types";
+import { InfoTip } from "../Tip";
 
 export type { GcodeSource } from "./load";
 export type { GcodeInfo } from "./types";
@@ -290,19 +291,22 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
         {livePos && (
           <div className="gp-live">
             {followingNow ? (
-              <span className={`gp-live-badge${live?.ended || live?.paused || livePos.source === "done" ? " gp-live-still" : ""}`} title={liveTitle(livePos.source, live)}>
+              <InfoTip
+                className={`gp-live-badge${live?.ended || live?.paused || livePos.source === "done" ? " gp-live-still" : ""}`}
+                text={liveTitle(livePos.source, live)}
+              >
                 <span className="gp-live-dot" aria-hidden />{" "}
                 {livePos.source === "done" ? "Printed" : live?.ended ? "About where it stopped" : live?.paused ? "Paused here" : "Live"}
-              </span>
+              </InfoTip>
             ) : (
               <button className="btn-sm btn-accent" onClick={() => setFollowing(true)}>
                 Follow the printer
               </button>
             )}
             {livePos.layerMismatch && live?.totalLayers && (
-              <span className="hint" title="The layer shown is the printer's layer number in this file.">
+              <InfoTip className="hint" text="The layer shown is the printer's layer number in this file.">
                 Printer counts {live.totalLayers} layers, the file {layers.count}
-              </span>
+              </InfoTip>
             )}
           </div>
         )}
@@ -379,18 +383,18 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
           <label>
             <input type="checkbox" checked={dim} onChange={(e) => setDim(e.target.checked)} /> Dim layers below the top one
           </label>
-          <label title="Faint lines for the moves after the ones shown: the rest of the layer and the layers above">
+          <label>
             <input type="checkbox" checked={ghost} onChange={(e) => chooseGhost(e.target.checked)} />{" "}
             {live ? "Show what's still to print" : "Show the layers above, faintly"}
           </label>
-          <label title={tooBig ? "This file is too big for the 3D view" : "Faster on slow graphics"}>
+          <label>
             <input
               type="checkbox"
               checked={mode === "lines"}
               disabled={tooBig}
               onChange={(e) => setForceLines(e.target.checked)}
             />{" "}
-            Lines instead of 3D
+            Lines instead of 3D {tooBig ? "(too big for 3D)" : "(faster)"}
           </label>
         </section>
         <Summary parsed={parsed} tools={tools} parseMs={parseMs} />
@@ -623,7 +627,6 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
                   className={hidden.has(f) ? "gp-legend-item off" : "gp-legend-item"}
                   onClick={() => toggle(f)}
                   aria-pressed={!hidden.has(f)}
-                  title={hidden.has(f) ? "Show" : "Hide"}
                 >
                   <span className="gp-swatch" style={{ background: colors[f] }} />
                   <span className="gp-legend-name">{info.features[f]}</span>
@@ -639,7 +642,6 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
               className={travel ? "gp-legend-item" : "gp-legend-item off"}
               onClick={() => onTravel(!travel)}
               aria-pressed={travel}
-              title={travel ? "Hide travel moves" : "Show travel moves"}
             >
               <span className="gp-swatch" style={{ background: "#38489b" }} />
               <span className="gp-legend-name">Travel</span>

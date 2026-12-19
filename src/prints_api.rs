@@ -333,7 +333,7 @@ async fn job_targets(
         .map(|p| {
             let status = state.printer_status(&p.id);
             let mapping = printing::mapping_for(p, plate, None, status.as_ref());
-            let access = target_access(&state, &tree, &viewer, p);
+            let access = crate::access::standing(&state, &tree, &viewer, p);
             json!({
                 "printer_id": p.id,
                 "name": p.name,
@@ -343,8 +343,8 @@ async fn job_targets(
                 "incompatible": printing::incompatibility(&state.profile_store, p, pkg.format, plate),
                 "busy": busy_reason(&state, p),
                 // Printer access for the caller (src/access.rs): `effect`
-                // allow | approve | deny, and why.
-                "access": access,
+                // allow | approve | deny, why, and the rule's note.
+                "access": {"effect": access.effect, "why": access.why, "note": access.note},
                 "ams_mapping": mapping,
                 "problems": printing::send_problems(plate, p, &mapping, status.as_ref()),
                 "status": status,
@@ -366,18 +366,6 @@ async fn job_targets(
         "estimated_cost": prices.plate(plate),
         "currency": prices.currency,
     })))
-}
-
-/// Where the viewer stands with a printer, as the Send dialog shows it:
-/// an approval they could give themselves counts as allowed.
-fn target_access(state: &AppState, tree: &Tree, viewer: &Viewer, p: &Printer) -> Value {
-    use crate::access::Effect;
-    let d = crate::access::decide(&state.db, tree, Some(viewer), p);
-    let effect = match d.effect {
-        Effect::Approve if crate::access::can_approve(state, tree, viewer, Some(&p.id), &d.approvers) => Effect::Allow,
-        e => e,
-    };
-    json!({"effect": effect, "why": if effect == Effect::Allow { None } else { d.why }})
 }
 
 #[derive(Deserialize, Clone, Default)]

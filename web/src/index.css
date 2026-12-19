@@ -772,12 +772,12 @@ a.card:hover {
     color 0.12s;
 }
 
-.btn-sm:hover:not(:disabled) {
+.btn-sm:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-card-hover);
   border-color: var(--border-strong);
 }
 
-.btn-sm:disabled {
+.btn-sm:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -789,7 +789,7 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.btn-sm.btn-ghost:hover:not(:disabled) {
+.btn-sm.btn-ghost:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--text);
   background: var(--tone-neutral);
   border-color: transparent;
@@ -1054,7 +1054,8 @@ a.card:hover {
   height: 100%;
   min-height: 400px;
   border-radius: 8px;
-  overflow: hidden;
+  /* Not hidden: focusing something past the edge would scroll the view. */
+  overflow: clip;
   background: var(--viewer-bg);
   border: 2px solid transparent;
   transition: border-color 0.15s;
@@ -1199,7 +1200,7 @@ a.card:hover {
   color: var(--error);
 }
 
-.viewer-toolbar button:disabled {
+.viewer-toolbar button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
   cursor: default;
   background: transparent;
@@ -1725,6 +1726,7 @@ a.card:hover {
 
   /* One row per toolbar, scrolled sideways, so the plate keeps the room. */
   .viewer-toolbar {
+    max-width: 100%;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -2069,14 +2071,18 @@ a.card:hover {
 }
 
 .supports-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
 }
 
-.supports-row select {
-  width: 100%;
+.supports-row .segmented.chips {
+  flex-wrap: nowrap;
+}
+
+.supports-row .rac-check {
+  min-height: 2.25rem;
 }
 
 .support-check.bad {
@@ -2126,18 +2132,6 @@ a.card:hover {
 .reslice-note.bad {
   border-left-color: var(--error);
   color: var(--error);
-}
-
-/* A checkbox and its label on one line. */
-.settings-panel label.check-row {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-}
-
-.settings-panel label.check-row input {
-  width: auto;
 }
 
 /* Model and nozzle side by side; the nozzle list is short. */
@@ -3526,48 +3520,106 @@ a.card:hover {
 
 .target {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  justify-content: flex-end;
+  gap: 0.35rem 0.75rem;
+  padding-right: 0.75rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg-card);
+}
+
+.target:has(.target-radio[data-selected]) {
+  border-color: var(--accent);
+}
+
+.target-radio {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0 0.5rem 0.75rem;
   cursor: pointer;
 }
 
-.target-disabled {
+.target:has(.target-radio[data-focus-visible]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Dimmed, all but the offer to slice it for that printer, and why not. */
+.target-radio[data-disabled] {
   cursor: not-allowed;
 }
 
-/* Dimmed, all but the offer to slice it for that printer. */
-.target-disabled > :not(.target-side),
-.target-disabled .printer-state {
+.target-radio[data-disabled] > .radio-dot,
+.target-radio[data-disabled] > .printer-state,
+.target-radio[data-disabled] .target-main > :not(.target-access) {
   opacity: 0.55;
+}
+
+.radio-dot {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-inset);
+}
+
+[data-selected] > .radio-dot {
+  border: 0.33rem solid var(--accent);
+}
+
+/* Why this account can't just print there (Slice's picker, Print). */
+.target-access {
+  display: block;
+  color: var(--warning);
+  font-size: 0.85rem;
+}
+
+.target-access-closed {
+  color: var(--text-dim);
+}
+
+.target-option[data-disabled] {
+  cursor: default;
+}
+
+.target-option[data-disabled] [slot="label"] {
+  color: var(--text-dim);
+}
+
+.send-heading {
+  margin-top: 0.5rem;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .target-side {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: 0.35rem;
+  padding-block: 0.5rem;
 }
 
 .target-side .btn-sm {
   white-space: nowrap;
 }
 
-/* Phones: a printer's state and its buttons go under its name. */
+/* Phones: a printer's buttons go under its name. */
 @media (max-width: 480px) {
-  .target {
-    flex-wrap: wrap;
-  }
-
   .target-side {
     flex-basis: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
+    padding-top: 0;
   }
 }
 
@@ -3893,13 +3945,6 @@ a.card:hover {
   padding-left: 1.2rem;
 }
 
-.send-specialty label {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  cursor: pointer;
-}
-
 /* Printer form */
 .printer-form {
   display: flex;
@@ -4209,7 +4254,7 @@ a.card:hover {
   padding: 0.4rem 0 0.2rem;
 }
 
-.setting-row {
+.override-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4218,7 +4263,7 @@ a.card:hover {
   font-size: 0.85rem;
 }
 
-.setting-row.setting-modified {
+.override-row.setting-modified {
   color: var(--accent);
 }
 
@@ -4241,39 +4286,24 @@ a.card:hover {
   gap: 0.3rem;
 }
 
-.setting-control input[type="number"] {
-  width: 70px;
+.setting-number {
+  width: 5rem;
+}
+
+.setting-number input {
   padding: 0.25rem 0.4rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
   text-align: right;
 }
 
-.setting-control select {
-  max-width: 120px;
-  padding: 0.25rem 0.3rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.8rem;
-}
-
-.setting-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  cursor: pointer;
+.setting-control .select-button {
+  width: 9.5rem;
+  min-height: 2rem;
+  padding-block: 0.25rem;
   font-size: 0.85rem;
-  color: var(--text);
-  flex-direction: row;
 }
 
-.setting-toggle input[type="checkbox"] {
-  width: auto;
+.setting-control .rac-check {
+  color: var(--text);
 }
 
 .btn-reset {
@@ -4307,16 +4337,8 @@ a.card:hover {
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--bg-card);
-}
-
-.save-profile-form input,
-.save-profile-form select {
-  padding: 0.35rem 0.5rem;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
+  /* Clear of the sticky Slice button when it opens. */
+  scroll-margin-bottom: 5.5rem;
 }
 
 /* Custom profiles page */
@@ -7632,12 +7654,49 @@ select.select-sm {
   width: 5.5rem;
 }
 
+/* Tips (components/Tip.tsx). */
+.tip {
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+/* A long press shows the tip, not the browser's text selection. */
+.viewer-toolbar button,
+.placement-panel button,
+.object-panel button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.info-tip {
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: help;
+}
+
 /* A checkbox (React Aria): the box, then its label. */
 .rac-check {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
+}
+
+/* (.settings-panel stacks its labels.) */
+.settings-panel label.rac-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
 }
 
 .rac-check .check-box {

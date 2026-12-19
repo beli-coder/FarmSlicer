@@ -280,9 +280,16 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
 - `web/src/components/Choice.tsx` — the choice controls on React Aria
   (`react-aria-components`): `Chips` (a radio group drawn as `segmented`),
   `SelectField` (Select + ListBox, sections), `Choice` (chips for up to
-  4 short options, else a list), `ColorButton` (swatch → ColorPicker).
+  4 short options, else a list), `CheckField` (a checkbox),
+  `ColorButton` (swatch → ColorPicker).
   Use these, not native selects, colour inputs or `title=` tooltips;
   `rac-check` styles a React Aria Checkbox, `number-group` a NumberField
+- `web/src/components/Tip.tsx` — tooltips: `Tip` around a button (hover,
+  focus, long press on touch; a disabled one stays focusable so its tip can
+  say why), `InfoTip` for text that only explains itself. Never `title=`.
+  `SettingInput.tsx` (Quick Settings, the profile editor) +
+  `web/src/settingValue.ts` (unit-tested): typed numbers aren't rounded to
+  the setting's step, and "105%" stays a share
 - `web/src/components/Icon.tsx` — the app's icons (hand-drawn SVG paths,
   no icon package) and `BrandMark`; `PageHeader.tsx` — every page's
   title, subtitle and actions, plus `EmptyState` (icon, what's missing,
@@ -554,7 +561,10 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   queue entry's `created_by`; a sender who `can_approve` lifts an approve
   hold) and `queue::fit` (`refused` / `needs_approval`; dispatch skips
   both). A held print's `print_access_holds` row says what held it;
-  `prints_api::can_approve_print` needs every reason liftable
+  `prints_api::can_approve_print` needs every reason liftable.
+  `standing` is what people are shown (the Print dialog's targets, `GET
+  /api/printer-access/mine`: Account, and the Slice page's Print on): an
+  approval they could give themselves counts as allowed
 - `src/groups.rs` — group tree, inherited settings, `Viewer` (permissions
   per request, see src/permissions.rs), job visibility, seasons; `src/groups_api.rs`
   (groups, members, links, library, usage, site settings);

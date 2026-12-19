@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react";
+import { Input, TextField } from "react-aria-components";
+import { Chips } from "./Choice";
 import SettingInput from "./SettingInput";
 import type { SettingDef } from "./SettingInput";
 import settingsSchema from "../data/settings-schema.json";
@@ -15,6 +17,9 @@ interface Props {
 }
 
 const schema = settingsSchema as SettingDef[];
+
+/** The form opens at the end of the panel, often off screen. */
+const showForm = (form: HTMLElement | null) => form?.scrollIntoView({ block: "nearest" });
 
 export default function OverridesPanel({
   resolvedConfig,
@@ -66,6 +71,7 @@ export default function OverridesPanel({
         className="overrides-toggle"
         onClick={() => setExpanded(!expanded)}
         type="button"
+        aria-expanded={expanded}
       >
         <span>Quick Settings</span>
         {overrideCount > 0 && (
@@ -113,22 +119,19 @@ export default function OverridesPanel({
             </div>
           )}
           {saving && (
-            <div className="save-profile-form">
-              <input
-                type="text"
-                value={saveName}
-                onChange={(e) => setSaveName(e.target.value)}
-                placeholder="Profile name"
-              />
-              <select
+            <div className="save-profile-form" ref={showForm}>
+              <TextField className="text-field" aria-label="Profile name" value={saveName} onChange={setSaveName}>
+                <Input placeholder="Profile name" />
+              </TextField>
+              <Chips
+                ariaLabel="Kind of profile"
                 value={saveType}
-                onChange={(e) =>
-                  setSaveType(e.target.value as "process" | "filament")
-                }
-              >
-                <option value="process">Process</option>
-                <option value="filament">Filament</option>
-              </select>
+                onChange={(t) => setSaveType(t as "process" | "filament")}
+                options={[
+                  { id: "process", label: "Process" },
+                  { id: "filament", label: "Filament" },
+                ]}
+              />
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 <button
                   className="btn-sm"

@@ -22,10 +22,13 @@ import type { Project } from "../projects";
 import { BED_TYPES, loadedTrays, slotLabel, type NozzlePlan, type PrinterStatus } from "../printers";
 import {
   currentTarget,
+  isOpen,
   soleTarget,
   targetGroups,
   targetPhrase,
   typeGroups,
+  withAccess,
+  type MyPrinterAccess,
   type Target,
   type TargetPrinter,
 } from "../printTargets";
@@ -42,7 +45,6 @@ import {
 import { mapFilament, mapProcess, qualityOptions, retargetChanges, type RetargetChange } from "../retarget";
 import {
   Button,
-  Checkbox,
   Disclosure,
   DisclosurePanel,
   Group,
@@ -51,7 +53,7 @@ import {
   NumberField,
   TextField,
 } from "react-aria-components";
-import { Chips, Choice, ColorButton, SelectField } from "../components/Choice";
+import { CheckField, Chips, Choice, ColorButton, SelectField } from "../components/Choice";
 import {
   defaultSupportMaterials,
   jobFilaments,
@@ -85,7 +87,7 @@ const KEEP_LOCAL_KEY = "farmslicer.keepLocal";
 /** The last "Print on" chosen in this browser (printTargets.ts `Target`). */
 const TARGET_KEY = "farmslicer.slice.target";
 
-/** The last target chosen in this browser, if it's still one of the farm's. */
+/** The last target chosen in this browser, if it's still there and open to this account. */
 function lastTarget(printers: TargetPrinter[]): Target | null {
   let t: Target | null;
   try {
@@ -93,7 +95,7 @@ function lastTarget(printers: TargetPrinter[]): Target | null {
   } catch {
     return null;
   }
-  if (t?.kind === "printer" && printers.some((p) => p.id === t.id)) return t;
+  if (t?.kind === "printer" && printers.some((p) => p.id === t.id && isOpen(p))) return t;
   if (t?.kind === "type" && typeGroups(printers).some((g) => g.model === t.model && g.nozzle === t.nozzle)) return t;
   return null;
 }
@@ -366,7 +368,11 @@ export default function SlicePage() {
   const [layout, setLayout] = useState<PlateState | null>(null);
   const modelFiles = useMemo(() => layout?.files ?? [], [layout]);
   const [slicing, setSlicing] = useState(false);
-  const [printers, setPrinters] = useState<Printer[]>([]);
+  const [farmPrinters, setPrinters] = useState<Printer[]>([]);
+  // Which of them this account may print on, shown before slicing.
+  const access = useJson<{ printers: MyPrinterAccess[] }>("/api/printer-access/mine");
+  const myAccess = access.data?.printers;
+  const printers = useMemo(() => withAccess(farmPrinters, myAccess), [farmPrinters, myAccess]);
   const [printersLoaded, setPrintersLoaded] = useState(false);
   // The last machine's profile lists (shown only while there is a machine).
   const [machineLists, setMachineLists] = useState<MachineLists>(NO_LISTS);
@@ -846,11 +852,13 @@ export default function SlicePage() {
   }, [printers, printersLoaded, machineModels]);
 
   const selectedPrinter = printers.find((p) => p.id === printerId);
+  // What the page goes by: the printers open to this account, and the chosen one.
+  const usablePrinters = useMemo(() => printers.filter((p) => isOpen(p) || p.id === printerId), [printers, printerId]);
   // A chosen printer is the one it prints on; otherwise any that fits.
   const routing = selectedPrinter ? "lock" : "auto";
   // No model chosen: the farm's most common printer.
   const model =
-    selectedPrinter?.machine_profile ?? (modelChoice || targetGroups(printers)[0]?.model || offeredModels[0]?.name || "");
+    selectedPrinter?.machine_profile ?? (modelChoice || targetGroups(usablePrinters)[0]?.model || offeredModels[0]?.name || "");
   const modelInfo = machineModels.find((m) => m.name === model);
   const nozzleOptions = useMemo(
     () => (modelInfo ? modelInfo.nozzle_diameters.filter((n) => n in modelInfo.variants) : []),
@@ -889,7 +897,7 @@ export default function SlicePage() {
   // soon as the printers and the tab's draft are in (set while rendering:
   // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
   const [autoPicked, setAutoPicked] = useState(false);
-  if (!autoPicked && printersLoaded && draftLoaded) {
+  if (!autoPicked && printersLoaded && (myAccess || access.error) && draftLoaded) {
     setAutoPicked(true);
     if (!fromJob && !printerId && !anyOfType) {
       const pick = soleTarget(printers) ?? lastTarget(printers);
@@ -905,7 +913,7 @@ export default function SlicePage() {
   // Build plate: the chosen printer's, else what most of the farm's printers
   // of this model carry, else textured PEI (what Bambu printers ship with).
   const plateCounts = new Map<string, number>();
-  for (const p of printers)
+  for (const p of usablePrinters)
     if (p.machine_profile === model && p.plate_type) plateCounts.set(p.plate_type, (plateCounts.get(p.plate_type) ?? 0) + 1);
   const defaultPlate = [...plateCounts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Textured PEI Plate";
   const plate = selectedPrinter?.plate_type || plateChoice || defaultPlate;
@@ -916,9 +924,9 @@ export default function SlicePage() {
   const targetStatuses = useMemo(() => {
     const all = statuses ?? [];
     if (selectedPrinter) return all.filter((st) => st.printer_id === selectedPrinter.id);
-    const ofModel = new Set(printers.filter((p) => p.machine_profile === model).map((p) => p.id));
+    const ofModel = new Set(usablePrinters.filter((p) => p.machine_profile === model).map((p) => p.id));
     return all.filter((st) => ofModel.has(st.printer_id));
-  }, [statuses, selectedPrinter, printers, model]);
+  }, [statuses, selectedPrinter, usablePrinters, model]);
   const loadedMaterials = useMemo(
     () => new Set(targetStatuses.flatMap((st) => loadedTrays(st)).map((t) => (t.material ?? "").toUpperCase())),
     [targetStatuses],
@@ -1041,7 +1049,7 @@ export default function SlicePage() {
   };
 
   // What the target has loaded (filaments.ts), for the filament list.
-  const farmSpools = useMemo(() => printerSpools(printers, statuses ?? []), [printers, statuses]);
+  const farmSpools = useMemo(() => printerSpools(usablePrinters, statuses ?? []), [usablePrinters, statuses]);
   const targetSpools = useMemo(() => {
     if (target.kind === "printer") return farmSpools.filter((p) => p.printer.id === target.id);
     if (target.kind === "type")
@@ -1651,6 +1659,9 @@ export default function SlicePage() {
                 Choosing one matches the slice to its nozzle, plate, and filament.
               </p>
             )}
+            {access.error && (
+              <p className="hint bad">Couldn't check which printers are open to you: {access.error}</p>
+            )}
           </div>
 
           <div className="machine-row">
@@ -2001,22 +2012,16 @@ export default function SlicePage() {
                 )}
               </p>
               {compute !== "server" && browserAvailable && (
-                <Checkbox
-                  className="check-row rac-check"
-                  isSelected={keepLocal}
-                  isDisabled={slicing}
+                <CheckField
+                  selected={keepLocal}
+                  disabled={slicing}
                   onChange={(on) => {
                     setKeepLocal(on);
                     localStorage.setItem(KEEP_LOCAL_KEY, on ? "1" : "0");
                   }}
                 >
-                  <span className="check-box" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M5 12.5l4.5 4.5L19 7" />
-                    </svg>
-                  </span>
                   Keep the model on this device only
-                </Checkbox>
+                </CheckField>
               )}
               {compute !== "server" && browserAvailable && keepLocal && (
                 <p className="hint">

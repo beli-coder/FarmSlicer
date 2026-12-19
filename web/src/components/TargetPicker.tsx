@@ -16,7 +16,9 @@ import {
 } from "react-aria-components";
 import type { PrinterStatus } from "../printers";
 import {
+  accessText,
   groupLine,
+  isOpen,
   parseTargetKey,
   pickerOrder,
   printerLine,
@@ -52,11 +54,45 @@ function StatePill({ status }: { status: PrinterStatus | undefined }) {
   );
 }
 
+/** Why a printer is limited for this account: nothing when it isn't.
+ *  `noteOnly` under "Not open to you", which says the rest. */
+function AccessNote({ printer, noteOnly }: { printer: TargetPrinter; noteOnly?: boolean }) {
+  const note = printer.access?.note;
+  const text = noteOnly ? note && note[0].toUpperCase() + note.slice(1) : accessText(printer.access);
+  if (!text) return null;
+  return <span className={`target-access${isOpen(printer) ? "" : " target-access-closed"}`}>{text}</span>;
+}
+
+function PrinterOption({ printer: p, status }: { printer: TargetPrinter; status: PrinterStatus | undefined }) {
+  return (
+    <ListBoxItem
+      id={targetKey({ kind: "printer", id: p.id })}
+      textValue={p.name}
+      className="target-option"
+      isDisabled={!isOpen(p)}
+    >
+      <span className="target-option-main">
+        <span className="target-title">
+          <Text slot="label">{p.name}</Text>
+          {isOpen(p) && <StatePill status={status} />}
+        </span>
+        <Text slot="description" className="hint">
+          {printerLine(p)}
+          <AccessNote printer={p} noteOnly={!isOpen(p)} />
+        </Text>
+      </span>
+    </ListBoxItem>
+  );
+}
+
 export default function TargetPicker({ printers, statuses, target, onChange, model, nozzle, disabled, labelId }: Props) {
   const [open, setOpen] = useState(false);
   const cardId = useId();
   const statusOf = (id: string) => statuses.find((s) => s.printer_id === id);
   const groups = typeGroups(printers);
+  const ordered = pickerOrder(printers, statuses);
+  const available = ordered.filter(isOpen);
+  const closed = ordered.filter((p) => !isOpen(p));
   const chosen = target.kind === "printer" ? printers.find((p) => p.id === target.id) : undefined;
   const group =
     target.kind === "type"
@@ -72,6 +108,7 @@ export default function TargetPicker({ printers, statuses, target, onChange, mod
           <StatePill status={statusOf(chosen.id)} />
         </span>
         <span className="hint">{printerLine(chosen)}</span>
+        <AccessNote printer={chosen} />
       </span>
     );
   } else if (target.kind === "type") {
@@ -128,27 +165,14 @@ export default function TargetPicker({ printers, statuses, target, onChange, mod
               setOpen(false);
             }}
           >
-            <ListBoxSection>
-              <Header className="target-list-header">Printers</Header>
-              {pickerOrder(printers, statuses).map((p) => (
-                <ListBoxItem
-                  key={p.id}
-                  id={targetKey({ kind: "printer", id: p.id })}
-                  textValue={p.name}
-                  className="target-option"
-                >
-                  <span className="target-option-main">
-                    <span className="target-title">
-                      <Text slot="label">{p.name}</Text>
-                      <StatePill status={statusOf(p.id)} />
-                    </span>
-                    <Text slot="description" className="hint">
-                      {printerLine(p)}
-                    </Text>
-                  </span>
-                </ListBoxItem>
-              ))}
-            </ListBoxSection>
+            {available.length > 0 && (
+              <ListBoxSection>
+                <Header className="target-list-header">Printers</Header>
+                {available.map((p) => (
+                  <PrinterOption key={p.id} printer={p} status={statusOf(p.id)} />
+                ))}
+              </ListBoxSection>
+            )}
             {groups.length > 0 && (
               <ListBoxSection>
                 <Header className="target-list-header">Whichever is free</Header>
@@ -187,6 +211,14 @@ export default function TargetPicker({ printers, statuses, target, onChange, mod
                 </span>
               </ListBoxItem>
             </ListBoxSection>
+            {closed.length > 0 && (
+              <ListBoxSection>
+                <Header className="target-list-header">Not open to you</Header>
+                {closed.map((p) => (
+                  <PrinterOption key={p.id} printer={p} status={statusOf(p.id)} />
+                ))}
+              </ListBoxSection>
+            )}
           </ListBox>
         </Dialog>
       </Popover>

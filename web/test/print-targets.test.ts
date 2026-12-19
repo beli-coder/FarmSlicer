@@ -1,6 +1,7 @@
 // The Slice page's "Print on" targets (src/printTargets.ts): `bun test` in web/.
 import { expect, test } from "bun:test";
 import {
+  accessText,
   currentTarget,
   groupLine,
   parseTargetKey,
@@ -10,6 +11,7 @@ import {
   targetGroups,
   targetKey,
   typeGroups,
+  withAccess,
   type TargetPrinter,
 } from "../src/printTargets";
 import type { PrinterStatus } from "../src/printers";
@@ -93,6 +95,31 @@ test("a group says how many are free and which plate they carry", () => {
   expect(groupLine(g, statuses)).toBe("2 of 3 free · Textured PEI on 2 of 3");
   const [same] = targetGroups([printer("x1c-1"), printer("x1c-2")]);
   expect(groupLine(same, [])).toBe("0 of 2 free · Textured PEI");
+});
+
+test("printers closed to the account don't count as choices", () => {
+  const farm = withAccess(
+    [printer("x1c-1"), printer("x1c-2"), printer("x1c-3"), printer("a1-1", A1)],
+    [
+      { printer_id: "x1c-1", effect: "allow", note: null },
+      { printer_id: "x1c-2", effect: "approve", note: "ask Sam" },
+      { printer_id: "x1c-3", effect: "deny", note: null },
+      { printer_id: "a1-1", effect: "deny", note: "needs the A1 training" },
+    ],
+  );
+  // Only X1 Carbons are left, so that's the target.
+  expect(soleTarget(farm)).toEqual({ kind: "type", model: X1C, nozzle: "0.4" });
+  const [x1c, a1] = targetGroups(farm);
+  expect(groupLine(x1c, [status("x1c-1", "IDLE"), status("x1c-3", "IDLE")])).toBe(
+    "1 of 2 free · Textured PEI · 1 of 2 needs approval · 1 not open to you",
+  );
+  expect(groupLine(a1, [])).toBe("Not open to you");
+  // One open printer left: no "any" for it.
+  expect(typeGroups(farm.filter((p) => p.id !== "x1c-2"))).toEqual([]);
+  expect(accessText(farm[0].access)).toBeNull();
+  expect(accessText(farm[1].access)).toBe("Needs approval: ask Sam");
+  // Not known yet: open.
+  expect(soleTarget([printer("x1c-1")])).toEqual({ kind: "printer", id: "x1c-1" });
 });
 
 test("free printers first, then busy, then not connected", () => {

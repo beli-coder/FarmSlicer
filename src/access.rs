@@ -43,13 +43,16 @@ pub struct Decision {
     pub rule_id: Option<String>,
     /// Why, for people ("Printing on H2D-1 needs approval: ...").
     pub why: Option<String>,
+    /// The rule's own note ("ask Sam"), for where the printer and the effect
+    /// already show.
+    pub note: Option<String>,
     #[serde(skip)]
     pub approvers: Vec<Principal>,
 }
 
 impl Decision {
     fn allow() -> Decision {
-        Decision { effect: Effect::Allow, rule_id: None, why: None, approvers: Vec::new() }
+        Decision { effect: Effect::Allow, rule_id: None, why: None, note: None, approvers: Vec::new() }
     }
 }
 
@@ -94,18 +97,21 @@ pub fn decide(db: &Db, tree: &Tree, who: Option<&Viewer>, printer: &Printer) -> 
         let mut here: Vec<&AccessRule> = rules.iter().filter(|r| r.target_kind == kind && r.target_id == id).collect();
         here.sort_by_key(|r| r.position);
         if let Some(r) = here.into_iter().find(|r| matches(db, tree, who, &r.principal)) {
-            let note = if r.note.trim().is_empty() { String::new() } else { format!(": {}", r.note.trim()) };
+            let note = Some(r.note.trim().to_string()).filter(|n| !n.is_empty());
+            let because = note.as_ref().map(|n| format!(": {n}")).unwrap_or_default();
             return match r.effect.as_str() {
                 "deny" => Decision {
                     effect: Effect::Deny,
                     rule_id: Some(r.id.clone()),
-                    why: Some(format!("{} isn't open to you{note}", printer.name)),
+                    why: Some(format!("{} isn't open to you{because}", printer.name)),
+                    note,
                     approvers: Vec::new(),
                 },
                 "approve" => Decision {
                     effect: Effect::Approve,
                     rule_id: Some(r.id.clone()),
-                    why: Some(format!("printing on {} needs approval{note}", printer.name)),
+                    why: Some(format!("printing on {} needs approval{because}", printer.name)),
+                    note,
                     approvers: r.approvers.clone(),
                 },
                 _ => Decision { rule_id: Some(r.id.clone()), ..Decision::allow() },
@@ -120,6 +126,17 @@ pub fn can_approve(state: &AppState, tree: &Tree, approver: &Viewer, printer_id:
     approver.can(Cap::PrintsApprove)
         || crate::pools::operates(state, approver, printer_id)
         || approvers.iter().any(|p| p.kind != "everyone" && matches(&state.db, tree, Some(approver), p))
+}
+
+/// Where `viewer` stands with `printer`, for showing it: what the rules say,
+/// except that an approval they could give themselves counts as allowed
+/// (their send goes straight to the printer).
+pub fn standing(state: &AppState, tree: &Tree, viewer: &Viewer, printer: &Printer) -> Decision {
+    let d = decide(&state.db, tree, Some(viewer), printer);
+    if d.effect == Effect::Approve && can_approve(state, tree, viewer, Some(&printer.id), &d.approvers) {
+        return Decision { rule_id: d.rule_id, ..Decision::allow() };
+    }
+    d
 }
 
 /// Check a principal names something that exists.

@@ -11,6 +11,7 @@ import { meshBounds, multiply, translation, scaling, type Mat4 } from "../../mod
 import { PRIMITIVES, primitive, type Primitive } from "../../model/primitives";
 import { pieceCount, splitToParts } from "../../model/ops";
 import { filamentColor, type PartShape } from "./part";
+import { Tip } from "../Tip";
 
 const schema = settingsSchema as SettingDef[];
 
@@ -99,7 +100,7 @@ function SettingsList({
         const def = schema.find((s) => s.key === key);
         return (
           <div className="object-setting" key={key}>
-            <span title={key}>{def?.label ?? key}</span>
+            <span>{def?.label ?? key}</span>
             {def?.type === "bool" ? (
               <input
                 type="checkbox"
@@ -126,17 +127,19 @@ function SettingsList({
               />
             )}
             {def?.unit && <span className="placement-unit">{def.unit}</span>}
-            <button
-              className="btn-sm btn-ghost"
-              title="Use the job's setting"
-              onClick={() => {
-                const next = { ...settings };
-                delete next[key];
-                onChange(next, `Unset ${def?.label ?? key}`);
-              }}
-            >
-              ×
-            </button>
+            <Tip text="Use the job's setting">
+              <button
+                aria-label={`Unset ${def?.label ?? key}`}
+                className="btn-sm btn-ghost"
+                onClick={() => {
+                  const next = { ...settings };
+                  delete next[key];
+                  onChange(next, `Unset ${def?.label ?? key}`);
+                }}
+              >
+                ×
+              </button>
+            </Tip>
           </div>
         );
       })}
@@ -229,10 +232,12 @@ export default function ObjectPanel(props: ObjectPanelProps) {
           <ul className="object-list">
             {models.map(({ shape, copies }) => (
               <li key={shape.object.id} className={shape === selected ? "selected" : ""}>
-                <button className="object-name" onClick={() => onSelect(shape)} title={shape.name}>
-                  {shape.name}
-                  {copies > 1 && <span className="plate-count">×{copies}</span>}
-                </button>
+                <Tip text={shape.name}>
+                  <button className="object-name" onClick={() => onSelect(shape)}>
+                    {shape.name}
+                    {copies > 1 && <span className="plate-count">×{copies}</span>}
+                  </button>
+                </Tip>
                 <FilamentPick
                   value={shape.object.extruder}
                   count={filamentCount}
@@ -263,22 +268,32 @@ export default function ObjectPanel(props: ObjectPanelProps) {
               </label>
 
               <div className="object-add">
-                <button
-                  className="btn-sm"
-                  disabled={pieces <= 1}
-                  onClick={() => selected && onSplit(selected)}
-                  title={pieces > 1 ? `Make each of its ${pieces} pieces a model of its own` : "The model is in one piece"}
+                <Tip text={pieces > 1 ? `Make each of its ${pieces} pieces a model of its own` : "The model is in one piece"}>
+                  <button
+                    className="btn-sm"
+                    disabled={pieces <= 1}
+                    onClick={() => selected && onSplit(selected)}
+                  >
+                    Split to models
+                  </button>
+                </Tip>
+                <Tip
+                  text={
+                    pieces <= 1
+                      ? "The model is in one piece"
+                      : pieces <= partCount
+                        ? "Each piece is already its own part"
+                        : "Keep the pieces in one model, each with its own filament"
+                  }
                 >
-                  Split to models
-                </button>
-                <button
-                  className="btn-sm"
-                  disabled={pieces <= partCount}
-                  onClick={() => edit("Split to parts", splitToParts)}
-                  title="Make each piece a part of this model (each can take its own filament)"
-                >
-                  Split to parts
-                </button>
+                  <button
+                    className="btn-sm"
+                    disabled={pieces <= partCount}
+                    onClick={() => edit("Split to parts", splitToParts)}
+                  >
+                    Split to parts
+                  </button>
+                </Tip>
                 {models.length > 1 && (
                   <select
                     value=""
@@ -326,7 +341,7 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                     <button
                       className="btn-sm btn-ghost"
                       disabled={v.type === "part" && partCount <= 1}
-                      title={v.type === "part" && partCount <= 1 ? "A model needs a part" : `Delete ${v.name || TYPE_LABEL[v.type]}`}
+                      aria-label={`Delete ${v.name || TYPE_LABEL[v.type]}`}
                       onClick={() => {
                         if (v.id === volumeId) onSelectVolume(null);
                         edit("Delete part", (o) => ({ ...o, volumes: o.volumes.filter((x) => x.id !== v.id) }));
