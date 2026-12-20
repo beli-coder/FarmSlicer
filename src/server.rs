@@ -57,6 +57,25 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// A printer's live status with manual specialty overrides applied.
+    pub fn printer_status(&self, printer_id: &str) -> Option<crate::printer::PrinterStatus> {
+        let mut s = self.printers.status(printer_id)?;
+        crate::specialty::apply_status(&self.db, &mut s);
+        Some(s)
+    }
+
+    /// Every connected printer's live status with manual specialty overrides applied.
+    pub fn printer_statuses(&self) -> Vec<crate::printer::PrinterStatus> {
+        self.printers
+            .statuses()
+            .into_iter()
+            .map(|mut s| {
+                crate::specialty::apply_status(&self.db, &mut s);
+                s
+            })
+            .collect()
+    }
+
     /// Pack `models`' copies onto plates with libslic3r's arrange (waits for
     /// the slicer: one engine call at a time).
     pub fn arrange(&self, models: &Vec<slicer::ModelInput>, config_json: &str, spacing_mm: f64) -> slicer::ArrangeResult {
@@ -239,6 +258,7 @@ async fn list_filaments(
                     v["support"] = json!(info.support);
                     v["soluble"] = json!(info.soluble);
                     v["tray_material"] = json!(info.tray_material);
+                    v["specialty"] = json!(info.specialty);
                     // Matches a loaded spool's `filament_id` (the Slice page's
                     // loaded filaments).
                     if !info.filament_id.is_empty() {
@@ -1351,7 +1371,7 @@ fn plan_nozzles(state: &AppState, inputs: &JobInputs, config: &serde_json::Map<S
         Some(first) if priorities.all(|p| p == first) => first,
         _ => nozzles::Priority::SupportRight,
     };
-    let statuses: Vec<_> = targets.iter().filter_map(|p| state.printers.status(&p.id)).collect();
+    let statuses: Vec<_> = targets.iter().filter_map(|p| state.printer_status(&p.id)).collect();
 
     // Supports: 0 = the part's filament, N = filament N (parts print with 1).
     let filament_at = |key: &str| -> i64 {
@@ -1375,6 +1395,8 @@ fn plan_nozzles(state: &AppState, inputs: &JobInputs, config: &serde_json::Map<S
                 colour: colours.and_then(|c| c.get(i)).and_then(Value::as_str).map(String::from),
                 support: n != 1 && (n == base || n == interface || info.as_ref().is_some_and(|f| f.support)),
                 printable: info.as_ref().map_or(3, |f| f.printable),
+                specialty: info.as_ref().is_some_and(|f| f.specialty),
+                filament_id: info.as_ref().map(|f| f.filament_id.clone()).filter(|id| !id.is_empty()),
             }
         })
         .collect();

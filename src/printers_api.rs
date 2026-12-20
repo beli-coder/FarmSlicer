@@ -295,7 +295,7 @@ async fn delete_printer(
 /// Live status of every connected printer (those with an address, serial
 /// number and access code).
 async fn list_status(State(state): State<Arc<AppState>>) -> Json<Value> {
-    Json(json!(state.printers.statuses()))
+    Json(json!(state.printer_statuses()))
 }
 
 /// Server-sent events: one `status` event per connected printer, then one
@@ -305,7 +305,8 @@ async fn status_events(
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     // Subscribe before taking the snapshot so nothing falls in between.
     let updates = state.printers.subscribe();
-    let snapshot = state.printers.statuses();
+    let snapshot = state.printer_statuses();
+    let db = state.db.clone();
     let live = futures_util::stream::unfold(updates, |mut rx| async move {
         loop {
             match rx.recv().await {
@@ -316,6 +317,10 @@ async fn status_events(
                 Err(RecvError::Closed) => return None,
             }
         }
+    })
+    .map(move |mut status| {
+        crate::specialty::apply_status(&db, &mut status);
+        status
     });
     let stream = futures_util::stream::iter(snapshot).chain(live).map(|status| {
         Ok(Event::default()
@@ -323,6 +328,139 @@ async fn status_events(
             .data(serde_json::to_string(&status).expect("statuses serialize")))
     });
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+// -- Tray specialty overrides (src/specialty.rs) -----------------------------------
+
+fn valid_slot(slot: i64) -> Result<(), ApiError> {
+    if (0..=255).contains(&slot) {
+        Ok(())
+    } else {
+        Err((StatusCode::BAD_REQUEST, Json(json!({"error": format!("slot must be 0 to 255 (got {slot})")}))))
+    }
+}
+
+/// `GET /api/printers/{id}/trays/specialty`: saved per-slot specialty overrides.
+async fn list_tray_specialties(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.db.get_printer(&id).ok_or_else(not_found)?;
+    Ok(Json(json!(state.db.list_tray_specialties(&id))))
+}
+
+#[derive(Deserialize)]
+struct SetTraySpecialty {
+    /// `true` = mark specialty, `false` = override auto-detection to ordinary,
+    /// `null` (or omitted) = revert to automatic detection.
+    #[serde(default)]
+    specialty: Option<bool>,
+    /// Optional short reason (e.g. `"Sam's spool"`), kept when `specialty: true`.
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// `PUT /api/printers/{id}/trays/{slot}/specialty`: mark a slot specialty,
+/// override auto-detection to ordinary, or clear the override (`specialty: null`).
+async fn set_tray_specialty(
+    State(state): State<Arc<AppState>>,
+    Extension(CurrentUser(user)): Extension<CurrentUser>,
+    Path((id, slot)): Path<(String, i64)>,
+    Json(body): Json<SetTraySpecialty>,
+) -> Result<Json<Value>, ApiError> {
+    valid_slot(slot)?;
+    let printer = state.db.get_printer(&id).ok_or_else(not_found)?;
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    if !crate::equipment::may_set(&state, &crate::equipment::editors(&state), &tree, &viewer, &printer) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": format!("you can't change spool settings on {}; ask its operators", printer.name)})),
+        ));
+    }
+    // Current tray (if the printer reports it) to bind an ordinary override to
+    // the loaded spool and return resolved status.
+    let raw_status = state.printers.status(&id);
+    let current_tray = raw_status
+        .as_ref()
+        .and_then(|s| s.loaded_trays().into_iter().find(|t| t.slot == slot).cloned());
+    let spool_key = current_tray.as_ref().map(crate::specialty::spool_key).unwrap_or_default();
+
+    match body.specialty {
+        Some(true) => {
+            let note = crate::specialty::clean_note(body.note.as_deref());
+            state.db.set_tray_specialty(&id, slot, true, &note, &spool_key, Some(&user.username));
+            crate::audit::record(
+                &state.db,
+                &user,
+                "printer.tray_specialty",
+                crate::audit::Target { kind: "printer", id: &printer.id, name: &printer.name },
+                json!({"slot": slot, "specialty": true, "note": note}),
+            );
+        }
+        Some(false) => {
+            state.db.set_tray_specialty(&id, slot, false, "", &spool_key, Some(&user.username));
+            crate::audit::record(
+                &state.db,
+                &user,
+                "printer.tray_specialty",
+                crate::audit::Target { kind: "printer", id: &printer.id, name: &printer.name },
+                json!({"slot": slot, "specialty": false}),
+            );
+        }
+        None => {
+            if state.db.clear_tray_specialty(&id, slot) {
+                crate::audit::record(
+                    &state.db,
+                    &user,
+                    "printer.tray_specialty",
+                    crate::audit::Target { kind: "printer", id: &printer.id, name: &printer.name },
+                    json!({"slot": slot, "specialty": null}),
+                );
+            }
+        }
+    }
+    state.printers.notify(&id);
+    let saved = state.db.get_tray_specialty(&id, slot);
+    let resolved = state
+        .printer_status(&id)
+        .and_then(|s| s.loaded_trays().into_iter().find(|t| t.slot == slot).cloned());
+    Ok(Json(json!({
+        "printer_id": id,
+        "slot": slot,
+        "specialty": resolved.as_ref().map(|t| t.specialty).unwrap_or_else(|| saved.as_ref().is_some_and(|r| r.specialty)),
+        "specialty_source": resolved.as_ref().and_then(|t| t.specialty_source.clone()).or_else(|| saved.as_ref().map(|r| if r.specialty { "manual".into() } else { "override".into() })),
+        "specialty_reason": resolved.as_ref().and_then(|t| t.specialty_reason.clone()).or_else(|| saved.as_ref().filter(|r| !r.note.is_empty()).map(|r| r.note.clone())),
+        "override": saved,
+    })))
+}
+
+/// `DELETE /api/printers/{id}/trays/{slot}/specialty`: revert a slot to automatic
+/// specialty detection.
+async fn delete_tray_specialty(
+    State(state): State<Arc<AppState>>,
+    Extension(CurrentUser(user)): Extension<CurrentUser>,
+    Path((id, slot)): Path<(String, i64)>,
+) -> Result<StatusCode, ApiError> {
+    valid_slot(slot)?;
+    let printer = state.db.get_printer(&id).ok_or_else(not_found)?;
+    let (tree, viewer) = crate::groups_api::context(&state, &user);
+    if !crate::equipment::may_set(&state, &crate::equipment::editors(&state), &tree, &viewer, &printer) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": format!("you can't change spool settings on {}; ask its operators", printer.name)})),
+        ));
+    }
+    if state.db.clear_tray_specialty(&id, slot) {
+        crate::audit::record(
+            &state.db,
+            &user,
+            "printer.tray_specialty",
+            crate::audit::Target { kind: "printer", id: &printer.id, name: &printer.name },
+            json!({"slot": slot, "specialty": null}),
+        );
+    }
+    state.printers.notify(&id);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The merged raw MQTT report, for debugging (admins).
@@ -642,6 +780,11 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/printers/events", get(status_events))
         .route("/api/printers/{id}", axum::routing::patch(update_printer).delete(delete_printer))
         .route("/api/printers/{id}/equipment", axum::routing::post(set_equipment))
+        .route("/api/printers/{id}/trays/specialty", get(list_tray_specialties))
+        .route(
+            "/api/printers/{id}/trays/{slot}/specialty",
+            axum::routing::put(set_tray_specialty).delete(delete_tray_specialty),
+        )
         .route("/api/printers/{id}/report", get(raw_report))
         .route("/api/printers/{id}/camera", get(camera))
 }

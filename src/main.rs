@@ -62,6 +62,7 @@ mod server;
 mod sessions_api;
 mod shares;
 mod slicer;
+mod specialty;
 mod videos;
 mod webhooks;
 

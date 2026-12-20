@@ -82,6 +82,9 @@ pub struct FilamentInfo {
     /// `filament_id`: the id printers report for a loaded spool ("GFA00"),
     /// "" when the profile has none.
     pub filament_id: String,
+    /// Auto-detected specialty filament (glow, silk, marble, sparkle, CF/GF,
+    /// ...): never picked automatically as a default.
+    pub specialty: bool,
 }
 
 impl ProfileStore {
@@ -277,7 +280,8 @@ impl ProfileStore {
         };
         let printable = first("filament_printable").parse().ok().filter(|&p: &u8| p & 3 != 0).unwrap_or(3);
         let filament_id = first("filament_id");
-        let info = FilamentInfo { material, support, soluble, tray_material, printable, filament_id };
+        let specialty = crate::specialty::detect_preset(name, &material, &filament_id, support);
+        let info = FilamentInfo { material, support, soluble, tray_material, printable, filament_id, specialty };
         self.filament_info.lock().unwrap().insert(name.to_string(), info.clone());
         Some(info)
     }

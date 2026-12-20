@@ -58,6 +58,18 @@ pub struct Tray {
     /// the slicer's filament map: 1 left, 2 right (its AMS unit's; an
     /// external spool's holder). `None` on single-nozzle printers.
     pub nozzle: Option<i64>,
+    /// True when this spool must be explicitly chosen and is never picked
+    /// automatically (auto-detected from the filament, or marked on the slot).
+    #[serde(default)]
+    pub specialty: bool,
+    /// How `specialty` was decided: `"auto"`, `"manual"`, `"override"`
+    /// (auto-detected, overridden to ordinary), or `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialty_source: Option<String>,
+    /// Why it is specialty (the auto-detected kind like `"PLA Glow"`, or a
+    /// manual note like `"Sam's spool"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialty_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

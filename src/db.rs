@@ -22,6 +22,8 @@ mod shares;
 pub use shares::Share;
 mod sessions;
 pub use sessions::SessionInfo;
+mod specialty;
+pub use specialty::TraySpecialty;
 pub use access::{AccessRule, Certification, PrintHold, Principal};
 pub use audit::{AuditFilter, NewAudit};
 pub use feedback::{ErrorOccurrence, Feedback, FeedbackFilter, NewFeedback, Recorded};
@@ -176,6 +178,9 @@ pub struct PrintRecord {
     pub decided_by: Option<String>,
     /// Its G-code needs review (src/gcode/): only an admin may approve it.
     pub safety_review: bool,
+    /// Caller explicitly opted into using specialty spool(s) named in `ams_mapping`.
+    #[serde(default)]
+    pub allow_specialty: bool,
     /// pending_approval | uploading | starting | printing | paused | finished
     /// | failed | cancelled | rejected
     pub status: String,
@@ -618,6 +623,7 @@ impl Db {
         folders::migrate(&conn);
         shares::migrate(&conn);
         sessions::migrate(&conn);
+        specialty::migrate(&conn);
         // Custom G-code that failed its check or a print (src/incidents.rs).
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS gcode_incidents (
@@ -1843,7 +1849,7 @@ impl Db {
                 p.group_id, p.file_name, p.name, p.ams_mapping, p.status, p.progress, p.error,
                 p.created_at, p.started_at, p.finished_at, p.updated_at,
                 p.options, p.approval_reason, p.decided_by, p.safety_review,
-                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note
+                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note, p.allow_specialty
          FROM prints p LEFT JOIN users u ON p.user_id = u.id";
 
     fn print_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PrintRecord> {
@@ -1874,6 +1880,7 @@ impl Db {
             outcome_by: row.get(23)?,
             outcome_at: row.get(24)?,
             outcome_note: row.get(25)?,
+            allow_specialty: row.get::<_, i64>(26)? != 0,
         })
     }
 
@@ -1896,14 +1903,15 @@ impl Db {
         approval_reason: Option<&str>,
         safety_review: bool,
         decided_by: Option<&str>,
+        allow_specialty: bool,
     ) -> PrintRecord {
         let status = if approval_reason.is_some() && decided_by.is_none() { "pending_approval" } else { "uploading" };
         {
             let conn = self.conn.lock().unwrap();
             conn.execute(
-                "INSERT INTO prints (id, job_id, plate, printer_id, printer_name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-                params![id, job_id, plate, printer.id, printer.name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by],
+                "INSERT INTO prints (id, job_id, plate, printer_id, printer_name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by, allow_specialty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![id, job_id, plate, printer.id, printer.name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by, i64::from(allow_specialty)],
             )
             .unwrap();
         }

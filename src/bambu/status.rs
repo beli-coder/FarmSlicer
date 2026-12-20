@@ -278,7 +278,7 @@ fn tray(t: &Value, unit: Option<i64>, nozzle: Option<i64>) -> Option<Tray> {
     // -1 / "0" when the AMS doesn't know (spools without an RFID tag).
     let remain = int(&t["remain"]).filter(|r| (0..=100).contains(r));
     let weight = int(&t["tray_weight"]).filter(|&w| w > 0);
-    Some(Tray {
+    let mut tray = Tray {
         slot,
         unit,
         index,
@@ -293,7 +293,12 @@ fn tray(t: &Value, unit: Option<i64>, nozzle: Option<i64>) -> Option<Tray> {
         nozzle_temp_min: int(&t["nozzle_temp_min"]),
         nozzle_temp_max: int(&t["nozzle_temp_max"]),
         nozzle,
-    })
+        specialty: false,
+        specialty_source: None,
+        specialty_reason: None,
+    };
+    crate::specialty::resolve_tray(&mut tray, None);
+    Some(tray)
 }
 
 /// The `print` object of a report, if the message is a status push (not a
@@ -444,6 +449,19 @@ mod tests {
         assert_eq!(s.external[0].slot, 254);
         // Percent of the spool's weight, in grams.
         assert_eq!((s.external[0].remain, s.external[0].remain_g), (Some(37), Some(370)));
+        assert!(!s.ams[0].trays[0].specialty);
+
+        // Specialty filaments auto-detect on summarize.
+        let glow_report = json!({
+            "ams": {"ams": [{"id": "0", "tray": [
+                {"id": "0", "tray_type": "PLA", "tray_color": "00FF00FF", "remain": 83, "tray_weight": "1000",
+                 "tray_info_idx": "GFA12", "tray_sub_brands": "PLA Glow"}
+            ]}]}
+        });
+        let g = summarize(true, None, None, &glow_report);
+        assert!(g.ams[0].trays[0].specialty);
+        assert_eq!(g.ams[0].trays[0].specialty_source.as_deref(), Some("auto"));
+        assert_eq!(g.ams[0].trays[0].specialty_reason.as_deref(), Some("PLA Glow"));
     }
 
     #[test]

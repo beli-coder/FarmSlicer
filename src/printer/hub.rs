@@ -290,6 +290,14 @@ impl PrinterHub {
         self.inner.board.events.subscribe()
     }
 
+    /// Re-broadcast a printer's current status (e.g. after a tray specialty
+    /// override changed) so live SSE listeners pick up the new state right away.
+    pub fn notify(&self, printer_id: &str) {
+        if let Some(status) = self.status(printer_id) {
+            let _ = self.inner.board.events.send(status);
+        }
+    }
+
     pub fn handle(&self, printer_id: &str) -> Option<DriverHandle> {
         self.inner.links.lock().unwrap().get(printer_id).map(|l| l.handle.clone())
     }
