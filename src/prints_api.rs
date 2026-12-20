@@ -331,7 +331,7 @@ async fn job_targets(
         .list_printers()
         .iter()
         .map(|p| {
-            let status = state.printers.status(&p.id);
+            let status = state.printer_status(&p.id);
             let mapping = printing::mapping_for(p, plate, None, status.as_ref());
             let access = target_access(&state, &tree, &viewer, p);
             json!({
@@ -396,6 +396,11 @@ pub(crate) struct SendRequest {
     /// on the print).
     #[serde(default)]
     pub acknowledge_review: bool,
+    /// Explicitly opt into using specialty spool(s) named in `ams_mapping`.
+    /// Required whenever `ams_mapping` points at a specialty tray; not bypassed
+    /// by `ignore_mapping_problems`.
+    #[serde(default)]
+    pub allow_specialty: bool,
 }
 
 /// `POST /api/jobs/{id}/print`: upload the job's package to a printer and
@@ -523,8 +528,25 @@ async fn send_plate_now(
 
     // A request that waits for approval doesn't need the printer now: the
     // approver's send checks availability and the trays again.
-    let status = state.printers.status(&printer.id);
+    let status = state.printer_status(&printer.id);
     let mapping = printing::mapping_for(&printer, &plate, body.ams_mapping.clone(), status.as_ref());
+    // Specialty spools require explicit opt-in (ams_mapping naming the slot +
+    // allow_specialty: true), even when waiting for approval or ignoring other
+    // mapping problems.
+    let specialty_slots = if printing::maps_filaments(&printer) {
+        printing::specialty_in_mapping(&plate, &mapping, status.as_ref())
+    } else {
+        Vec::new()
+    };
+    if !specialty_slots.is_empty() && !body.allow_specialty {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": printing::specialty_error_message(&specialty_slots),
+                "specialty_slots": specialty_slots,
+            })),
+        ));
+    }
     if !waits {
         if let Some(why) = busy_reason(&state, &printer) {
             return Err(api_err(StatusCode::CONFLICT, why));
@@ -540,6 +562,7 @@ async fn send_plate_now(
 
     let print_id = uuid::Uuid::new_v4().to_string();
     let name = printing::display_name(&job.model_name);
+    let opted_into_specialty = !specialty_slots.is_empty() && body.allow_specialty;
     let print = state.db.create_print(
         &print_id,
         &job.id,
@@ -554,6 +577,7 @@ async fn send_plate_now(
         reason.as_deref(),
         safety_review,
         decided_by.as_deref(),
+        opted_into_specialty,
     );
     // The queue entry this print is (before the upload starts: a failed
     // upload gives it back).
@@ -819,6 +843,10 @@ struct ApproveRequest {
     /// Send even though the stored tray choice no longer matches what's loaded.
     #[serde(default)]
     ignore_mapping_problems: bool,
+    /// Explicitly permit specialty spool(s) if a mapped slot became specialty
+    /// after the print was requested.
+    #[serde(default)]
+    allow_specialty: bool,
 }
 
 async fn approve_print(
@@ -886,7 +914,20 @@ async fn approve_print(
     }
     let mapping: Vec<i64> = serde_json::from_str(print.ams_mapping.as_deref().unwrap_or("[]")).unwrap_or_default();
     let options: PrintOptions = serde_json::from_str(print.options.as_deref().unwrap_or("{}")).unwrap_or_default();
-    let problems = printing::send_problems(&plate, &printer, &mapping, state.printers.status(&printer.id).as_ref());
+    let status = state.printer_status(&printer.id);
+    if printing::maps_filaments(&printer) {
+        let specialty_slots = printing::specialty_in_mapping(&plate, &mapping, status.as_ref());
+        if !specialty_slots.is_empty() && !(print.allow_specialty || body.allow_specialty) {
+            return Err((
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "error": printing::specialty_error_message(&specialty_slots),
+                    "specialty_slots": specialty_slots,
+                })),
+            ));
+        }
+    }
+    let problems = printing::send_problems(&plate, &printer, &mapping, status.as_ref());
     if !problems.is_empty() && !body.ignore_mapping_problems {
         return Err((
             StatusCode::CONFLICT,

@@ -254,6 +254,9 @@ fn is_external(slot: i64) -> bool {
 /// each tray used once while unused ones remain. Index = filament id - 1;
 /// -1 = not used by this plate (or nothing suitable is loaded).
 ///
+/// Specialty trays (`Tray::specialty`) are **never** chosen automatically:
+/// using one requires explicit selection (`ams_mapping` + `allow_specialty`).
+///
 /// An external spool only when no unused AMS tray fits: Bambu printers keep
 /// reporting the external spool's last filament type with nothing loaded,
 /// and a print mapped to an empty holder stops asking for filament
@@ -265,10 +268,12 @@ pub fn suggest_mapping(plate: &Plate, status: Option<&PrinterStatus>) -> Vec<i64
     let trays = loaded_trays(status);
     let mut used: Vec<i64> = Vec::new();
     for f in &plate.filaments {
-        // Same material, and on dual-nozzle printers an AMS that feeds the
-        // nozzle the slicer gave the filament.
+        // Same material, non-specialty only, and on dual-nozzle printers an AMS
+        // that feeds the nozzle the slicer gave the filament.
         let candidates = trays.iter().filter(|t| {
-            t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material)) && same_nozzle(f, t)
+            !t.specialty
+                && t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material))
+                && same_nozzle(f, t)
         });
         let best = candidates
             .map(|t| {
@@ -304,6 +309,67 @@ pub fn plate_problem(plate: &Plate, printer: &Printer) -> Option<String> {
         .then(|| format!("sliced for the {want}; {} has the {have}", printer.name))
 }
 
+/// A specialty tray referenced by an AMS mapping. Returned in 409 responses
+/// when the caller did not pass `allow_specialty: true`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SpecialtySlot {
+    pub filament: u32,
+    pub slot: i64,
+    pub label: String,
+    pub material: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// Specialty trays used by `mapping` against `status`. Empty = none.
+pub fn specialty_in_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStatus>) -> Vec<SpecialtySlot> {
+    let Some(status) = status else { return Vec::new() };
+    let trays = loaded_trays(status);
+    let mut out = Vec::new();
+    for f in &plate.filaments {
+        let slot = mapping.get(f.id as usize - 1).copied().unwrap_or(-1);
+        if slot < 0 {
+            continue;
+        }
+        if let Some(t) = trays.iter().find(|t| t.slot == slot && t.specialty) {
+            out.push(SpecialtySlot {
+                filament: f.id,
+                slot: t.slot,
+                label: crate::specialty::slot_label(t),
+                material: t.material.clone().unwrap_or_default(),
+                name: t.name.clone(),
+                reason: t.specialty_reason.clone(),
+                source: t.specialty_source.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Clear, actionable 409 error text when a mapping names specialty spool(s)
+/// without `allow_specialty: true`.
+pub fn specialty_error_message(slots: &[SpecialtySlot]) -> String {
+    let list: Vec<String> = slots
+        .iter()
+        .map(|s| {
+            let spool = s.name.as_deref().unwrap_or(&s.material);
+            let why = match s.reason.as_deref() {
+                Some(r) if !r.eq_ignore_ascii_case(spool) => format!(" ({r})"),
+                _ => String::new(),
+            };
+            format!("filament {} → slot {} ({}, {}{})", s.filament, s.slot, s.label, spool, why)
+        })
+        .collect();
+    format!(
+        "specialty spool requires explicit opt-in: {}. Choose a non-specialty tray instead, or re-send with ams_mapping naming this slot and allow_specialty: true if this print specifically needs it.",
+        list.join("; ")
+    )
+}
+
 /// Problems with a mapping against what's loaded. Empty = fine.
 pub fn check_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStatus>) -> Vec<String> {
     let mut problems = Vec::new();
@@ -311,7 +377,28 @@ pub fn check_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStat
     for f in &plate.filaments {
         let slot = mapping.get(f.id as usize - 1).copied().unwrap_or(-1);
         if slot < 0 {
-            problems.push(format!("filament {} ({}) has no tray", f.id, f.material));
+            let specialty_matches: Vec<String> = trays
+                .iter()
+                .filter(|t| {
+                    t.specialty
+                        && t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material))
+                        && same_nozzle(f, t)
+                })
+                .map(|t| {
+                    let what = t.specialty_reason.as_deref().or(t.name.as_deref()).unwrap_or(&f.material);
+                    format!("slot {} ({}: {})", t.slot, crate::specialty::slot_label(t), what)
+                })
+                .collect();
+            if specialty_matches.is_empty() {
+                problems.push(format!("filament {} ({}) has no tray", f.id, f.material));
+            } else {
+                problems.push(format!(
+                    "filament {} ({}) has no non-specialty tray (specialty spool loaded in {}; select explicitly with ams_mapping and allow_specialty: true)",
+                    f.id,
+                    f.material,
+                    specialty_matches.join(", ")
+                ));
+            }
             continue;
         }
         match trays.iter().find(|t| t.slot == slot) {
@@ -704,7 +791,47 @@ mod tests {
             nozzle_temp_min: None,
             nozzle_temp_max: None,
             nozzle: None,
+            specialty: false,
+            specialty_source: None,
+            specialty_reason: None,
         }
+    }
+
+    #[test]
+    fn suggest_mapping_never_picks_specialty_spools() {
+        // Exact incident: PLA Glow (exact colour match, 830 g known) vs ordinary grey PLA (unknown remain).
+        let glow = Tray {
+            name: Some("PLA Glow".into()),
+            remain: Some(83),
+            remain_g: Some(830),
+            specialty: true,
+            specialty_source: Some("auto".into()),
+            specialty_reason: Some("PLA Glow".into()),
+            ..tray(0, "PLA", "#00FF00")
+        };
+        let grey = tray(1, "PLA", "#808080");
+        let s = status_with(vec![glow.clone(), grey]);
+        let p = plate(vec![(1, "PLA", "#00FF00")]);
+        // Must pick ordinary grey PLA (slot 1), never Glow (slot 0).
+        assert_eq!(suggest_mapping(&p, Some(&s)), vec![1]);
+        assert!(specialty_in_mapping(&p, &[1], Some(&s)).is_empty());
+
+        // Explicitly naming slot 0 flags it as specialty.
+        let spec = specialty_in_mapping(&p, &[0], Some(&s));
+        assert_eq!(spec.len(), 1);
+        assert_eq!(spec[0].slot, 0);
+        let msg = specialty_error_message(&spec);
+        assert!(msg.contains("allow_specialty: true"), "{msg}");
+        assert!(msg.contains("PLA Glow"), "{msg}");
+
+        // If ONLY a specialty spool matches, suggest_mapping returns -1 and
+        // check_mapping explains that only a specialty spool is loaded.
+        let only_glow = status_with(vec![glow]);
+        let m = suggest_mapping(&p, Some(&only_glow));
+        assert_eq!(m, vec![-1]);
+        let probs = check_mapping(&p, &m, Some(&only_glow));
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("non-specialty") && probs[0].contains("PLA Glow") && probs[0].contains("allow_specialty: true"), "{probs:?}");
     }
 
     #[test]
@@ -848,6 +975,7 @@ mod tests {
             approval_reason: None,
             decided_by: None,
             safety_review: false,
+            allow_specialty: false,
             status: status.into(),
             progress: 0,
             error: None,

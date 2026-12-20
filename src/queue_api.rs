@@ -377,6 +377,8 @@ pub(crate) struct SendBody {
     pub ignore_mapping_problems: bool,
     #[serde(default)]
     pub acknowledge_review: bool,
+    #[serde(default)]
+    pub allow_specialty: bool,
 }
 
 /// Send entry `e` to `printer_id` as `user` (the queue's sends go through
@@ -405,6 +407,7 @@ pub(crate) async fn send_entry(
         options: body.options.clone().unwrap_or_default(),
         ignore_mapping_problems: body.ignore_mapping_problems,
         acknowledge_review: body.acknowledge_review,
+        allow_specialty: body.allow_specialty,
     };
     let (code, print) = send_plate(state, user, tree, viewer, &job, request, Some(&e.id)).await?;
     println!("Queue entry {}: {} sends it to {}", e.id, user.username, printer.name);
