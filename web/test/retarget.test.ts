@@ -47,21 +47,24 @@ test("a process keeps its name on another machine, else its layer height", () =>
   expect(mapProcess("x", [])).toBeNull();
 });
 
-const f = (name: string, material: string): FilamentOption => ({ name, material, vendor: "Bambu" });
+const f = (name: string, material: string, specialty = false): FilamentOption => ({ name, material, vendor: "Bambu", specialty });
 const LIST = [
   f("Bambu PLA Basic @BBL A1", "PLA"),
   f("Bambu PLA Matte @BBL A1", "PLA"),
+  f("Bambu PLA Glow @BBL A1", "PLA", true),
   f("Bambu PETG HF @BBL A1", "PETG"),
   f("Generic PETG @BBL A1", "PETG"),
   f("Generic TPU @BBL A1", "TPU"),
 ];
-const spool = (profile: FilamentOption, slot: number): LoadedSpool => ({
+const spool = (profile: FilamentOption, slot: number, specialty = false): LoadedSpool => ({
   key: profile.name,
   label: profile.name,
   material: profile.material ?? "",
   color: "#112233",
   nozzle: null,
   profile,
+  specialty,
+  specialtyReason: specialty ? "PLA Glow" : null,
   places: [
     {
       printer: { id: "a1", name: "A1-1", machine_profile: "Bambu Lab A1", nozzle_diameter: "0.4", plate_type: "" },
@@ -78,6 +81,7 @@ const spool = (profile: FilamentOption, slot: number): LoadedSpool => ({
         nozzle_temp_min: null,
         nozzle_temp_max: null,
         nozzle: null,
+        specialty,
       },
     },
   ],
@@ -103,6 +107,17 @@ test("a filament finds its twin, then a spool of its material, then a generic", 
   expect(mapFilament("Bambu PA6-CF @BBL X1C", LIST, [], "Bambu")?.name).toBe("Bambu PLA Basic @BBL A1");
   expect(mapFilament("", LIST, [matte], "Bambu")?.name).toBe("Bambu PLA Basic @BBL A1");
   expect(mapFilament("x", [], [], "Bambu")).toBeNull();
+});
+
+test("retargeting never switches an ordinary filament onto a specialty spool", () => {
+  const glow = spool(LIST[2], 0, true);
+  // Retargeting ordinary PLA Basic when only specialty PLA Glow is loaded: keeps PLA Basic (no spool).
+  expect(mapFilament("Bambu PLA Basic @BBL X1C", LIST, [glow], "Bambu", true)).toEqual({
+    name: "Bambu PLA Basic @BBL A1",
+    spool: null,
+  });
+  // Retargeting a job that was explicitly sliced for PLA Glow still matches the loaded PLA Glow spool.
+  expect(mapFilament("Bambu PLA Glow @BBL X1C", LIST, [glow], "Bambu", true)?.spool).toBe(glow);
 });
 
 test("changes are by name, without the machine", () => {

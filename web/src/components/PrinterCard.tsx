@@ -26,6 +26,7 @@ import {
   slotLabel,
   type Tray,
   trayLeft,
+  traySpecialtyLabel,
 } from "../printers";
 
 function temp(t: { current: number; target: number }): string {
@@ -57,17 +58,160 @@ function finishAt(minutes: number): string {
   return sameDay ? time : `${end.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
 }
 
-function TraySwatch({ tray, active }: { tray: Tray; active: boolean }) {
+function TraySwatch({
+  tray,
+  active,
+  selected,
+  onSelect,
+}: {
+  tray: Tray;
+  active: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
+}) {
   const label = tray.material ? `${tray.name ?? tray.material}, ${trayLeft(tray)}` : "Empty";
-  return (
-    <span
-      className={`tray${active ? " tray-active" : ""}${tray.material ? "" : " tray-empty"}`}
-      title={`${slotLabel(tray)}: ${label}${active ? " (feeding now)" : ""}`}
-    >
-      <span className="tray-color" style={tray.color ? { background: tray.color } : undefined} />
+  const spec = tray.specialty
+    ? ` — Specialty (${traySpecialtyLabel(tray)}): explicit selection only`
+    : tray.specialty_source === "override"
+      ? ` — Overridden to normal (auto-detected: ${tray.specialty_reason ?? "specialty"})`
+      : "";
+  const title = `${slotLabel(tray)}: ${label}${active ? " (feeding now)" : ""}${spec}${onSelect ? ". Click to change specialty setting." : ""}`;
+  const cls = `tray${active ? " tray-active" : ""}${tray.material ? "" : " tray-empty"}${tray.specialty ? " tray-specialty" : ""}${selected ? " tray-editing" : ""}`;
+  const content = (
+    <>
+      <span className="tray-swatch-head">
+        <span className="tray-color" style={tray.color ? { background: tray.color } : undefined} />
+        {tray.specialty && <Icon name="sparkles" size={11} className="tray-specialty-icon" />}
+      </span>
       <span className="tray-material">{tray.material ?? "—"}</span>
       {tray.material && <TrayAmount tray={tray} />}
+    </>
+  );
+  if (onSelect) {
+    return (
+      <button type="button" className={`${cls} tray-btn`} title={title} aria-expanded={selected} onClick={onSelect}>
+        {content}
+      </button>
+    );
+  }
+  return (
+    <span className={cls} title={title}>
+      {content}
     </span>
+  );
+}
+
+/** Inline popover/panel to mark a loaded spool as specialty, add a note, or override auto-detection. */
+function TraySpecialtyEditor({
+  printerId,
+  tray,
+  onClose,
+}: {
+  printerId: string;
+  tray: Tray;
+  onClose: () => void;
+}) {
+  const isAutoDetected = tray.specialty_source === "auto" || tray.specialty_source === "override";
+  const initialMode: "auto" | "manual" | "ordinary" =
+    tray.specialty_source === "manual"
+      ? "manual"
+      : tray.specialty_source === "override"
+        ? "ordinary"
+        : "auto";
+  const [mode, setMode] = useState<"auto" | "manual" | "ordinary">(initialMode);
+  const [note, setNote] = useState(() =>
+    tray.specialty_source === "manual" && tray.specialty_reason && tray.specialty_reason !== "Marked specialty"
+      ? tray.specialty_reason
+      : "",
+  );
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  const save = async () => {
+    setSaving(true);
+    setErr("");
+    try {
+      const body =
+        mode === "manual"
+          ? { specialty: true, note: note.trim() }
+          : mode === "ordinary"
+            ? { specialty: false }
+            : { specialty: null };
+      await apiJson(`/api/printers/${printerId}/trays/${tray.slot}/specialty`, "PUT", body);
+      onClose();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="tray-specialty-editor" role="region" aria-label={`Specialty setting for ${slotLabel(tray)}`}>
+      <div className="tray-specialty-header">
+        <span className="tray-color" style={tray.color ? { background: tray.color } : undefined} />
+        <strong>
+          {slotLabel(tray)} · {tray.name ?? tray.material}
+        </strong>
+        <button type="button" className="btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Close">
+          <Icon name="x" size={14} />
+        </button>
+      </div>
+      <p className="hint">
+        {isAutoDetected
+          ? `Auto-detected as specialty (${tray.specialty_reason ?? tray.name ?? tray.material}). Specialty spools are never picked automatically.`
+          : "Specialty spools are never picked automatically by tray suggestions, the queue, or agents."}
+      </p>
+      <div className="segmented" role="radiogroup" aria-label="Spool selection rule">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={mode === "auto"}
+          className={mode === "auto" ? "active" : undefined}
+          onClick={() => setMode("auto")}
+        >
+          {isAutoDetected ? "Auto (specialty)" : "Normal"}
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={mode === "manual"}
+          className={mode === "manual" ? "active" : undefined}
+          onClick={() => setMode("manual")}
+        >
+          {isAutoDetected ? "Specialty + note" : "Specialty"}
+        </button>
+        {isAutoDetected && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={mode === "ordinary"}
+            className={mode === "ordinary" ? "active" : undefined}
+            onClick={() => setMode("ordinary")}
+          >
+            Allow auto-pick
+          </button>
+        )}
+      </div>
+      {mode === "manual" && (
+        <input
+          type="text"
+          value={note}
+          maxLength={120}
+          placeholder="Optional note (e.g. Sam's spool, reserved for signs)"
+          onChange={(e) => setNote(e.target.value)}
+        />
+      )}
+      {err && <p className="printer-error">{err}</p>}
+      <div className="tray-specialty-actions">
+        <button type="button" className="btn-sm btn-accent" disabled={saving} onClick={save}>
+          {saving ? "Saving…" : "Save"}
+        </button>
+        <button type="button" className="btn-sm btn-ghost" disabled={saving} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -102,6 +246,10 @@ export default function PrinterCard({
   const [report, setReport] = useState("");
   const [note, setNote] = useState("");
   const [heatSlot, setHeatSlot] = useState("");
+  const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const canEditTrays = !!printer.can_set_equipment || !!managesPrinters;
+  const editingTray =
+    editingSlot != null ? loadedTrays(status).find((t) => t.slot === editingSlot) ?? null : null;
   // The current or last job's picture (hidden when there is none).
   const job = status?.job_key ?? null;
   const caps = printer.capabilities;
@@ -361,20 +509,49 @@ export default function PrinterCard({
 
 
           {(status.ams.length > 0 || status.external.length > 0) && (
-            <div className="printer-trays">
-              {status.ams.map((unit) => (
-                <div key={unit.id} className="ams-unit" title={unit.humidity != null ? `AMS ${unit.id + 1}, humidity level ${unit.humidity}` : `AMS ${unit.id + 1}`}>
-                  {unit.trays.map((t) => (
-                    <TraySwatch key={t.slot} tray={t} active={status.active_slot === t.slot} />
-                  ))}
-                </div>
-              ))}
-              {status.external.map((t) => (
-                <div key={t.slot} className="ams-unit external" title="External spool">
-                  <TraySwatch tray={t} active={status.active_slot === t.slot} />
-                </div>
-              ))}
-            </div>
+            <>
+              <div className="printer-trays">
+                {status.ams.map((unit) => (
+                  <div key={unit.id} className="ams-unit" title={unit.humidity != null ? `AMS ${unit.id + 1}, humidity level ${unit.humidity}` : `AMS ${unit.id + 1}`}>
+                    {unit.trays.map((t) => (
+                      <TraySwatch
+                        key={t.slot}
+                        tray={t}
+                        active={status.active_slot === t.slot}
+                        selected={editingSlot === t.slot}
+                        onSelect={
+                          canEditTrays && t.material
+                            ? () => setEditingSlot((cur) => (cur === t.slot ? null : t.slot))
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
+                ))}
+                {status.external.map((t) => (
+                  <div key={t.slot} className="ams-unit external" title="External spool">
+                    <TraySwatch
+                      tray={t}
+                      active={status.active_slot === t.slot}
+                      selected={editingSlot === t.slot}
+                      onSelect={
+                        canEditTrays && t.material
+                          ? () => setEditingSlot((cur) => (cur === t.slot ? null : t.slot))
+                          : undefined
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+              {editingTray && (
+                <TraySpecialtyEditor
+                  key={`${printer.id}:${editingTray.slot}`}
+                  printerId={printer.id}
+                  tray={editingTray}
+                  onClose={() => setEditingSlot(null)}
+                />
+              )}
+            </>
           )}
 
           {status.message && <p className="printer-error">{status.message}</p>}

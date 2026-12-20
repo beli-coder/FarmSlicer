@@ -58,6 +58,10 @@ export interface Printer {
   area: string;
   /** Installed build plate (libslic3r `curr_bed_type` name); "" = unknown. */
   plate_type: string;
+  /** The printer reports its nozzle itself. */
+  nozzle_reported?: boolean;
+  /** The signed-in viewer may change its plate, nozzle (unless reported), and tray specialty marks. */
+  can_set_equipment?: boolean;
   /** Dual-nozzle printers: where supports and parts go (src/nozzles.rs); "" = the default. */
   nozzle_priority: string;
   /** How it takes the queue (src/dispatch.rs). */
@@ -152,6 +156,12 @@ export interface Tray {
   nozzle_temp_max: number | null;
   /** Dual-nozzle printers: the nozzle it feeds (1 left, 2 right). */
   nozzle: number | null;
+  /** Specialty spool: never picked automatically; requires explicit opt-in. */
+  specialty?: boolean;
+  /** "auto" | "manual" | "override" (auto-detected, overridden to ordinary) | null. */
+  specialty_source?: "auto" | "manual" | "override" | null;
+  /** Why it is specialty (auto-detected kind or manual note). */
+  specialty_reason?: string | null;
 }
 
 export interface AmsUnit {
@@ -428,6 +438,8 @@ export interface PrintRecord {
   decided_by: string | null;
   /** Its G-code needed review: only an admin approves it. */
   safety_review: boolean;
+  /** Caller explicitly opted into using specialty spool(s). */
+  allow_specialty?: boolean;
   progress: number;
   error: string | null;
   created_at: string;
@@ -575,4 +587,10 @@ export function slotLabel(t: Tray): string {
   if (t.slot === 254 || t.slot === 255) return "External";
   if (t.unit != null && t.unit >= 128) return `AMS HT ${t.unit - 127}`;
   return `AMS ${(t.unit ?? 0) + 1} · ${t.index + 1}`;
+}
+
+/** Short explanation when a tray is specialty ("PLA Glow", "Sam's spool", "Specialty"), else "". */
+export function traySpecialtyLabel(t: Tray): string {
+  if (!t.specialty) return "";
+  return t.specialty_reason?.trim() || "Specialty";
 }

@@ -38,7 +38,17 @@ export default function PrintsPage() {
     setError("");
     try {
       if (approve) {
-        await apiJson(`/api/prints/${p.id}/approve`, "POST", {});
+        try {
+          await apiJson(`/api/prints/${p.id}/approve`, "POST", {});
+        } catch (err) {
+          const msg = errorText(err);
+          if (/specialty spool/i.test(msg)) {
+            if (!window.confirm(`${msg}\n\nApprove and print with the specialty spool?`)) return;
+            await apiJson(`/api/prints/${p.id}/approve`, "POST", { allow_specialty: true });
+          } else {
+            throw err;
+          }
+        }
       } else {
         const own = !p.can_approve;
         const note = own ? "" : (window.prompt(`Why not? (shown to ${p.username ?? "the sender"}; optional)`) ?? null);

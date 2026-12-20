@@ -3,6 +3,7 @@
 // external spools, grouped by the nozzle they feed on dual-nozzle printers.
 // By default only trays holding the filament's material can be picked.
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import Icon from "./Icon";
 import {
   nozzleName,
   nozzleSide,
@@ -12,6 +13,7 @@ import {
   trayLeft,
   trayPosition,
   trayShort,
+  traySpecialtyLabel,
   type FilamentUse,
   type PrinterStatus,
   type Tray,
@@ -42,6 +44,7 @@ function mismatch(t: Tray, f: FilamentUse): string | null {
   if (!sameMaterial(t, f.material)) return f.material ? `not ${f.material}` : "other material";
   if (f.nozzle && t.nozzle && f.nozzle !== t.nozzle) return "other nozzle";
   if (trayShort(t, f.used_g)) return "not enough";
+  if (t.specialty) return "specialty";
   return null;
 }
 
@@ -73,6 +76,7 @@ export default function TrayPicker({
   const shown = (t: Tray) => !matchOnly || sameMaterial(t, active.material) || t.slot === current;
   const pickable = (t: Tray) => !!t.material && shown(t);
   const anyMatch = trays.some((t) => sameMaterial(t, active.material));
+  const onlySpecialtyMatch = anyMatch && !trays.some((t) => sameMaterial(t, active.material) && !t.specialty);
 
   const pick = (slot: number, advance: boolean) => {
     onPick(active.id, slot);
@@ -105,20 +109,31 @@ export default function TrayPicker({
     const why = t.material ? mismatch(t, active) : null;
     const users = filaments.length > 1 ? usersOf(t.slot) : [];
     const label = t.material ? `${t.name ?? t.material}, ${trayLeft(t)}` : "empty";
+    const specNote = t.specialty ? `Specialty (${traySpecialtyLabel(t)}) — explicit selection only` : undefined;
+    const subName =
+      t.name && t.name !== t.material
+        ? t.name
+        : t.specialty && t.specialty_reason && t.specialty_reason !== "Marked specialty"
+          ? t.specialty_reason
+          : "";
     return (
       <button
         key={t.slot}
         type="button"
         role="radio"
         aria-checked={checked}
-        aria-label={`${slotLabel(t)}: ${label}${why ? `, ${why}` : ""}`}
+        aria-label={`${slotLabel(t)}: ${label}${why ? `, ${why}` : ""}${specNote ? `, ${specNote}` : ""}`}
+        title={specNote}
         data-slot={t.slot}
         disabled={!enabled}
         tabIndex={t.slot === tabStop ? 0 : -1}
-        className={`ams-slot${checked ? " checked" : ""}${t.material ? "" : " empty"}${shown(t) ? "" : " filtered"}${why && t.material ? " poor-fit" : ""}`}
+        className={`ams-slot${checked ? " checked" : ""}${t.material ? "" : " empty"}${shown(t) ? "" : " filtered"}${t.specialty ? " specialty" : ""}${why && t.material ? " poor-fit" : ""}`}
         onClick={(e: MouseEvent) => pick(t.slot, e.detail > 0)}
       >
-        <span className="ams-slot-pos">{trayPosition(t)}</span>
+        <span className="ams-slot-pos">
+          {trayPosition(t)}
+          {t.specialty && <Icon name="sparkles" size={10} className="tray-specialty-icon" />}
+        </span>
         <span className="ams-spool" style={t.color ? { background: t.color } : undefined}>
           {users.length > 0 && (
             <span className="ams-spool-users">
@@ -132,7 +147,7 @@ export default function TrayPicker({
         </span>
         <span className="tray-material">{t.material ?? "Empty"}</span>
         {/* Every row is always there, so every tray and panel is the same height. */}
-        <span className="ams-slot-name">{t.name && t.name !== t.material ? t.name : ""}</span>
+        <span className="ams-slot-name">{subName}</span>
         <span className="ams-slot-amount">{t.material && <TrayAmount tray={t} />}</span>
         <span className="ams-slot-warn">{why && shown(t) ? why : ""}</span>
       </button>
@@ -229,6 +244,11 @@ export default function TrayPicker({
           {matchOnly && !anyMatch && (
             <p className="hint">
               Nothing loaded is {material}. Load it, or choose from all materials.
+            </p>
+          )}
+          {matchOnly && onlySpecialtyMatch && (
+            <p className="hint">
+              Only specialty {material} is loaded (never picked automatically). Click a specialty tray to use it on purpose.
             </p>
           )}
         </>

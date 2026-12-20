@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { apiJson, useAuth } from "../auth";
 import { errorText } from "../api";
 import GcodeCheckDetails from "./GcodeCheck";
+import Icon from "./Icon";
 import TrayPicker from "./TrayPicker";
 import {
   describeState,
@@ -13,12 +14,15 @@ import {
   nozzleName,
   sameMaterial,
   trayShort,
+  traySpecialtyLabel,
   slotLabel,
+  type FilamentUse,
   type GcodeCheck,
   type Plate,
   type PrintOptions,
   type PrintRecord,
   type Target,
+  type Tray,
 } from "../printers";
 
 interface Targets {
@@ -77,6 +81,7 @@ export default function SendDialog({
     layer_inspect: false,
   });
   const [force, setForce] = useState(false);
+  const [allowSpecialty, setAllowSpecialty] = useState(false);
   const { can } = useAuth();
   const reviewsGcode = can("prints.approve_safety");
   const [acknowledged, setAcknowledged] = useState(false);
@@ -175,6 +180,17 @@ export default function SendDialog({
   const mapsFilaments = selected?.capabilities?.filament_mapping ?? true;
   const optionLabels = OPTION_LABELS.filter(([key]) => selected?.capabilities?.print_options.includes(key) ?? true);
 
+  // Specialty trays named by the current mapping require an explicit opt-in
+  // checkbox (separate from `force` / `ignore_mapping_problems`).
+  const specialtyPicked: { filament: FilamentUse; tray: Tray }[] =
+    selected && currentPlate && mapsFilaments
+      ? currentPlate.filaments.flatMap((f) => {
+          const slot = mapping[f.id - 1] ?? -1;
+          const tray = trays.find((t) => t.slot === slot && t.specialty);
+          return tray ? [{ filament: f, tray }] : [];
+        })
+      : [];
+
   // Cheap enough to recompute on every render.
   const problems = ((): string[] => {
     if (!selected || !currentPlate) return [];
@@ -183,8 +199,15 @@ export default function SendDialog({
     for (const f of currentPlate.filaments) {
       const slot = mapping[f.id - 1] ?? -1;
       const tray = trays.find((t) => t.slot === slot);
-      if (slot < 0 || !tray) out.push(`Filament ${f.id} (${f.material}) has no tray.`);
-      else if (!sameMaterial(tray, f.material))
+      if (slot < 0 || !tray) {
+        const spec = trays.filter((t) => t.specialty && sameMaterial(t, f.material) && (!f.nozzle || !t.nozzle || f.nozzle === t.nozzle));
+        if (spec.length > 0) {
+          const desc = spec.map((t) => `${slotLabel(t)} (${traySpecialtyLabel(t)})`).join(", ");
+          out.push(`Filament ${f.id} (${f.material}) has no non-specialty tray (specialty spool in ${desc} — click it above to use it on purpose).`);
+        } else {
+          out.push(`Filament ${f.id} (${f.material}) has no tray.`);
+        }
+      } else if (!sameMaterial(tray, f.material))
         out.push(`Filament ${f.id} is ${f.material}, but ${slotLabel(tray)} holds ${tray.material}.`);
       else {
         const feeds = tray.nozzle;
@@ -208,6 +231,7 @@ export default function SendDialog({
     next[filamentId - 1] = slot;
     setMappings((m) => ({ ...m, [selected.printer_id]: next }));
     setForce(false);
+    setAllowSpecialty(false);
   };
 
   const send = async () => {
@@ -222,6 +246,7 @@ export default function SendDialog({
         options,
         ignore_mapping_problems: force,
         acknowledge_review: reviewsGcode && acknowledged,
+        allow_specialty: specialtyPicked.length > 0 && allowSpecialty,
       });
       onSent(print);
     } catch (e) {
@@ -322,7 +347,11 @@ export default function SendDialog({
                       name="printer"
                       disabled={disabled}
                       checked={selected?.printer_id === t.printer_id}
-                      onChange={() => setPrinterId(t.printer_id)}
+                      onChange={() => {
+                        setPrinterId(t.printer_id);
+                        setForce(false);
+                        setAllowSpecialty(false);
+                      }}
                     />
                     <span className="target-main">
                       <strong>{t.name}</strong>
@@ -414,6 +443,35 @@ export default function SendDialog({
                   ))}
                 </div>
 
+                {specialtyPicked.length > 0 && (
+                  <div className="send-specialty">
+                    <strong>
+                      <Icon name="sparkles" size={14} /> Specialty spool selected
+                    </strong>
+                    <ul>
+                      {specialtyPicked.map(({ filament, tray }) => {
+                        const spool = tray.name ?? tray.material ?? "Spool";
+                        const reason = traySpecialtyLabel(tray);
+                        const extra = reason.toLowerCase() !== spool.toLowerCase() ? ` — ${reason}` : "";
+                        return (
+                          <li key={filament.id}>
+                            Filament {filament.id} → {slotLabel(tray)}: {spool}
+                            {extra}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={allowSpecialty}
+                        onChange={(e) => setAllowSpecialty(e.target.checked)}
+                      />{" "}
+                      I want this print to use the specialty spool{specialtyPicked.length > 1 ? "s" : ""} above
+                    </label>
+                  </div>
+                )}
+
                 {problems.length > 0 && (
                   <div className="send-problems">
                     {problems.map((p) => (
@@ -482,6 +540,7 @@ export default function SendDialog({
                   (review.length > 0 && reviewsGcode && !acknowledged) ||
                   (!!selected.busy && !waits) ||
                   sending ||
+                  (specialtyPicked.length > 0 && !allowSpecialty) ||
                   (problems.length > 0 && !force && !waits)
                 }
                 onClick={send}

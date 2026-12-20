@@ -9,15 +9,17 @@ import type { FilamentOption } from "./supports";
 /**
  * The filament to offer from a list: the machine maker's own "Basic" line
  * (Bambu PLA Basic on a Bambu printer, not another brand's), then any
- * "Basic", then a generic one, then the first.
+ * "Basic", then a generic one, then the first — skipping specialty presets
+ * whenever ordinary ones exist.
  */
-export function pickDefaultFilament<F extends { name: string }>(list: F[], maker: string): F | undefined {
+export function pickDefaultFilament<F extends { name: string; specialty?: boolean }>(list: F[], maker: string): F | undefined {
+  const pool = list.some((f) => !f.specialty) ? list.filter((f) => !f.specialty) : list;
   const own = (f: F) => maker !== "" && f.name.startsWith(`${maker} `);
   return (
-    list.find((f) => own(f) && /\bBasic\b/.test(f.name)) ??
-    list.find((f) => /\bBasic\b/.test(f.name)) ??
-    list.find((f) => f.name.startsWith("Generic")) ??
-    list[0]
+    pool.find((f) => own(f) && /\bBasic\b/.test(f.name)) ??
+    pool.find((f) => /\bBasic\b/.test(f.name)) ??
+    pool.find((f) => f.name.startsWith("Generic")) ??
+    pool[0]
   );
 }
 
@@ -145,16 +147,30 @@ export interface LoadedSpool {
   /** Dual-nozzle printers: the nozzle it feeds, 1 left, 2 right. */
   nozzle: number | null;
   profile: FilamentOption | null;
+  /** Specialty spool: never picked automatically. */
+  specialty: boolean;
+  /** Why it is specialty (e.g. "PLA Glow" or "Sam's spool"). */
+  specialtyReason: string | null;
   /** Where it is: each printer with the tray. */
   places: { printer: TargetPrinter; tray: Tray }[];
 }
 
-/** The target's loaded spools, by nozzle then material and name. */
+/** The target's loaded spools, by nozzle then ordinary before specialty, material and name. */
 export function loadedSpools(target: PrinterSpools[], filaments: FilamentOption[], maker: string): LoadedSpool[] {
   const byKey = new Map<string, LoadedSpool>();
   for (const { printer, trays } of target) {
     for (const tray of trays) {
-      const key = [tray.nozzle ?? "", norm(tray.filament_id), norm(tray.material), norm(tray.name), norm(tray.color)].join("|");
+      const specialty = !!tray.specialty;
+      const specialtyReason = specialty ? (tray.specialty_reason?.trim() || null) : null;
+      const key = [
+        tray.nozzle ?? "",
+        specialty ? "1" : "0",
+        norm(specialtyReason),
+        norm(tray.filament_id),
+        norm(tray.material),
+        norm(tray.name),
+        norm(tray.color),
+      ].join("|");
       const profile = byKey.get(key)?.profile ?? profileForTray(tray, filaments, maker);
       const spool = byKey.get(key) ?? {
         key,
@@ -164,6 +180,8 @@ export function loadedSpools(target: PrinterSpools[], filaments: FilamentOption[
         color: tray.color,
         nozzle: tray.nozzle,
         profile,
+        specialty,
+        specialtyReason,
         places: [],
       };
       spool.places.push({ printer, tray });
@@ -171,25 +189,35 @@ export function loadedSpools(target: PrinterSpools[], filaments: FilamentOption[
     }
   }
   return [...byKey.values()].sort(
-    (a, b) => (a.nozzle ?? 0) - (b.nozzle ?? 0) || a.material.localeCompare(b.material) || a.label.localeCompare(b.label),
+    (a, b) =>
+      (a.nozzle ?? 0) - (b.nozzle ?? 0) ||
+      Number(a.specialty) - Number(b.specialty) ||
+      a.material.localeCompare(b.material) ||
+      a.label.localeCompare(b.label),
   );
 }
 
 /** A spool's line in the picker: where it sits and what's left on one
  *  printer ("AMS 1 · 2 · about 640 g left"), how many have it on several. */
 export function spoolLine(spool: LoadedSpool): string {
+  const spec = spool.specialty
+    ? spool.specialtyReason && spool.specialtyReason.toLowerCase() !== spool.label.toLowerCase()
+      ? ` · Specialty: ${spool.specialtyReason}`
+      : " · Specialty"
+    : "";
   if (spool.places.length === 1) {
     const { tray } = spool.places[0];
     const left = tray.remain_g != null || tray.remain != null ? ` · ${trayLeft(tray)}` : "";
-    return `${spool.material} · ${slotLabel(tray)}${left}`;
+    return `${spool.material} · ${slotLabel(tray)}${left}${spec}`;
   }
   const printers = new Set(spool.places.map((p) => p.printer.id)).size;
-  return `${spool.material} · on ${printers} printer${printers === 1 ? "" : "s"}`;
+  return `${spool.material} · on ${printers} printer${printers === 1 ? "" : "s"}${spec}`;
 }
 
-/** Whether a printer has a profile's material loaded. */
+/** Whether a printer has a profile's material loaded (for ordinary profiles,
+ *  specialty spools don't count: they're never picked automatically). */
 export const hasLoaded = (p: PrinterSpools, f: FilamentOption) =>
-  p.trays.some((t) => norm(t.material) === trayMaterialOf(f));
+  p.trays.some((t) => norm(t.material) === trayMaterialOf(f) && (f.specialty || !t.specialty));
 
 /** What to say about the job's filaments against the target. */
 export type FilamentNote =

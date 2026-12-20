@@ -150,13 +150,25 @@ can run in the user's browser.
 - **Printers:** five kinds, each on the LAN (see [Printers](#printers)):
   Bambu Lab, Klipper (Moonraker), OctoPrint, Prusa (PrusaLink) and Elegoo
   Centauri Carbon (SDCP). Discovery, live status (state, progress,
-  temperatures, errors; AMS trays on Bambu printers), sending prints and
+  temperatures, errors; AMS trays on Bambu printers, with specialty-spool
+  protection), sending prints and
   following them to the end, pause/resume/stop, speed, pre-heating, cameras
   and pictures of prints started elsewhere, as far as each protocol allows.
   Server slices for Bambu printers come out as a `.gcode.3mf` with a rendered
   thumbnail, for the others as plain G-code with the thumbnails their
   firmware wants; sliced files from other slicers (`.gcode.3mf` or `.gcode`)
   can be uploaded and sent too.
+- **Specialty spools:** filaments such as Glow, Silk, Marble, Sparkle,
+  Galaxy, Wood, Metal, Translucent, Aero and CF/GF-filled composites are
+  auto-detected as specialty; anyone who may change a printer's equipment can
+  also click a loaded spool on its printer card to mark a reserved or personal
+  spool as specialty (with a short note) or override auto-detection for that
+  spool. No automatic path ever chooses a specialty spool — not AMS tray
+  suggestions, default `ams_mapping`, the print queue, send modes, dual-nozzle
+  side voting for ordinary filaments, Slice page defaults/retargeting, or MCP
+  tools. Printing from a specialty spool requires selecting it explicitly and
+  confirming (`ams_mapping` naming the slot plus `allow_specialty: true` over
+  the API).
 - **Farm floor:** a Guide page (how to slice or export, send, and look after
   plates, plus the farm's own notes); filament cost estimates (site price table); printer areas; print rules per group (max time, allowed
   materials; inherited, with a site default) whose violations wait for an
@@ -630,13 +642,14 @@ summary prints the `pin.json` to paste there.
 | `GET/POST /api/labels`, `PUT/DELETE /api/labels/{id}`, `PUT /api/labels/{id}/items` | labels the caller sees and what they're on (`links: {job\|project\|printer\|group: {id: [label]}}`, only items the caller sees); `{name, color, scope: user\|group\|site, group_id}`; `{kind, target_id, on}` puts one on or takes it off |
 | `POST /api/certifications`, `PUT/DELETE /api/certifications/{id}`, `POST /api/certifications/{id}/holders`, `DELETE /api/certifications/{id}/holders/{user_id}` | certifications `{name, description, valid_days}` (`printers.manage`; one a rule names can't be deleted); sign someone off `{username, valid_days, note}` or take it back (`certifications.grant`) |
 | `GET /api/audit?actor=&action=<prefix>&target_kind=&target=&before=&limit=` | the audit log, newest first, `next_before` for the next page (`audit.view`) |
-| `GET /api/profiles/machine-models`, `/machines`, `/processes?machine=`, `/filaments?machine=` | OrcaSlicer profile catalogue; a machine's filaments say what each is (`material`, `support`, `soluble`, `tray_material` as printers name it, `price_per_kg`) |
+| `GET /api/profiles/machine-models`, `/machines`, `/processes?machine=`, `/filaments?machine=` | OrcaSlicer profile catalogue; a machine's filaments say what each is (`material`, `support`, `soluble`, `tray_material` as printers name it, `specialty`, `price_per_kg`) |
 | `GET /api/profiles/resolve?machine=&process=&filament=` | merged config JSON (what the engines slice with) |
 | `GET /api/profiles/resolve-single?name=` | one profile with inheritance resolved |
 | `POST /api/nozzle-plan` | `{machine, process, filaments, overrides, printer_id}` → `{plan}`: on dual-nozzle printers the nozzle each filament would get and why (`null` elsewhere, or when the printer leaves it to the slicer) |
 | `GET/POST /api/printers`, `PATCH/DELETE /api/printers/{id}` | printers (changes: admins). The access code is write-only: responses carry `access_code_set`. `nozzle_priority` (dual-nozzle printers): `support-right` (default, also `""`), `support-left`, `slicer` |
 | `POST /api/printers/{id}/equipment` | the plate or nozzle was swapped: `{plate_type, nozzle_diameter}` (either). Who may is the site setting `equipment_editors`: `operators` (default: `printers.operate` and the printer's pool operators), `printers` (anyone who may print on it) or `managers`; printers carry `can_set_equipment`. A nozzle the printer reports (Bambu, Klipper, PrusaLink; `nozzle_reported`) is recorded by itself and can't be set |
-| `GET /api/printers/status`, `GET /api/printers/events` | live status of connected printers; the same as server-sent `status` events |
+| `GET /api/printers/{id}/trays/specialty`, `PUT/DELETE /api/printers/{id}/trays/{slot}/specialty` | per-slot specialty spool overrides (same permission as `/equipment`, audited as `printer.tray_specialty`): `PUT` `{specialty: true\|false\|null, note?}` marks a tray specialty with an optional note, overrides an auto-detected specialty spool to ordinary (bound to the loaded spool so swapping in another specialty spool re-engages protection), or clears the override; `DELETE` reverts to auto-detection. Live statuses carry `specialty`, `specialty_source` (`auto`\|`manual`\|`override`), and `specialty_reason` on each tray |
+| `GET /api/printers/status`, `GET /api/printers/events` | live status of connected printers (with specialty tray state applied); the same as server-sent `status` events |
 | `GET /api/printer-protocols` | the protocols FarmSlicer speaks, what each can do (`capabilities`) and its connection fields |
 | `GET /api/printers/{id}/report` | the driver's raw view of the printer: Bambu's merged MQTT report, Klipper's objects, ... (admins) |
 | `GET /api/printers/{id}/camera` (WebSocket) | live camera: H.264 access units for X1/H2-class printers (decoded in the browser with WebCodecs), JPEG frames for the rest; `{"type":"error"}` says why when there is none |
@@ -647,11 +660,11 @@ summary prints the `pin.json` to paste there.
 | `POST /api/mcp` | MCP (Streamable HTTP, stateless, JSON answers; GET/DELETE 405): JSON-RPC `initialize`, `ping`, `tools/list`, `tools/call`. API keys only, not session cookies. Tools: whoami, list_printers, list_jobs, get_job, list_queue, queue_plates, cancel_queue_entry, list_prints, control_print, list_projects, get_project, create_project, add_project_item; an integration key sees only those its routes allow |
 | `GET /api/mcp/tools`, `POST /api/mcp/call` (`{name, arguments}`) | the same tools for the signed-in web app (WebMCP, `web/src/webmcp.ts`): the list, and one call's tools/call result. The call takes JSON only and refuses `Sec-Fetch-Site: cross-site`/`same-site` |
 | `GET /api/jobs/{id}/thumbnail?plate=`, `GET /api/jobs/{id}/targets?plate=` | plate preview; every printer with fit, availability, its capabilities and (Bambu) a suggested AMS mapping, plus the plate's `gcode_check`, `blocked` and `needs_review` findings |
-| `POST /api/jobs/{id}/print` | `{printer_id, plate, ams_mapping, options, ignore_mapping_problems, acknowledge_review}`: upload and start. 409 when the plate's G-code is blocked; findings that need review make a member's print wait for an admin, and an admin's send needs `acknowledge_review` |
+| `POST /api/jobs/{id}/print` | `{printer_id, plate, ams_mapping, options, ignore_mapping_problems, acknowledge_review, allow_specialty}`: upload and start. 409 when the plate's G-code is blocked; findings that need review make a member's print wait for an admin, and an admin's send needs `acknowledge_review`. Specialty trays are never auto-suggested; mapping a specialty slot requires naming it in `ams_mapping` **and** passing `allow_specialty: true` (otherwise 409 with `specialty_slots`, even with `ignore_mapping_problems: true`) |
 | `GET /api/prints?printer=&active=1&pending=1&unchecked=1`, `GET /api/prints/{id}`, `POST /api/prints/{id}/control` | print history and status (each print's `lines`: what it holds, one per kind of part, and `outcome`); pause/resume/stop/speed as the printer allows (sender, group managers, admins) |
 | `GET /api/prints/{id}/videos`, `GET /api/prints/{id}/videos/{key}?v=&download=1` | the videos the print's printer still has of it (Bambu): `recording` and `timelapse`, each with its `url`; the video itself, with byte ranges (whoever can see the print) |
 | `POST /api/prints/{id}/outcome`, `GET /api/outcome-reasons` | how an ended print came out: `{all: "good"\|"failed", reason, note}` or `{lines: [{line, good, failed, reason}]}`, every copy accounted for; prints the printer fails or stops are recorded failed automatically, finished ones stay unchecked unless the site setting `finished_outcome` is `good` |
-| `POST /api/prints/{id}/approve`, `POST /api/prints/{id}/reject` | decide a print that broke the print rules (admins, the group's managers) or whose G-code needs review (`safety_review`: admins only); the requester may withdraw |
+| `POST /api/prints/{id}/approve`, `POST /api/prints/{id}/reject` | decide a print that broke the print rules (admins, the group's managers) or whose G-code needs review (`safety_review`: admins only); `{ignore_mapping_problems, allow_specialty}` if a mapped tray changed or became specialty meanwhile; the requester may withdraw |
 | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/{id}` | projects (`?status=active\|open,...&client_ref=&external_ref=&q=`), each with `summary` and, singly, its `items` (progress: `good`, `failed`, `unchecked`, `printing`, `queued`, `missing`, `done`) and the job plates carrying them; create with `{name, group_id, client_ref, external_ref, due_at, priority, notes, items: [{name, quantity} \| {job_id, model \| part, quantity}]}` (200 with the existing project for a known `external_ref`) |
 | `POST /api/projects/{id}/status` | `{status: open\|ready\|shipped\|on_hold\|cancelled, note}` (`printed` is set when every item is done) |
 | `POST /api/projects/{id}/items`, `PATCH/DELETE /api/projects/{id}/items/{item}`, `POST /api/projects/{id}/items/{item}/reprint` | items; queue a plate carrying the item as often as its missing copies need |
@@ -712,6 +725,7 @@ src/            Rust server: main.rs, server.rs (HTTP + jobs), db.rs (SQLite),
                 printer/ (protocols, capabilities, status, the link hub),
                 bambu/, moonraker/, octoprint/, prusalink/, sdcp/ (drivers),
                 printing.rs + prints_api.rs (sending, tracking),
+                specialty.rs + db/specialty.rs (specialty spool detection & overrides),
                 outcomes.rs + db/outcomes.rs (how prints came out),
                 projects.rs + projects_api.rs + db/projects.rs (projects),
                 queue.rs + queue_api.rs + db/queue.rs (the print queue),

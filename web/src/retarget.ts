@@ -84,6 +84,7 @@ export function mapFilament(
   const exact = list.find((f) => f.name === current);
   const sameName = exact ?? (stem ? list.find((f) => norm(profileStem(f.name)) === stem) : undefined);
   const material = sameName ? trayMaterialOf(sameName) : current ? materialType(current).toUpperCase() : "";
+  const wantSpecialty = !!sameName?.specialty;
   const ofMaterial = loaded.filter(
     (s) =>
       material !== "" &&
@@ -91,10 +92,14 @@ export function mapFilament(
       list.some((f) => f.name === s.profile!.name) &&
       (norm(s.material) === material || trayMaterialOf(s.profile) === material),
   );
-  const sameSpool = ofMaterial.find((s) => norm(profileStem(s.profile!.name)) === stem);
+  // A loaded spool of the exact same profile (including when the job itself
+  // explicitly used a specialty preset like PLA Glow).
+  const sameSpool = ofMaterial.find((s) => norm(profileStem(s.profile!.name)) === stem && (wantSpecialty || !s.specialty));
   if (sameSpool) return { name: sameSpool.profile!.name, spool: sameSpool };
   if (exact && !preferLoaded) return { name: exact.name, spool: null };
-  if (ofMaterial[0]) return { name: ofMaterial[0].profile!.name, spool: ofMaterial[0] };
+  // Automatic material-only fallback NEVER switches an ordinary job onto a specialty spool.
+  const fallbackSpool = ofMaterial.find((s) => !s.specialty);
+  if (fallbackSpool) return { name: fallbackSpool.profile!.name, spool: fallbackSpool };
   if (sameName) return { name: sameName.name, spool: null };
   const pool = material ? list.filter((f) => trayMaterialOf(f) === material) : [];
   const fallback =

@@ -134,3 +134,41 @@ test("notes: loaded elsewhere, nowhere, split across a model, too many", () => {
   expect(filamentNotes([petg], 1, [prusa], farm, "PRUSA-1", "Prusa MK4S")).toEqual([]);
   expect(filamentNotes([petg], 1, [], farm, "", X1C)).toEqual([]);
 });
+
+test("specialty spools are never defaulted and don't satisfy ordinary material checks", () => {
+  const withGlow: FilamentOption[] = [
+    { name: "Bambu PLA Glow @BBL X1C", vendor: "BBL", material: "PLA", tray_material: "PLA", filament_id: "GFA12", specialty: true },
+    ...profiles,
+  ];
+  expect(pickDefaultFilament(withGlow, "Bambu")?.name).toBe("Bambu PLA Basic @BBL X1C");
+
+  const farm = printerSpools(
+    [printer("x1c-1"), printer("x1c-2")],
+    [
+      status("x1c-1", [
+        tray(0, "PLA", {
+          filament_id: "GFA12",
+          name: "PLA Glow",
+          remain_g: 830,
+          remain: 83,
+          specialty: true,
+          specialty_source: "auto",
+          specialty_reason: "PLA Glow",
+        }),
+      ]),
+      status("x1c-2", [tray(0, "PLA", { filament_id: "GFA00", name: "PLA Basic" })]),
+    ],
+  );
+  // Ordinary PLA Basic on x1c-1 (which only has specialty PLA Glow) reports that ordinary PLA is on x1c-2.
+  const pla = named("Bambu PLA Basic");
+  expect(filamentNotes([pla], 1, [farm[0]], farm, "X1C-1", X1C)).toEqual([
+    { kind: "elsewhere", filament: 1, material: "PLA", printer: "X1C-1", others: [farm[1].printer] },
+  ]);
+  // Ordinary spools sort ahead of specialty spools in loadedSpools, and spoolLine labels specialty.
+  const spools = loadedSpools(farm, withGlow, "Bambu");
+  expect(spools.map((s) => [s.label, s.specialty])).toEqual([
+    ["PLA Basic", false],
+    ["PLA Glow", true],
+  ]);
+  expect(spoolLine(spools[1])).toContain("Specialty");
+});

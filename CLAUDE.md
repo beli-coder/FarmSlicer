@@ -204,9 +204,27 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   `/api/v1/info`; not OctoPrint, whose profile value is a default) to
   `printers.nozzle_diameter`; such a nozzle can't be set by hand (409).
   `may_set` gates `POST /api/printers/{id}/equipment` (plate/nozzle, the
-  Slice page) by the site setting `equipment_editors` (operators |
-  printers | managers); printer views carry `can_set_equipment` and
-  `nozzle_reported`
+  Slice page) and tray specialty overrides (`PUT`/`DELETE
+  /api/printers/{id}/trays/{slot}/specialty`) by the site setting
+  `equipment_editors` (operators | printers | managers); printer views carry
+  `can_set_equipment` and `nozzle_reported`
+- `src/specialty.rs` + `src/db/specialty.rs` — specialty spools
+  (`plans/specialty-spools.md`): auto-detected from tray/profile metadata
+  (Glow, Silk, Marble, Sparkle, Galaxy, Metal, Wood, Translucent, Aero,
+  CF/GF-filled, plus Bambu `filament_id` codes; never support materials) and
+  per-slot overrides in `tray_specialty` (`specialty=1` with optional note,
+  or `specialty=0` bound to `spool_key` so swapping in a different specialty
+  spool re-engages protection). Applied to every `PrinterStatus` via
+  `AppState::printer_status` / `printer_statuses` and `status_events` (changes
+  call `PrinterHub::notify` for immediate SSE updates). Excluded from every
+  automatic path: `printing::suggest_mapping`, `queue::fit` / `dispatch` /
+  `send-next`, `nozzles::plan` (for ordinary filaments), Slice defaults /
+  retargeting / support-base candidates, and MCP (`list_printers` exposes
+  loaded `trays` with `specialty` / `specialty_reason`, and `INSTRUCTIONS` /
+  `queue_plates` document the rule). Explicit opt-in requires `ams_mapping`
+  naming the slot plus `allow_specialty: true` (`printing::specialty_in_mapping`,
+  409 with `specialty_slots` otherwise, not bypassed by
+  `ignore_mapping_problems`; recorded on `prints.allow_specialty`)
 - `src/farm_api.rs` — equipment reports, preheat/cooldown; print rules are
   `groups::PrintRules` (inherited `print_rules`, site setting default),
   checked in `prints_api::send_job` → `pending_approval` prints

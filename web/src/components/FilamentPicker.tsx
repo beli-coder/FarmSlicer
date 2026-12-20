@@ -17,6 +17,7 @@ import {
   Text,
 } from "react-aria-components";
 import { filamentDisplayName, materialType, offerOrder, spoolLine, type LoadedSpool } from "../filaments";
+import Icon from "./Icon";
 import { nozzleSide } from "../printers";
 import type { FilamentOption } from "../supports";
 
@@ -130,7 +131,14 @@ export default function FilamentPicker(props: Props) {
                   >
                     <span className="filament-swatch" style={{ background: s.color ?? "transparent" }} aria-hidden="true" />
                     <span className="target-option-main">
-                      <Text slot="label">{s.label}</Text>
+                      <Text slot="label">
+                        {s.label}
+                        {s.specialty && (
+                          <span className="specialty-tag">
+                            <Icon name="sparkles" size={10} /> Specialty
+                          </span>
+                        )}
+                      </Text>
                       <Text slot="description" className="hint">
                         {s.profile ? spoolLine(s) : `${s.material}: no profile for it on this printer`}
                       </Text>
@@ -152,7 +160,14 @@ export default function FilamentPicker(props: Props) {
                     className={`target-option${f.name === value ? " is-current" : ""}`}
                   >
                     <span className="target-option-main">
-                      <Text slot="label">{filamentDisplayName(f.name)}</Text>
+                      <Text slot="label">
+                        {filamentDisplayName(f.name)}
+                        {f.specialty && (
+                          <span className="specialty-tag">
+                            <Icon name="sparkles" size={10} /> Specialty
+                          </span>
+                        )}
+                      </Text>
                     </span>
                   </ListBoxItem>
                 ))}
