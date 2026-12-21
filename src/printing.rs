@@ -483,9 +483,23 @@ pub enum SendStep {
     Starting,
 }
 
+/// The colour of the spool each filament is mapped to; `None` when no
+/// mapped tray says one.
+fn spool_colors(mapping: &[i64], status: &PrinterStatus) -> Option<Vec<Option<String>>> {
+    let trays = loaded_trays(status);
+    let colors: Vec<Option<String>> =
+        mapping.iter().map(|slot| trays.iter().find(|t| t.slot == *slot).and_then(|t| t.color.clone())).collect();
+    colors.iter().any(Option::is_some).then_some(colors)
+}
+
 /// Upload and start `print` (already recorded, status `uploading`) in the
 /// background.
 pub fn spawn_send(state: Arc<AppState>, print: PrintRecord, package_path: String, plate: Plate, mapping: Vec<i64>, options: PrintOptions) {
+    // Trays change afterwards: what the filaments are is known now.
+    let status = print.printer_id.as_deref().and_then(|p| state.printers.status(p));
+    if let Some(colors) = status.and_then(|s| spool_colors(&mapping, &s)) {
+        state.db.set_print_filament_colors(&print.id, &serde_json::to_string(&colors).expect("colours serialize"));
+    }
     tokio::spawn(async move {
         if let Err(e) = send(&state, &print, &package_path, &plate, &mapping, &options).await {
             eprintln!("Print {} ({} on {}): {e}", print.id, print.name, print.printer_name);
@@ -916,6 +930,15 @@ mod tests {
     }
 
     #[test]
+    fn a_print_remembers_its_spools_colours() {
+        let s = status_with(vec![tray(0, "PLA", "#C12E1F"), tray(1, "PLA-S", "#FFFFFF")]);
+        assert_eq!(spool_colors(&[1, -1, 0], &s), Some(vec![Some("#FFFFFF".into()), None, Some("#C12E1F".into())]));
+        // No mapping (other firmware), or slots nobody reports: nothing known.
+        assert_eq!(spool_colors(&[], &s), None);
+        assert_eq!(spool_colors(&[7], &s), None);
+    }
+
+    #[test]
     fn mapping_prefers_material_then_colour() {
         let s = status_with(vec![
             tray(0, "PLA", "#FFFFFF"),
@@ -1017,6 +1040,7 @@ mod tests {
             file_name: "Bracket-1a2b3c4d.gcode.3mf".into(),
             name: "Bracket".into(),
             ams_mapping: None,
+            filament_colors: None,
             options: None,
             approval_reason: None,
             decided_by: None,

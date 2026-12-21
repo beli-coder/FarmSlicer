@@ -29,18 +29,30 @@ export const RANGE_COLORS = [
   "#942616",
 ];
 
-/** Filament colours when the G-code doesn't name any. */
-const TOOL_PALETTE = ["#ff7d38", "#4a9eff", "#4ade80", "#f8d84a", "#c084fc", "#f87171", "#22d3ee", "#a3a3a3"];
+/** False colours, by filament slot: easy to tell apart, and no greys (they'd pass for a real spool). */
+const FALSE_COLORS = ["#ff7d38", "#4a9eff", "#4ade80", "#f8d84a", "#c084fc", "#f87171", "#22d3ee", "#f472b6"];
 
 export function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
   return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [200, 200, 200];
 }
 
-/** Colour of filament slot `tool`. */
-export function toolColors(p: ParsedGcode, fallback: string[] = []): string[] {
-  const from = p.info.filamentColors.length ? p.info.filamentColors : fallback;
-  return Array.from({ length: Math.max(p.info.toolCount, from.length, 1) }, (_, t) => from[t] ?? TOOL_PALETTE[t % TOOL_PALETTE.length]);
+/** Real filament colours by slot, null where nobody knows (jobConfig.ts). */
+export type FilamentColors = readonly (string | null)[];
+
+/**
+ * Each filament slot's real colour, null where it isn't known: what the page
+ * says (`known`), else the file's header. The page's word goes first, since
+ * the header of a job without colours holds the slicer's placeholders.
+ */
+export function realColors(p: ParsedGcode, known?: FilamentColors): (string | null)[] {
+  const from: FilamentColors = known ?? p.info.filamentColors;
+  return Array.from({ length: Math.max(p.info.toolCount, from.length, 1) }, (_, t) => from[t] ?? null);
+}
+
+/** What to draw each filament slot in: its real colour, or a false one where that isn't known (or for all: `falseColors`). */
+export function toolColors(p: ParsedGcode, known?: FilamentColors, falseColors = false): string[] {
+  return realColors(p, known).map((c, t) => (falseColors ? null : c) ?? FALSE_COLORS[t % FALSE_COLORS.length]);
 }
 
 /** A gradient lookup table: 256 RGB entries. */

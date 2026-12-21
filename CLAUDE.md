@@ -645,7 +645,14 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   instanced beads drawn straight from those arrays in 256k chunks (layer
   range = instance count + a shader lower bound), lines above
   `BEAD_BUDGET`, lines while the camera moves above `MOVING_LINES`. Same
-  scene convention as `viewer/` (bed centre at the origin), damping off
+  scene convention as `viewer/` (bed centre at the origin), damping off.
+  Filament colours: a sliced file always names one per filament, but
+  without a chosen colour it's a placeholder (libslic3r's orange, or
+  `profiles.rs`'s grey and white), so pages pass the real ones
+  (`jobConfig.ts` `jobColors`; `printColors` adds the spools the print was
+  sent to, `prints.filament_colors`, written by `printing::spawn_send`);
+  null = not known, drawn in a false colour (`colors.ts`). "False colours"
+  (`useFalseColors.ts`) does that for all
 - `web/src/pages/Job.tsx` — `/jobs/:id`: facts, slicer warnings (support
   ones in red), progress, the preview per plate (`?plate=&layer=`, 1-based,
   kept in the URL), G-code check, Print…, a link to its prints under way.

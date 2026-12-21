@@ -15,7 +15,7 @@ import QueueButton from "../components/QueueButton";
 import { formatCost, packageVerdict, type NozzlePlan, type Plate, type Prices, type PrintRecord } from "../printers";
 import { parseWarnings, sortWarnings } from "../slicerWarnings";
 import { positiveParam, printPath } from "../links";
-import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
+import { bedFromConfig, packagePlates, jobColors, parseObject } from "../jobConfig";
 import SliceView from "../components/preview/SliceView";
 import { useServerLiveSlice } from "../components/preview/useLiveSlice";
 
@@ -44,7 +44,7 @@ interface Job {
   /** Source models kept (on the server or in a browser): can be sliced again. */
   model_count: number;
   /** What the job was made from (profiles by name), when known. */
-  inputs: { machine: string; process: string; filaments: string[] } | null;
+  inputs: { machine: string; process: string; filaments: string[]; colours?: string[] } | null;
   /** Dual-nozzle printers: which nozzle each filament was given, and why; null = the slicer chose. */
   nozzle_plan: NozzlePlan | null;
   /** The same parts sliced for other printers (re-targets of one job), oldest first. */
@@ -121,7 +121,7 @@ export default function JobPage() {
   const config = useMemo(() => parseObject(job?.config_json ?? null), [job?.config_json]);
   const bed = useMemo(() => bedFromConfig(config), [config]);
   const plate = plates.find((p) => p.index === plateChoice) ?? plates[0] ?? null;
-  const filamentColors = useMemo(() => plateColors(plate), [plate]);
+  const filamentColors = useMemo(() => (job ? jobColors(job, plate) : undefined), [job, plate]);
   const source = useMemo(() => ({ url: `/api/jobs/${id}/gcode${plate ? `?plate=${plate.index}` : ""}` }), [id, plate]);
   // A server slice under way: watch it take shape.
   const showLive = active && job?.source === "server";

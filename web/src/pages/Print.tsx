@@ -12,15 +12,14 @@ import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
 import PrintPlayer from "../components/PrintPlayer";
 import GcodePreview, { type PrintProgress } from "../components/preview/GcodePreview";
-import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
+import { bedFromConfig, jobColors, packagePlates, parseObject, printColors, type ColoredJob } from "../jobConfig";
 import { previewPath } from "../links";
 import { printerCamera } from "../printerCameras";
 import { ACTIVE_PRINT, outcomeText, usePrinterStatuses, type Printer, type PrintRecord } from "../printers";
 
-interface PrintJob {
+interface PrintJob extends ColoredJob {
   id: string;
   model_name: string;
-  config_json: string | null;
   package_json: string | null;
 }
 
@@ -59,7 +58,10 @@ export default function PrintPage() {
   const plates = useMemo(() => packagePlates(job?.package_json), [job?.package_json]);
   const plate = plates.find((p) => p.index === print?.plate) ?? null;
   const bed = useMemo(() => bedFromConfig(parseObject(job?.config_json)), [job?.config_json]);
-  const filamentColors = useMemo(() => plateColors(plate), [plate]);
+  const filamentColors = useMemo(
+    () => printColors(print?.filament_colors, job ? jobColors(job, plate) : []),
+    [print?.filament_colors, job, plate],
+  );
   const jobId = print?.job_id ?? null;
   const plateIndex = print?.plate ?? 1;
   const source = useMemo(() => (jobId ? { url: `/api/jobs/${jobId}/gcode?plate=${plateIndex}` } : null), [jobId, plateIndex]);

@@ -16,7 +16,7 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
-import { toolColors } from "./colors";
+import { toolColors, type FilamentColors } from "./colors";
 import { STEP_NAMES, exportLayer, messagePlate, type LiveSlice } from "./liveSlice";
 import { Toolpaths, type ViewRange } from "./scene";
 import type { CameraPose, ParsedGcode } from "./types";
@@ -51,7 +51,7 @@ export interface LiveSlicePreviewProps {
   message: string | null;
   /** "Waiting for the slicer…" etc. */
   title: string;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   className?: string;
   /** The camera's pose, whenever it moves (for the preview that takes over). */
   onCamera?: (pose: CameraPose) => void;
@@ -131,7 +131,7 @@ function LiveScene({
   parsed: ParsedGcode | null;
   bed: SceneBed;
   exporting: number | null;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   onCamera?: (pose: CameraPose) => void;
 }) {
   const invalidate = useThree((s) => s.invalidate);

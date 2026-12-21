@@ -136,3 +136,18 @@ on buildhost, on `origin/master` `ae6441e` plus an unrelated change). CI's
 ("skipped: no OrcaSlicer profiles") and nothing has caught it. Why it
 matters: the G-code check's allowlist may lag the profiles the server
 slices with, so Orca's own G-code could be held.
+
+## Purge volumes and tray suggestions use placeholder colours
+
+A job with several filaments and no colours (the API, or slots left alone on
+the Slice page) is sliced with `#808080` for each filament and `#FFFFFF` for
+supports (`src/profiles.rs`). `complete_flush_volumes` (cxx/slice_core.cpp)
+works out purge volumes from those, and `printing::suggest_mapping` picks the
+tray nearest that colour. Seen on jobs with Generic PETG + Generic PLA: both
+`#808080` in the package, printed from trays of other colours.
+
+Reproduce: `POST /api/jobs` with two filaments and no `colours`; read the
+package's `filament_colour` and `flush_volumes_matrix`.
+
+Why it matters: going from a dark spool to a light one may be purged as if
+they were the same colour, and the suggested tray leans to grey spools.

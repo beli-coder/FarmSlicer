@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { axes, lensMesh, type PrinterCamera } from "../../printerCameras";
 import { bedGrid } from "../viewer/bedGrid";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
-import { toolColors } from "./colors";
+import { toolColors, type FilamentColors } from "./colors";
 import { Toolpaths, type ViewRange } from "./scene";
 import type { ParsedGcode } from "./types";
 
@@ -47,7 +47,7 @@ interface Props {
   parsed: ParsedGcode;
   view: PrinterCamera;
   bed?: BedShape | null;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   /** What's printed: up to this layer (0-based), and segment in it. */
   layer: number;
   upTo: number;

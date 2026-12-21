@@ -19,13 +19,16 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { useJson } from "../../api";
+import { jobColors, type ColoredJob } from "../../jobConfig";
 import { configDiff, firstLayerFrom, heightStops, layerAtZ, percentChange, type Change } from "../../sliceHistory";
 import { useSliceGcode, type SliceGcode } from "../sliceGcode";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
 import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, unionRange, type ColorMode } from "./colors";
+import FalseColorsToggle from "./FalseColorsToggle";
 import { formatSeconds } from "./format";
 import { GcodeLoading } from "./GcodePreview";
+import { useFalseColors } from "./useFalseColors";
 import { useGcode } from "./useGcode";
 import LayerSlider from "./LayerSlider";
 import { autoMode, Toolpaths, type RenderMode, type ViewRange } from "./scene";
@@ -129,12 +132,18 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
   const bedB = useMemo(() => sceneBed(pb.info.bed ?? bed ?? DEFAULT_BED), [pb, bed]);
   const box = useMemo(() => sceneBox([{ p: pa, bed: bedA }, { p: pb, bed: bedB }]), [pa, pb, bedA, bedB]);
 
+  const [falseColors, setFalseColors] = useFalseColors();
+  const ja = useJson<ColoredJob>(`/api/jobs/${a.jobId}`).data;
+  const jb = useJson<ColoredJob>(`/api/jobs/${b.jobId}`).data;
+  const colorsA = useMemo(() => toolColors(pa, ja ? jobColors(ja, null) : [], falseColors), [pa, ja, falseColors]);
+  const colorsB = useMemo(() => toolColors(pb, jb ? jobColors(jb, null) : [], falseColors), [pb, jb, falseColors]);
+
   // Their own colours, gradients on one scale.
   useEffect(() => {
     const gradient = unionRange(gradientRange(pa, colorMode), gradientRange(pb, colorMode)) ?? undefined;
-    ta.recolor(colorMode, toolColors(pa), gradient);
-    tb.recolor(colorMode, toolColors(pb), gradient);
-  }, [ta, tb, pa, pb, colorMode]);
+    ta.recolor(colorMode, colorsA, gradient);
+    tb.recolor(colorMode, colorsB, gradient);
+  }, [ta, tb, pa, pb, colorMode, colorsA, colorsB]);
 
   const zBottom = stops[range.bottom] ?? 0;
   const zTop = stops[range.top] ?? 0;
@@ -145,7 +154,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
   useLayoutEffect(() => ta.setView(viewA), [ta, viewA]);
   useLayoutEffect(() => tb.setView(viewB), [tb, viewB]);
   // What the canvases draw changed: they draw again when this does.
-  const version = `${zBottom}:${zTop}:${travel}:${colorMode}:${show}:${mode}`;
+  const version = `${zBottom}:${zTop}:${travel}:${colorMode}:${colorsA.join()}:${colorsB.join()}:${show}:${mode}`;
 
   const setLayers = (bottom: number, top: number) => {
     const lo = Math.max(0, Math.min(last, bottom));
@@ -244,6 +253,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
                   ))}
                 </select>
               </label>
+              {colorMode === "tool" && <FalseColorsToggle on={falseColors} onChange={setFalseColors} />}
               {(colorMode === "speed" || colorMode === "layerTime") && (
                 <>
                   <div className="gp-gradient-bar" style={{ background: `linear-gradient(to right, ${RANGE_COLORS.join(", ")})` }} />
@@ -260,7 +270,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
           </button>
         </section>
         <Numbers pa={pa} pb={pb} />
-        <SettingsDiff a={a.jobId} b={b.jobId} />
+        <SettingsDiff ja={ja} jb={jb} />
       </aside>
     </div>
   );
@@ -551,9 +561,7 @@ function ChangeRow({ c }: { c: Change }) {
   );
 }
 
-function SettingsDiff({ a, b }: { a: string; b: string }) {
-  const ja = useJson<{ config_json: string | null }>(`/api/jobs/${a}`).data;
-  const jb = useJson<{ config_json: string | null }>(`/api/jobs/${b}`).data;
+function SettingsDiff({ ja, jb }: { ja?: ColoredJob; jb?: ColoredJob }) {
   const changes = useMemo(() => {
     if (!ja || !jb) return null;
     const parse = (s: string | null): Record<string, unknown> => {

@@ -119,6 +119,12 @@ without the UI.
   (exit 0) on the branch replayed onto master; the browser checks re-run
   there too.
 
+- [x] 2026-12-21: filament colours. Files of jobs without colours carry
+  placeholders (`#808080`, `#FFFFFF`, libslic3r's `#F2754E`), shown as if
+  real. Now: real colours from the job or the sent spools
+  (`prints.filament_colors`), false ones where unknown, and a "False
+  colours" checkbox. Prints sent before this have no spool colours.
+
 ## Open questions for the user
 
 (none)

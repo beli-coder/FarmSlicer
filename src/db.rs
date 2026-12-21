@@ -172,6 +172,9 @@ pub struct PrintRecord {
     pub name: String,
     /// JSON: the `ams_mapping` sent (tray slot per project filament, -1 unused).
     pub ams_mapping: Option<String>,
+    /// JSON: each filament's spool colour when it was sent (`#RRGGBB`, null
+    /// = not known), index = filament id - 1: what the preview draws.
+    pub filament_colors: Option<String>,
     /// JSON: the print options (src/printing.rs `PrintOptions`).
     pub options: Option<String>,
     /// Why it needs approval (pending_approval), and who decided.
@@ -602,7 +605,7 @@ impl Db {
             CREATE INDEX IF NOT EXISTS prints_printer ON prints(printer_id, status);
             CREATE INDEX IF NOT EXISTS prints_job ON prints(job_id);"
         ).expect("failed to create prints table");
-        for col in &["options", "approval_reason", "decided_by"] {
+        for col in &["options", "approval_reason", "decided_by", "filament_colors"] {
             if conn.prepare(&format!("SELECT {col} FROM prints LIMIT 0")).is_err() {
                 conn.execute_batch(&format!("ALTER TABLE prints ADD COLUMN {col} TEXT;")).ok();
             }
@@ -1851,7 +1854,8 @@ impl Db {
                 p.group_id, p.file_name, p.name, p.ams_mapping, p.status, p.progress, p.error,
                 p.created_at, p.started_at, p.finished_at, p.updated_at,
                 p.options, p.approval_reason, p.decided_by, p.safety_review,
-                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note, p.allow_specialty
+                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note, p.allow_specialty,
+                p.filament_colors
          FROM prints p LEFT JOIN users u ON p.user_id = u.id";
 
     fn print_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PrintRecord> {
@@ -1883,6 +1887,7 @@ impl Db {
             outcome_at: row.get(24)?,
             outcome_note: row.get(25)?,
             allow_specialty: row.get::<_, i64>(26)? != 0,
+            filament_colors: row.get(27)?,
         })
     }
 
@@ -1978,6 +1983,12 @@ impl Db {
             .unwrap()
             .filter_map(|r| r.ok())
             .collect()
+    }
+
+    /// The spools a print goes out with (`PrintRecord::filament_colors`).
+    pub fn set_print_filament_colors(&self, id: &str, colors: &str) {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("UPDATE prints SET filament_colors = ?2 WHERE id = ?1", params![id, colors]).unwrap();
     }
 
     /// Move an active print to `status`; final statuses are never left.

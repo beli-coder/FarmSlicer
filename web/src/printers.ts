@@ -424,6 +424,8 @@ export interface PrintRecord {
   /** null when the caller can't see the job (only that the printer is busy). */
   name: string | null;
   ams_mapping: string | null;
+  /** JSON: the colour of the spool each filament was sent to, by slot (null: not known). */
+  filament_colors?: string | null;
   status:
     | "pending_approval"
     | "uploading"

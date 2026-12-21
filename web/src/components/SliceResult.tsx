@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { formatDuration, useJson } from "../api";
+import { jobColors, type ColoredJob } from "../jobConfig";
 import { formatCost, packageVerdict, type Prices } from "../printers";
 import { deleteSlice, updateSlice } from "../sliceCache";
 import { changeSummary, inputsDiff, type SliceEntry } from "../sliceHistory";
@@ -24,15 +25,13 @@ import { sliceTime } from "../useSliceHistory";
 import { useSliceGcode } from "./sliceGcode";
 import type { BedShape } from "./ModelViewer";
 
-interface ResultJob {
+interface ResultJob extends ColoredJob {
   id: string;
   model_name: string;
   /** The printer it was sliced for. */
   printer_id?: string | null;
   printer_name?: string | null;
   status: string;
-  /** "server" or "browser". */
-  source?: string;
   progress: number;
   progress_message: string | null;
   print_time_sec: number | null;
@@ -105,6 +104,7 @@ export default function SliceResult({
   }, [packageJson]);
   const plate = plates.length > 1 ? (plates.find((p) => p.index === plateChoice) ?? plates[0]) : null;
   const plateIndex = plate?.index ?? 1;
+  const filamentColors = useMemo(() => (job ? jobColors(job, null) : undefined), [job]);
   const several = plates.length > 1;
   const gcodeSource = useSliceGcode(jobId, plateIndex, several, gcode);
   const currency = useJson<Prices>("/api/prices").data?.currency ?? "$";
@@ -305,7 +305,14 @@ export default function SliceResult({
             }}
             finished={
               gcodeSource ? (
-                <GcodePreview key={plateIndex} source={gcodeSource.source} cacheKey={gcodeSource.cacheKey} onBytes={gcodeSource.onBytes} bed={bed} />
+                <GcodePreview
+                  key={plateIndex}
+                  source={gcodeSource.source}
+                  cacheKey={gcodeSource.cacheKey}
+                  onBytes={gcodeSource.onBytes}
+                  bed={bed}
+                  filamentColors={filamentColors}
+                />
               ) : (
                 <GcodeLoading load={{ status: "loading", progress: null }} />
               )

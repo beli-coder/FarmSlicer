@@ -19,13 +19,15 @@ import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
 import { axes, type PrinterCamera } from "../../printerCameras";
 import Icon from "../Icon";
+import FalseColorsToggle from "./FalseColorsToggle";
 import { HandoverContext } from "./handover";
 import LayerSlider from "./LayerSlider";
 import type { GcodeSource } from "./load";
+import { useFalseColors } from "./useFalseColors";
 import { useGcode, type GcodeLoad } from "./useGcode";
 import { useLivePosition } from "./useLivePosition";
 import { BEAD_BUDGET, Toolpaths, type RenderMode, type ViewRange } from "./scene";
-import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, type ColorMode } from "./colors";
+import { COLOR_MODES, RANGE_COLORS, gradientRange, realColors, toolColors, type ColorMode, type FilamentColors } from "./colors";
 import { featureColors, featureOrder } from "./features";
 import { formatMegabytes as mb, formatSeconds } from "./format";
 import type { PrintProgress } from "./live";
@@ -54,8 +56,8 @@ export interface GcodePreviewProps {
   onBytes?: (bytes: Blob) => void;
   /** The printer's bed, when the G-code's header doesn't carry `printable_area`. */
   bed?: BedShape | null;
-  /** Filament colours (`#rrggbb` by slot) when the header has none. */
-  filamentColors?: string[];
+  /** The filaments' real colours by slot, null where not known (drawn in a false colour); without it, the header's. */
+  filamentColors?: FilamentColors;
   /** Called once the file is read, with what the summary shows. */
   onLoaded?: (info: GcodeInfo) => void;
   /** Show the frame rate (renders continuously while shown). */
@@ -164,7 +166,7 @@ interface ViewProps {
   parsed: ParsedGcode;
   parseMs: number;
   bed?: BedShape | null;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   showStats?: boolean;
   className?: string;
   initialLayer?: number | null;
@@ -226,7 +228,10 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const tooBig = toolpaths.auto === "lines";
 
   const shape = useMemo(() => sceneBed(info.bed ?? bed ?? DEFAULT_BED), [info.bed, bed]);
-  const tools = useMemo(() => toolColors(parsed, filamentColors), [parsed, filamentColors]);
+  const [falseColors, setFalseColors] = useFalseColors();
+  // By value: the same colours in a new array don't colour millions of moves again.
+  const toolKey = toolColors(parsed, filamentColors, falseColors && colorMode === "tool").join();
+  const tools = useMemo(() => toolKey.split(","), [toolKey]);
 
   const topStart = layers.extrusionStart[range.top] ?? 0;
   const topEnd = layers.extrusionStart[range.top + 1] ?? 0;
@@ -370,6 +375,9 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
           hidden={hidden}
           onHidden={setHidden}
           tools={tools}
+          known={realColors(parsed, filamentColors)}
+          falseColors={falseColors}
+          onFalseColors={setFalseColors}
           travel={travel}
           onTravel={setTravel}
         />
@@ -582,11 +590,15 @@ interface LegendProps {
   hidden: ReadonlySet<number>;
   onHidden: (h: ReadonlySet<number>) => void;
   tools: string[];
+  /** The filaments' real colours, null where not known. */
+  known: FilamentColors;
+  falseColors: boolean;
+  onFalseColors: (v: boolean) => void;
   travel: boolean;
   onTravel: (v: boolean) => void;
 }
 
-function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, travel, onTravel }: LegendProps) {
+function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, known, falseColors, onFalseColors, travel, onTravel }: LegendProps) {
   const { info } = parsed;
   // Segments per feature: which feature types the file has at all.
   const counts = useMemo(() => {
@@ -652,17 +664,21 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
         </ul>
       )}
       {colorMode === "tool" && (
-        <ul className="gp-legend-list">
-          {tools.slice(0, Math.max(1, info.toolCount)).map((c, t) => (
-            <li key={t} className="gp-legend-item static">
-              <span className="gp-swatch" style={{ background: c }} />
-              <span className="gp-legend-name">
-                Filament {t + 1}
-                {info.filamentTypes[t] ? ` · ${info.filamentTypes[t]}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="gp-legend-list">
+            {tools.slice(0, Math.max(1, info.toolCount)).map((c, t) => (
+              <li key={t} className="gp-legend-item static">
+                <span className="gp-swatch" style={{ background: c }} />
+                <span className="gp-legend-name">
+                  Filament {t + 1}
+                  {info.filamentTypes[t] ? ` · ${info.filamentTypes[t]}` : ""}
+                  {!falseColors && !known[t] && <span className="hint"> · no colour set</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <FalseColorsToggle on={falseColors} onChange={onFalseColors} />
+        </>
       )}
       {range && (
         <div className="gp-gradient">

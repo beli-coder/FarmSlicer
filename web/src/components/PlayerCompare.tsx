@@ -6,6 +6,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { PrinterCamera } from "../printerCameras";
 import CameraRender from "./preview/CameraRender";
+import type { FilamentColors } from "./preview/colors";
 import type { PrintProgress } from "./preview/live";
 import type { GcodeSource } from "./preview/load";
 import { pastPosition, timelapsePosition, type PrintCourse } from "./preview/past";
@@ -20,7 +21,7 @@ export interface CompareWith {
   source: GcodeSource;
   cacheKey: string;
   bed: Bed | null;
-  filamentColors: string[];
+  filamentColors: FilamentColors;
   /** Where the printer is now. */
   live: PrintProgress | null;
 }

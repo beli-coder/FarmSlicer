@@ -6240,6 +6240,10 @@ a.btn-sm {
   font-variant-numeric: tabular-nums;
 }
 
+.gp-false-colors {
+  margin-top: 0.5rem;
+}
+
 .gp-options {
   display: flex;
   flex-direction: column;

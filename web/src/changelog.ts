@@ -27,6 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     highlights: [
       "Print on shows whether each printer is open to you, needs someone's approval, or isn't open to you, with your farm's note on who to ask or why.",
       "Hover over a button in the 3D view, or press and hold it on a phone, to see what it does.",
+      "In the G-code preview, Colour by Filament now shows a print in the colours of the spools it was sent to. Filaments with no colour set get a bright stand-in instead of grey. Turn on False colours to tell similar spools apart.",
     ],
     fixes: "Quick Settings keeps the exact number you type, and settings given as a percentage stay a percentage. On phones, the 3D view stays put while you swipe through its buttons.",
   },
