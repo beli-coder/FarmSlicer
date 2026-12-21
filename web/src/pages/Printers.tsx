@@ -3,6 +3,7 @@ import { useLabelFilter } from "../labels";
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../auth";
 import { localDateTime, useJson } from "../api";
+import { CAMERA_PREVIEWS_KEY, readBoolPref, writeBoolPref } from "../camera";
 import PrinterCard from "../components/PrinterCard";
 import Icon from "../components/Icon";
 import PageHeader, { EmptyState, Skeleton } from "../components/PageHeader";
@@ -137,7 +138,9 @@ export default function PrintersPage() {
   );
   const [show, setShow] = useState<SummaryKey>("all");
   const [labelFilter, setLabelFilter] = useState<string[]>([]);
+  const [previews, setPreviews] = useState(() => readBoolPref(CAMERA_PREVIEWS_KEY, true));
   const labelled = useLabelFilter("printer", labelFilter);
+  const hasCameraPrinter = printers.some((p) => p.capabilities?.camera && p.configured);
   const [discovered, setDiscovered] = useState<DiscoveredPrinter[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
@@ -324,25 +327,44 @@ export default function PrintersPage() {
       >
         {printers.length > 0 ? "Every printer in the farm, live." : "The farm's printers, live, once they're added."}
       </PageHeader>
-      {printers.length > 1 && (
+      {(printers.length > 1 || hasCameraPrinter) && (
         <div className="farm-summary" role="toolbar" aria-label="Show printers">
-          {SUMMARY.map(({ key, label }) => {
-            const n = key === "all" ? printers.length : printers.filter((p) => toneGroup(statuses[p.id]) === key).length;
-            if (key !== "all" && n === 0) return null;
-            return (
-              <button
-                key={key}
-                className={`summary-chip tone-${key}${show === key ? " active" : ""}`}
-                aria-pressed={show === key}
-                onClick={() => setShow(show === key && key !== "all" ? "all" : key)}
-              >
-                {key !== "all" && <span className={`status-dot status-${key === "attention" ? "error" : key}`} />}
-                <span className="summary-count">{n}</span>
-                {label}
-              </button>
-            );
-          })}
-          <LabelFilter value={labelFilter} onChange={setLabelFilter} />
+          {printers.length > 1 &&
+            SUMMARY.map(({ key, label }) => {
+              const n = key === "all" ? printers.length : printers.filter((p) => toneGroup(statuses[p.id]) === key).length;
+              if (key !== "all" && n === 0) return null;
+              return (
+                <button
+                  key={key}
+                  className={`summary-chip tone-${key}${show === key ? " active" : ""}`}
+                  aria-pressed={show === key}
+                  onClick={() => setShow(show === key && key !== "all" ? "all" : key)}
+                >
+                  {key !== "all" && <span className={`status-dot status-${key === "attention" ? "error" : key}`} />}
+                  <span className="summary-count">{n}</span>
+                  {label}
+                </button>
+              );
+            })}
+          {printers.length > 1 && <LabelFilter value={labelFilter} onChange={setLabelFilter} />}
+          {hasCameraPrinter && (
+            <button
+              type="button"
+              className={`summary-chip summary-chip-toggle${previews ? " active" : ""}`}
+              aria-pressed={previews}
+              title={previews ? "Hide live camera snapshots on cards" : "Show adaptive low-fps camera snapshots on cards"}
+              onClick={() => {
+                setPreviews((prev) => {
+                  const next = !prev;
+                  writeBoolPref(CAMERA_PREVIEWS_KEY, next);
+                  return next;
+                });
+              }}
+            >
+              <Icon name={previews ? "camera" : "eyeOff"} size={14} />
+              {previews ? "Live previews" : "Previews off"}
+            </button>
+          )}
         </div>
       )}
 
@@ -603,6 +625,7 @@ export default function PrintersPage() {
                     print={activePrints[printer.id]}
                     managesPrinters={managesPrinters}
                     openReports={openReports(printer.id)}
+                    showPreview={previews}
                     actions={
                       managesPrinters && (
                         <>

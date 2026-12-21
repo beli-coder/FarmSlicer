@@ -6,6 +6,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { formatDuration, localDateTime, useJson } from "../api";
+import { CAMERA_INLINE_WIDE_KEY, readBoolPref, writeBoolPref } from "../camera";
+import CameraModal from "../components/CameraModal";
 import CameraView from "../components/CameraView";
 import Icon from "../components/Icon";
 import OutcomeDialog from "../components/OutcomeDialog";
@@ -41,6 +43,8 @@ export default function PrintPage() {
   const [recording, setRecording] = useState(false);
   const [camera, setCamera] = useState(false);
   const [videos, setVideos] = useState(false);
+  const [cameraWide, setCameraWide] = useState(() => readBoolPref(CAMERA_INLINE_WIDE_KEY, false));
+  const [cameraModal, setCameraModal] = useState(false);
   const { data: print, error, status: httpStatus } = useJson<PrintRecord>(`/api/prints/${id}`, rev);
   const active = !!print && (ACTIVE_PRINT.includes(print.status) || print.status === "pending_approval");
   useEffect(() => {
@@ -128,7 +132,7 @@ export default function PrintPage() {
               {print.outcome ? "Change outcome" : "How did it go?"}
             </button>
           )}
-          {printer?.capabilities?.camera && printing && (
+          {printer?.capabilities?.camera && printer.configured && (printing || status?.online) && (
             <button className="btn-sm" onClick={() => setCamera((c) => !c)} aria-pressed={camera}>
               <Icon name="camera" /> Camera
             </button>
@@ -195,8 +199,23 @@ export default function PrintPage() {
       {print.error && <p className="login-error">{print.error}</p>}
 
       {camera && print.printer_id && (
-        <div className="print-camera">
-          <CameraView printerId={print.printer_id} />
+        <div className={`print-camera${cameraWide ? " print-camera-wide" : ""}`}>
+          <CameraView
+            printerId={print.printer_id}
+            mode="live"
+            paused={cameraModal}
+            controls
+            expanded={cameraWide}
+            onToggleExpand={() => {
+              setCameraWide((prev) => {
+                const next = !prev;
+                writeBoolPref(CAMERA_INLINE_WIDE_KEY, next);
+                return next;
+              });
+            }}
+            onPopOut={() => setCameraModal(true)}
+            title={printer?.name ?? print.printer_name}
+          />
         </div>
       )}
 
@@ -208,6 +227,16 @@ export default function PrintPage() {
         </div>
       ) : (
         <p className="hint">{print.name ? "This print has no G-code to show." : "You can't see this print's G-code."}</p>
+      )}
+
+      {cameraModal && print.printer_id && (
+        <CameraModal
+          printerId={print.printer_id}
+          printerName={printer?.name ?? print.printer_name}
+          status={status}
+          initialLarge
+          onClose={() => setCameraModal(false)}
+        />
       )}
 
       {recording && (

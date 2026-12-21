@@ -2343,7 +2343,7 @@ a.card:hover {
 
 /* Printer cards (live status) */
 .printer-grid {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
 
 .status-dot.status-paused { background: var(--warning); }
@@ -2542,6 +2542,16 @@ a.card:hover {
   color: var(--text);
 }
 
+.summary-chip-toggle {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .summary-chip-toggle {
+    margin-left: 0;
+  }
+}
+
 .summary-count {
   font-weight: 700;
   color: var(--text);
@@ -2594,7 +2604,44 @@ a.card:hover {
 .printer-job {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.printer-job-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.printer-job-thumb-link {
+  flex-shrink: 0;
+  display: block;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.printer-job-thumb {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--bg-inset, var(--bg-card));
+  border: 1px solid var(--border);
+  display: block;
+  flex-shrink: 0;
+}
+
+.printer-job-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .printer-job-name {
@@ -2876,16 +2923,201 @@ a.card:hover {
 }
 
 /* Printer cameras */
+.printer-camera-preview {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  background: #0b0e14;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.printer-camera-preview:hover,
+.printer-camera-preview:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+
+.printer-camera-preview .camera-view {
+  border-radius: 0;
+}
+
+.printer-camera-preview .camera-media {
+  transition: transform 0.25s ease;
+}
+
+.printer-camera-preview:hover .camera-media {
+  transform: scale(1.015);
+}
+
+.printer-camera-expand {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.78);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eef2f8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.82;
+  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  pointer-events: none;
+}
+
+.printer-camera-preview:hover .printer-camera-expand,
+.printer-camera-preview:focus-visible .printer-camera-expand {
+  opacity: 1;
+  background: rgba(24, 32, 46, 0.92);
+  border-color: rgba(74, 158, 255, 0.55);
+}
+
+.printer-camera-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+
+.printer-camera-unavailable-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.printer-camera-unavailable-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-backdrop.modal-backdrop-theater {
+  padding: 0.75rem;
+  align-items: center;
+}
+
 .modal.camera-modal {
-  width: min(1100px, 100%);
+  width: min(1120px, 100%);
+  max-height: calc(100dvh - 6vh);
+  gap: 0.65rem;
+  transition: width 0.18s ease, height 0.18s ease;
+}
+
+.modal.camera-modal .camera-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-height: calc(100dvh - 10rem);
+}
+
+.modal.camera-modal.camera-modal-large {
+  width: calc(100vw - 1.5rem);
+  height: calc(100dvh - 1.5rem);
+  max-width: none;
+  max-height: none;
+  padding: 0.85rem 1rem;
+}
+
+.modal.camera-modal.camera-modal-large .camera-view {
+  aspect-ratio: auto;
+  max-height: none;
+}
+
+.camera-modal-header {
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.camera-modal-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  min-width: 0;
+}
+
+.camera-modal-telemetry {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-modal-telemetry strong {
+  color: var(--text);
+}
+
+.camera-modal-telemetry .icon {
+  vertical-align: -2px;
+  opacity: 0.8;
+}
+
+.camera-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.camera-size-active {
+  color: var(--accent);
 }
 
 .camera-view {
   position: relative;
-  background: #000;
+  background: #07090d;
   border-radius: 6px;
   overflow: hidden;
   aspect-ratio: 16 / 9;
+  user-select: none;
+}
+
+.camera-view-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: none !important;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.camera-view-zoomed .camera-stage {
+  cursor: grab;
+  touch-action: none;
+}
+
+.camera-view-dragging .camera-stage {
+  cursor: grabbing;
+}
+
+.camera-media {
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .camera-view canvas,
@@ -2905,7 +3137,149 @@ a.card:hover {
   color: var(--text-dim);
   text-align: center;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.85rem;
+  background: rgba(7, 9, 13, 0.65);
+  pointer-events: none;
+}
+
+.camera-status-loading {
+  background:
+    linear-gradient(110deg, rgba(25, 32, 45, 0.35) 30%, rgba(45, 58, 82, 0.45) 50%, rgba(25, 32, 45, 0.35) 70%),
+    rgba(7, 9, 13, 0.72);
+  background-size: 220% 100%;
+  animation: camera-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes camera-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+.camera-preview-rate {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dfe6f2;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.camera-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.camera-live-dot.active {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.7);
+}
+
+.camera-hud {
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.camera-hud-top {
+  top: 0.65rem;
+  justify-content: space-between;
+}
+
+.camera-hud-bottom {
+  bottom: 0.65rem;
+  justify-content: flex-end;
+  opacity: 0.85;
+}
+
+.camera-view:hover .camera-hud-bottom,
+.camera-view:focus-within .camera-hud-bottom {
+  opacity: 1;
+}
+
+.camera-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.76);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #eef2f8;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.camera-pill-meta {
+  color: #98a2b6;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+}
+
+.camera-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.55rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #e7eaf0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.camera-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.camera-ctrl-btn.active {
+  background: rgba(74, 158, 255, 0.28);
+  color: #7cb8ff;
+}
+
+@media (max-width: 640px) {
+  .camera-ctrl-label {
+    display: none;
+  }
+
+  .modal.camera-modal.camera-modal-large {
+    width: calc(100vw - 0.75rem);
+    height: calc(100dvh - 0.75rem);
+    padding: 0.65rem;
+  }
 }
 
 /* Guide */
@@ -5057,6 +5431,11 @@ a.btn-sm {
 .print-camera {
   max-width: 720px;
   margin-bottom: 1rem;
+  transition: max-width 0.18s ease;
+}
+
+.print-camera.print-camera-wide {
+  max-width: 100%;
 }
 
 /* The printer's videos of a print (components/PrintVideos.tsx). */

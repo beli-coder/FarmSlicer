@@ -1,9 +1,10 @@
 import { ItemLabels } from "./Labels";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { printPath } from "../links";
 import { apiJson } from "../auth";
 import { errorText } from "../api";
+import CameraModal from "./CameraModal";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
 import PrintControls from "./PrintControls";
@@ -75,6 +76,7 @@ export default function PrinterCard({
   print,
   managesPrinters,
   openReports,
+  showPreview = true,
   actions,
 }: {
   printer: Printer;
@@ -84,11 +86,17 @@ export default function PrinterCard({
   managesPrinters?: boolean;
   /** Open problem reports (admins). */
   openReports?: number;
+  /** Show the live low-fps camera preview on the card. */
+  showPreview?: boolean;
   /** Admin buttons. */
   actions?: ReactNode;
 }) {
   const { label, tone } = describeState(status);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
   const [camera, setCamera] = useState(false);
+  const [previewError, setPreviewError] = useState<{ key: string; message: string } | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [reporting, setReporting] = useState(false);
   const [report, setReport] = useState("");
   const [note, setNote] = useState("");
@@ -101,6 +109,30 @@ export default function PrinterCard({
     status?.online && job && job !== missingPicture && status.state !== "IDLE"
       ? `/api/printers/${printer.id}/thumbnail?job=${encodeURIComponent(job)}`
       : null;
+
+  const configured = printer.configured;
+  const busy = isBusy(status);
+  const hasCamera = Boolean(caps?.camera && configured);
+  const previewActive = hasCamera && Boolean(status?.online) && showPreview;
+  const previewKey = `${printer.id}:${status?.online ? 1 : 0}:${retryNonce}`;
+  const activePreviewError = previewError?.key === previewKey ? previewError.message : null;
+  const previewPriority = busy || tone === "error" || tone === "paused" ? "active" : "idle";
+
+  // Only stream preview snapshots while this card is near/in the viewport.
+  useEffect(() => {
+    if (!previewActive || typeof IntersectionObserver === "undefined") return;
+    const el = cardRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setInView(entry.isIntersecting);
+      },
+      { rootMargin: "160px 0px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [previewActive]);
 
   const sendReport = async () => {
     try {
@@ -129,11 +161,9 @@ export default function PrinterCard({
     }
     setHeatSlot("");
   };
-  const configured = printer.configured;
-  const busy = isBusy(status);
 
   return (
-    <div className="card printer-card" data-tone={tone}>
+    <div ref={cardRef} className="card printer-card" data-tone={tone}>
       <div className="printer-header">
         <h3>
           {printer.name}
@@ -174,6 +204,62 @@ export default function PrinterCard({
 
       {status?.online && (
         <>
+          {previewActive &&
+            (activePreviewError ? (
+              <div className="printer-camera-unavailable" title={activePreviewError}>
+                <span className="printer-camera-unavailable-text">
+                  <Icon name="camera" size={14} />
+                  <span>{activePreviewError}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn-sm btn-ghost btn-icon"
+                  onClick={() => {
+                    setPreviewError(null);
+                    setRetryNonce((n) => n + 1);
+                  }}
+                  title="Retry camera preview"
+                  aria-label="Retry camera preview"
+                >
+                  <Icon name="refresh" size={14} />
+                </button>
+              </div>
+            ) : (
+              <div
+                className="printer-camera-preview"
+                role="button"
+                tabIndex={0}
+                aria-label={`Open ${printer.name} live camera`}
+                onClick={() => setCamera(true)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setCamera(true);
+                  }
+                }}
+              >
+                <CameraView
+                  printerId={printer.id}
+                  mode="preview"
+                  priority={previewPriority}
+                  paused={!inView || camera}
+                  retryNonce={retryNonce}
+                  title={printer.name}
+                  onStateChange={(state, message) => {
+                    if (state === "error" && message) {
+                      setPreviewError({ key: previewKey, message });
+                    } else if (state === "live") {
+                      setPreviewError((prev) => (prev?.key === previewKey ? null : prev));
+                    }
+                  }}
+                />
+                <span className="printer-camera-expand" aria-hidden="true">
+                  <Icon name="expand" size={13} />
+                  <span>Live</span>
+                </span>
+              </div>
+            ))}
+
           <div className="printer-temps">
             {status.nozzles.map((n, i) => (
               <TempChip key={i} icon="thermometer" label={status.nozzles.length > 1 ? (i === 0 ? "L" : "R") : "Nozzle"} t={n} />
@@ -183,7 +269,7 @@ export default function PrinterCard({
               <TempChip icon="box" label="Chamber" t={{ current: status.chamber, target: 0 }} />
             )}
           </div>
-          {picture &&
+          {picture && !previewActive && !busy &&
             (print?.name ? (
               <Link to={printPath(print.id)} title="Watch it print, layer by layer">
                 <img className="printer-picture" src={picture} alt="" onError={() => setMissingPicture(job)} />
@@ -199,30 +285,48 @@ export default function PrinterCard({
             ))}
           {busy && (
             <div className="printer-job">
-              <div className="printer-job-name" title={status.job_file ?? undefined}>
-                {print?.name ? (
-                  <Link to={printPath(print.id)} title="Watch it print, layer by layer">
-                    {print.name}
-                  </Link>
-                ) : (
-                  (status.job_name ?? "Untitled")
-                )}
-                {print?.username && <span className="hint"> · {print.username}</span>}
-              </div>
-              <div className="printer-progress">
-                <span className="printer-percent">{status.percent != null ? `${status.percent}%` : "—"}</span>
-                <span className="printer-progress-facts">
-                  {status.remaining_minutes != null && (
-                    <span title={`Should finish around ${finishAt(status.remaining_minutes)}`}>
-                      <Icon name="clock" size={13} /> {formatMinutes(status.remaining_minutes)} left · {finishAt(status.remaining_minutes)}
+              <div className="printer-job-head">
+                {picture &&
+                  (print?.name ? (
+                    <Link to={printPath(print.id)} className="printer-job-thumb-link" title="Watch it print, layer by layer">
+                      <img className="printer-job-thumb" src={picture} alt="" onError={() => setMissingPicture(job)} />
+                    </Link>
+                  ) : (
+                    <img
+                      className="printer-job-thumb"
+                      src={picture}
+                      alt=""
+                      title={status.job_name ?? undefined}
+                      onError={() => setMissingPicture(job)}
+                    />
+                  ))}
+                <div className="printer-job-meta">
+                  <div className="printer-job-name" title={status.job_file ?? undefined}>
+                    {print?.name ? (
+                      <Link to={printPath(print.id)} title="Watch it print, layer by layer">
+                        {print.name}
+                      </Link>
+                    ) : (
+                      (status.job_name ?? "Untitled")
+                    )}
+                    {print?.username && <span className="hint"> · {print.username}</span>}
+                  </div>
+                  <div className="printer-progress">
+                    <span className="printer-percent">{status.percent != null ? `${status.percent}%` : "—"}</span>
+                    <span className="printer-progress-facts">
+                      {status.remaining_minutes != null && (
+                        <span title={`Should finish around ${finishAt(status.remaining_minutes)}`}>
+                          <Icon name="clock" size={13} /> {formatMinutes(status.remaining_minutes)} left · {finishAt(status.remaining_minutes)}
+                        </span>
+                      )}
+                      {status.total_layers && status.layer != null ? (
+                        <span>
+                          <Icon name="layers" size={13} /> Layer {status.layer} of {status.total_layers}
+                        </span>
+                      ) : null}
                     </span>
-                  )}
-                  {status.total_layers && status.layer != null ? (
-                    <span>
-                      <Icon name="layers" size={13} /> Layer {status.layer} of {status.total_layers}
-                    </span>
-                  ) : null}
-                </span>
+                  </div>
+                </div>
               </div>
               <div className="progress-bar progress-lg">
                 <div className="progress-fill" style={{ width: `${status.percent ?? 0}%` }} />
@@ -367,17 +471,12 @@ export default function PrinterCard({
       </div>
 
       {camera && (
-        <div className="modal-backdrop" onClick={() => setCamera(false)}>
-          <div className="modal camera-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{printer.name}</h3>
-              <button className="btn-sm btn-ghost btn-icon" onClick={() => setCamera(false)} aria-label="Close">
-                <Icon name="x" />
-              </button>
-            </div>
-            <CameraView printerId={printer.id} />
-          </div>
-        </div>
+        <CameraModal
+          printerId={printer.id}
+          printerName={printer.name}
+          status={status}
+          onClose={() => setCamera(false)}
+        />
       )}
     </div>
   );
