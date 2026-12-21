@@ -74,5 +74,11 @@ Using a specialty spool requires explicit opt-in:
   - E2E tests (WSL, `tests/run-e2e.sh`): `specialty-spools-e2e.mjs` (31/31 checks), `mcp-e2e.mjs`, `equipment-e2e.mjs`, `nozzles-e2e.mjs`, `queue-e2e.mjs`, `dispatch-e2e.mjs` — all passed.
   - Web unit tests (`bun test`): 171 passed, 0 failed.
   - Frontend build (`tsc -b && vite build`): succeeded cleanly.
+- [x] Rebased onto `7311da9` (camera previews), 2026-12-20. Re-verified in full: 222 Rust tests,
+  181 web tests, lint, build, notices, all 33 e2e suites (`sdcp-e2e.mjs` failed once on the fake's
+  temperature drifting before the first read, then passed 3 of 3; not this branch's code).
+  Gotcha: on a WSL disk with slow fsync the server takes > 10 s to create its database and every
+  suite fails with `ECONNREFUSED`; run with `TMPDIR=/dev/shm`.
+- [ ] Deploy: push to master, CI image, ops pin (Renovate), then check `/version.json`.
 - [ ] 5. Visual check against a real AMS printer once deployed (via the ops repo).
 
