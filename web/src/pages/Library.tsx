@@ -366,7 +366,7 @@ export default function LibraryPage() {
               role="button"
               tabIndex={0}
               onClick={() => go(libKey, f.id)}
-              onKeyDown={(e) => e.key === "Enter" && go(libKey, f.id)}
+              onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && go(libKey, f.id)}
               {...dropProps(f.id)}
             >
               <Icon name="projects" />

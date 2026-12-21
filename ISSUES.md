@@ -25,6 +25,14 @@ every time after "labels are limited", at the non-manager's group logo upload
 passed. Why it matters: a full local run always ends in failure, and the rest
 of that suite doesn't run there.
 
+## The Jobs table is wider than a 1400 px window for people in groups
+
+With the Group, Printer and Cost columns filled and a long group path, `/jobs`
+scrolls sideways at 1400 px (207 px over on f5d0b11, 171 since the group menu
+is capped at 14rem), so the row's buttons are off screen. Seen 2026-12-21,
+headless with mocked jobs. The label menu (`.label-menu`) also opens past the
+right edge at 360 px when the label button is far right in its row.
+
 ## Custom profiles have no owner: any full account can edit or delete any of them
 
 `PUT`/`DELETE /api/custom-profiles/{id}` (`src/server.rs`

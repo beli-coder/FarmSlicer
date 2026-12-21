@@ -945,6 +945,8 @@ a.card:hover {
   .data-table.cards td > .progress-bar,
   .data-table.cards td > select {
     flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .data-table.cards td.cell-title {
@@ -3058,6 +3060,7 @@ a.card:hover {
 
 .preheat select {
   flex: 1;
+  min-width: 0;
 }
 
 .preheat select,
@@ -5142,6 +5145,7 @@ a.btn-sm {
 }
 
 .data-table select {
+  max-width: 14rem;
   background: var(--bg-surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -6864,6 +6868,7 @@ a.btn-sm {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 0.5rem;
 }
 
@@ -7525,6 +7530,7 @@ select.select-sm {
 
 .segmented {
   display: inline-flex;
+  max-width: 100%;
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--border);
