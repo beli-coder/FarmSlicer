@@ -103,13 +103,15 @@ export default function FeedbackDialog({ prefill, onClose }: { prefill: Feedback
                   role="radio"
                   aria-checked={kind === k.value}
                   className={`feedback-kind ${kind === k.value ? "active" : ""}`}
-                  title={k.hint}
                   onClick={() => setKind(k.value)}
                 >
                   {k.label}
                 </button>
               ))}
             </div>
+            <p className="hint feedback-kind-hint" aria-live="polite">
+              {KINDS.find((k) => k.value === kind)?.hint}
+            </p>
 
             {(askPrinter || askJob) && (
               <div className="feedback-refs">

@@ -9,6 +9,7 @@ import CameraModal from "./CameraModal";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
 import PrintControls from "./PrintControls";
+import { InfoTip, Tip, TipLines } from "./Tip";
 import { TrayAmount } from "./TrayPicker";
 import {
   describeState,
@@ -39,10 +40,7 @@ function TempChip({ label, icon, t }: { label: string; icon: "thermometer" | "be
   const heating = t.target > 0;
   const reached = heating && Math.abs(t.current - t.target) <= 3;
   return (
-    <span
-      className={`temp-chip${heating ? " heating" : ""}${reached ? " reached" : ""}`}
-      title={`${label}: ${temp(t)}${heating ? (reached ? " (at temperature)" : " (heating)") : ""}`}
-    >
+    <span className={`temp-chip${heating ? " heating" : ""}${reached ? " reached" : ""}`}>
       <Icon name={icon} size={14} />
       <span className="temp-label">{label}</span>
       <span className="temp-value">{temp(t)}</span>
@@ -60,22 +58,35 @@ function finishAt(minutes: number): string {
 
 function TraySwatch({
   tray,
+  humidity,
   active,
   selected,
   onSelect,
 }: {
   tray: Tray;
+  /** Its AMS's humidity level, as the printer reports it. */
+  humidity?: number | null;
   active: boolean;
   selected?: boolean;
   onSelect?: () => void;
 }) {
   const label = tray.material ? `${tray.name ?? tray.material}, ${trayLeft(tray)}` : "Empty";
-  const spec = tray.specialty
-    ? ` — Specialty (${traySpecialtyLabel(tray)}): explicit selection only`
-    : tray.specialty_source === "override"
-      ? ` — Overridden to normal (auto-detected: ${tray.specialty_reason ?? "specialty"})`
-      : "";
-  const title = `${slotLabel(tray)}: ${label}${active ? " (feeding now)" : ""}${spec}${onSelect ? ". Click to change specialty setting." : ""}`;
+  const name = `${slotLabel(tray)}: ${label}`;
+  const tip = (
+    <TipLines
+      lines={[
+        name,
+        ...(active ? ["Feeding now"] : []),
+        ...(tray.specialty
+          ? [`Specialty (${traySpecialtyLabel(tray)}): used only when you choose it yourself`]
+          : tray.specialty_source === "override"
+            ? [`Marked as an ordinary spool (detected: ${tray.specialty_reason ?? "specialty"})`]
+            : []),
+        ...(humidity != null ? [`AMS humidity level: ${humidity}`] : []),
+        ...(onSelect ? ["Open it to change whether it's a specialty spool"] : []),
+      ]}
+    />
+  );
   const cls = `tray${active ? " tray-active" : ""}${tray.material ? "" : " tray-empty"}${tray.specialty ? " tray-specialty" : ""}${selected ? " tray-editing" : ""}`;
   const content = (
     <>
@@ -89,15 +100,17 @@ function TraySwatch({
   );
   if (onSelect) {
     return (
-      <button type="button" className={`${cls} tray-btn`} title={title} aria-expanded={selected} onClick={onSelect}>
-        {content}
-      </button>
+      <Tip text={tip}>
+        <button type="button" className={`${cls} tray-btn`} aria-label={name} aria-expanded={selected} onClick={onSelect}>
+          {content}
+        </button>
+      </Tip>
     );
   }
   return (
-    <span className={cls} title={title}>
+    <InfoTip className={cls} label={name} text={tip}>
       {content}
-    </span>
+    </InfoTip>
   );
 }
 
@@ -317,14 +330,17 @@ export default function PrinterCard({
         <h3>
           {printer.name}
           {printer.dispatch?.send_mode === "yolo" && (
-            <span className="send-mode-yolo" title={`Sends the next queued plate by itself, without asking (set by ${printer.dispatch.set_by ?? "?"})`}>
+            <InfoTip
+              className="send-mode-yolo"
+              text={`Sends the next queued plate by itself, without asking${printer.dispatch.set_by ? ` (set by ${printer.dispatch.set_by})` : ""}`}
+            >
               YOLO
-            </span>
+            </InfoTip>
           )}
           {printer.dispatch?.send_mode === "confirm" && (
-            <span className="send-mode-confirm" title="Sends the next queued plate once someone says the bed is clear">
+            <InfoTip className="send-mode-confirm" text="Sends the next queued plate once someone says the bed is clear">
               auto
-            </span>
+            </InfoTip>
           )}
           <ItemLabels kind="printer" id={printer.id} />
         </h3>
@@ -420,15 +436,14 @@ export default function PrinterCard({
           </div>
           {picture && !previewActive && !busy &&
             (print?.name ? (
-              <Link to={printPath(print.id)} title="Watch it print, layer by layer">
+              <Link to={printPath(print.id)} aria-label={`Open ${print.name}`}>
                 <img className="printer-picture" src={picture} alt="" onError={() => setMissingPicture(job)} />
               </Link>
             ) : (
               <img
                 className="printer-picture"
                 src={picture}
-                alt=""
-                title={status.job_name ?? undefined}
+                alt={status.job_name ?? ""}
                 onError={() => setMissingPicture(job)}
               />
             ))}
@@ -437,7 +452,7 @@ export default function PrinterCard({
               <div className="printer-job-head">
                 {picture &&
                   (print?.name ? (
-                    <Link to={printPath(print.id)} className="printer-job-thumb-link" title="Watch it print, layer by layer">
+                    <Link to={printPath(print.id)} className="printer-job-thumb-link" tabIndex={-1} aria-hidden>
                       <img className="printer-job-thumb" src={picture} alt="" onError={() => setMissingPicture(job)} />
                     </Link>
                   ) : (
@@ -445,18 +460,15 @@ export default function PrinterCard({
                       className="printer-job-thumb"
                       src={picture}
                       alt=""
-                      title={status.job_name ?? undefined}
                       onError={() => setMissingPicture(job)}
                     />
                   ))}
                 <div className="printer-job-meta">
-                  <div className="printer-job-name" title={status.job_file ?? undefined}>
+                  <div className="printer-job-name">
                     {print?.name ? (
-                      <Link to={printPath(print.id)} title="Watch it print, layer by layer">
-                        {print.name}
-                      </Link>
+                      <Link to={printPath(print.id)}>{print.name}</Link>
                     ) : (
-                      (status.job_name ?? "Untitled")
+                      (status.job_name ?? status.job_file ?? "Untitled")
                     )}
                     {print?.username && <span className="hint"> · {print.username}</span>}
                   </div>
@@ -464,7 +476,7 @@ export default function PrinterCard({
                     <span className="printer-percent">{status.percent != null ? `${status.percent}%` : "—"}</span>
                     <span className="printer-progress-facts">
                       {status.remaining_minutes != null && (
-                        <span title={`Should finish around ${finishAt(status.remaining_minutes)}`}>
+                        <span>
                           <Icon name="clock" size={13} /> {formatMinutes(status.remaining_minutes)} left · {finishAt(status.remaining_minutes)}
                         </span>
                       )}
@@ -503,7 +515,7 @@ export default function PrinterCard({
               )}
             </div>
           )}
-          {!busy && status.state === "FINISH" && status.job_name && (
+          {!busy && ["FINISH", "FAILED", "CANCELLED"].includes(status.state ?? "") && status.job_name && (
             <p className="hint">Last print: {status.job_name}</p>
           )}
 
@@ -512,11 +524,12 @@ export default function PrinterCard({
             <>
               <div className="printer-trays">
                 {status.ams.map((unit) => (
-                  <div key={unit.id} className="ams-unit" title={unit.humidity != null ? `AMS ${unit.id + 1}, humidity level ${unit.humidity}` : `AMS ${unit.id + 1}`}>
+                  <div key={unit.id} className="ams-unit">
                     {unit.trays.map((t) => (
                       <TraySwatch
                         key={t.slot}
                         tray={t}
+                        humidity={unit.humidity}
                         active={status.active_slot === t.slot}
                         selected={editingSlot === t.slot}
                         onSelect={
@@ -529,7 +542,7 @@ export default function PrinterCard({
                   </div>
                 ))}
                 {status.external.map((t) => (
-                  <div key={t.slot} className="ams-unit external" title="External spool">
+                  <div key={t.slot} className="ams-unit external">
                     <TraySwatch
                       tray={t}
                       active={status.active_slot === t.slot}
@@ -564,14 +577,8 @@ export default function PrinterCard({
           {status.hms.map((h) => (
             <p key={`${h.attr}-${h.code}`} className="printer-error">
               {h.message && <>{h.message} </>}
-              <a
-                className="printer-error-code"
-                href={hmsHelpUrl(h)}
-                target="_blank"
-                rel="noreferrer"
-                title="Bambu's help page for this code"
-              >
-                HMS {hmsCode(h)}
+              <a className="printer-error-code" href={hmsHelpUrl(h)} target="_blank" rel="noreferrer">
+                Bambu's help for HMS {hmsCode(h)}
               </a>
             </p>
           ))}
@@ -641,7 +648,7 @@ export default function PrinterCard({
           </button>
         )}
         {!reporting && (
-          <button className="btn-sm btn-ghost" onClick={() => setReporting(true)} title="Tell the admins something is wrong">
+          <button className="btn-sm btn-ghost" onClick={() => setReporting(true)}>
             <Icon name="alert" /> Report a problem
           </button>
         )}

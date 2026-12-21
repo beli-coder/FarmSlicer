@@ -114,7 +114,7 @@ export default function PrintsPage() {
                 <td className="cell-title">
                   <div className="job-name">
                     {p.job_id && p.name && (
-                      <Link to={printPath(p.id)} tabIndex={-1} aria-hidden title="Preview">
+                      <Link to={printPath(p.id)} tabIndex={-1} aria-hidden>
                         <img
                           className="job-thumb"
                           src={`/api/jobs/${p.job_id}/thumbnail?plate=${p.plate}`}
@@ -125,9 +125,7 @@ export default function PrintsPage() {
                       </Link>
                     )}
                     {p.name ? (
-                      <Link to={printPath(p.id)} title={ACTIVE_PRINT.includes(p.status) ? "Watch it print, layer by layer" : "Preview, details and outcome"}>
-                        {p.name}
-                      </Link>
+                      <Link to={printPath(p.id)}>{p.name}</Link>
                     ) : (
                       <span className="hint">(not visible to you)</span>
                     )}

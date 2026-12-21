@@ -44,7 +44,6 @@ export function ShareButton({ kind, id, name, small = true }: { kind: ShareKind;
           e.stopPropagation();
           setOpen(true);
         }}
-        title={n ? `Shared ${n === 1 ? "once" : `${n} times`}` : "Share"}
       >
         <Icon name="users" size={14} /> Share{n ? ` (${n})` : ""}
       </button>

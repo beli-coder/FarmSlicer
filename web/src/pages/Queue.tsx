@@ -10,6 +10,7 @@ import { errorText, formatDuration, localDateTime, useJson } from "../api";
 import OutcomeDialog from "../components/OutcomeDialog";
 import Icon from "../components/Icon";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { InfoTip, Tip, TipLines } from "../components/Tip";
 import { linesText, overdue, type QueueEntry, type QueueView } from "../projects";
 import type { PrintRecord } from "../printers";
 
@@ -70,27 +71,28 @@ export default function QueuePage() {
         icon="queue"
         actions={
           <>
-          <span className="stat-pair" title="Plates waiting for a printer">
+          <span className="stat-pair">
             <strong>{view?.counts.queued ?? 0}</strong> waiting
           </span>
-          <span className="stat-pair" title="Plates on printers now">
+          <span className="stat-pair">
             <strong>{view?.counts.sent ?? 0}</strong> on printers
           </span>
           {printers.some((p) => p.operates) && (
-            <button
-              className="btn-sm"
-              title="Plates for every open project's missing copies: packed by the slicer's arrange, sliced and queued (projects share plates as the mixing rule allows)"
-              disabled={busyId === "autoplate"}
-              onClick={() =>
-                act("autoplate", async () => {
-                  const r = await apiJson<{ jobs: { plates: number }[]; skipped: string[] }>("/api/queue/autoplate", "POST", pool ? { pool_id: pool } : {});
-                  const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
-                  setNotice(`${plates} new plate${plates === 1 ? "" : "s"} slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
-                })
-              }
-            >
-              <Icon name="grid" /> Plate missing parts
-            </button>
+            <Tip text="Packs every open project's missing copies onto plates, then slices and queues them. Projects share plates where your farm's settings allow it.">
+              <button
+                className="btn-sm"
+                disabled={busyId === "autoplate"}
+                onClick={() =>
+                  act("autoplate", async () => {
+                    const r = await apiJson<{ jobs: { plates: number }[]; skipped: string[] }>("/api/queue/autoplate", "POST", pool ? { pool_id: pool } : {});
+                    const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
+                    setNotice(`${plates} new plate${plates === 1 ? "" : "s"} slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
+                  })
+                }
+              >
+                <Icon name="grid" /> Plate missing parts
+              </button>
+            </Tip>
           )}
           </>
         }
@@ -110,7 +112,11 @@ export default function QueuePage() {
                 <div className="queue-printer-name">
                   <span className={`status-dot status-${p.busy ? "printing" : "idle"}`} />
                   {p.name}
-                  {p.send_mode === "yolo" && <span className="send-mode-yolo" title="Sends the next plate by itself, without asking">YOLO</span>}
+                  {p.send_mode === "yolo" && (
+                    <InfoTip className="send-mode-yolo" text="Sends the next plate by itself, without asking">
+                      YOLO
+                    </InfoTip>
+                  )}
                 </div>
                 {p.operates ? (
                   <select
@@ -145,14 +151,14 @@ export default function QueuePage() {
                   {next ? (
                     <>
                       {next.visible && next.job_id && next.has_thumbnail && (
-                        <Link to={previewPath(next.job_id, next.plate)} tabIndex={-1} aria-hidden title="Preview">
+                        <Link to={previewPath(next.job_id, next.plate)} tabIndex={-1} aria-hidden>
                           <img className="job-thumb" src={`/api/jobs/${next.job_id}/thumbnail?plate=${next.plate}`} alt="" loading="lazy" />
                         </Link>
                       )}
                       <span>
                         <span className="queue-next-label">Next</span>
                         {next.visible && next.job_id ? (
-                          <Link to={previewPath(next.job_id, next.plate)} title="Preview this plate">
+                          <Link to={previewPath(next.job_id, next.plate)}>
                             {next.name} · plate {next.plate}
                           </Link>
                         ) : next.visible ? (
@@ -348,14 +354,14 @@ function EntryRow({
       <td className="cell-title">
         <div className="job-name">
           {e.has_thumbnail && e.job_id && (
-            <Link to={previewPath(e.job_id, e.plate)} tabIndex={-1} aria-hidden title="Preview">
+            <Link to={previewPath(e.job_id, e.plate)} tabIndex={-1} aria-hidden>
               <img className="job-thumb" src={`/api/jobs/${e.job_id}/thumbnail?plate=${e.plate}`} alt="" loading="lazy" />
             </Link>
           )}
           <div>
             {show === "queued" && <span className="hint">#{position} </span>}
             {e.job_id ? (
-              <Link to={previewPath(e.job_id, e.plate)} title="Preview this plate">
+              <Link to={previewPath(e.job_id, e.plate)}>
                 {e.name}
               </Link>
             ) : (
@@ -393,9 +399,11 @@ function EntryRow({
               onBlur={(ev) => Number(ev.target.value) !== e.priority && patch({ priority: Number(ev.target.value) })}
             />
             {position > 1 && (
-              <button className="btn-sm" title="Ahead of everything else" onClick={() => patch({ position: "top" })}>
-                Top
-              </button>
+              <Tip text="Ahead of everything else">
+                <button className="btn-sm" onClick={() => patch({ position: "top" })}>
+                  Top
+                </button>
+              </Tip>
             )}
           </span>
         ) : (
@@ -407,20 +415,30 @@ function EntryRow({
           <>
             {e.printer_id && <div className="hint">Only {printerName(e.printer_id)}</div>}
             {fits.length === 0 ? (
-              <span className="printer-error" title={(e.fits ?? []).map((f) => `${printerName(f.printer_id)}: ${f.refused}`).join("\n")}>
-                No printer fits
-              </span>
+              e.fits?.length ? (
+                <InfoTip
+                  className="printer-error info-tip-text"
+                  text={<TipLines lines={e.fits.map((f) => `${printerName(f.printer_id)}: ${f.refused}`)} />}
+                >
+                  No printer fits
+                </InfoTip>
+              ) : (
+                <span className="printer-error">No printer fits</span>
+              )
             ) : (
-              <span
-                title={fits
-                  .map(
-                    (f) =>
-                      `${printerName(f.printer_id)}: ${f.busy ?? "free"}${f.needs_approval ? `; ${f.needs_approval}` : ""}${f.problems.length ? ` (${f.problems.join("; ")})` : ""}`,
-                  )
-                  .join("\n")}
+              <InfoTip
+                className="info-tip-text"
+                text={
+                  <TipLines
+                    lines={fits.map(
+                      (f) =>
+                        `${printerName(f.printer_id)}: ${f.busy ?? "free"}${f.needs_approval ? `; ${f.needs_approval}` : ""}${f.problems.length ? ` (${f.problems.join("; ")})` : ""}`,
+                    )}
+                  />
+                }
               >
                 {fits.map((f) => `${printerName(f.printer_id)}${f.needs_approval ? " (with approval)" : ""}`).join(", ")}
-              </span>
+              </InfoTip>
             )}
             {e.held && <div className="hint">Waiting: its project is on hold</div>}
           </>
@@ -449,9 +467,11 @@ function EntryRow({
           </span>
         )}
         {e.can_manage && show === "queued" && (
-          <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={remove} title="Take it out of the queue" aria-label="Remove from the queue">
-            <Icon name="trash" />
-          </button>
+          <Tip text="Take it out of the queue">
+            <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={remove} aria-label={`Take ${e.name} out of the queue`}>
+              <Icon name="trash" />
+            </button>
+          </Tip>
         )}
       </td>
     </tr>

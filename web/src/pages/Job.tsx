@@ -17,6 +17,7 @@ import { parseWarnings, sortWarnings } from "../slicerWarnings";
 import { positiveParam, printPath } from "../links";
 import { bedFromConfig, packagePlates, jobColors, parseObject } from "../jobConfig";
 import SliceView from "../components/preview/SliceView";
+import { Tip } from "../components/Tip";
 import { useServerLiveSlice } from "../components/preview/useLiveSlice";
 
 interface Job {
@@ -175,13 +176,11 @@ export default function JobPage() {
           )}
           {done && job.package_json && <QueueButton jobId={job.id} plates={plates.map((p) => p.index)} />}
           {canReslice && (
-            <button
-              className="btn-sm"
-              title="Open this job's models and settings on the Slice page, change what you like, and slice it as a new job"
-              onClick={reslice}
-            >
-              {done && job.package_json ? "Re-slice" : "Slice"}
-            </button>
+            <Tip text="Opens this job's models and settings on the Slice page. Slicing there makes a new job.">
+              <button className="btn-sm" onClick={reslice}>
+                {done && job.package_json ? "Re-slice" : "Slice"}
+              </button>
+            </Tip>
           )}
           {done && (
             <a className="btn-sm" href={source.url} download>

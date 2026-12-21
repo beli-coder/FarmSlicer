@@ -150,6 +150,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
   const [role, setRole] = useState("member");
   const roles = useRoles().data?.roles;
   const givable = assignableGroupRoles(roles, group.my_caps);
+  const roleHint = givable.find((r) => r.id === role)?.description;
   const managesMembers = group.my_caps.includes("members");
   /** A member's role can be changed only by someone who could give it. */
   const changeable = (r: string) => givable.some((x) => x.id === r);
@@ -322,7 +323,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
               Role
               <select value={role} onChange={(e) => setRole(e.target.value)}>
                 {givable.map((r) => (
-                  <option key={r.id} value={r.id} title={r.description}>
+                  <option key={r.id} value={r.id}>
                     {r.name.toLowerCase()}
                   </option>
                 ))}
@@ -332,6 +333,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
               Add
             </button>
           </form>
+          {roleHint && <p className="hint">{roleHint}</p>}
           <p className="hint">
             People without an account join through a <strong>join link</strong> (Join links tab) when
             this group allows new accounts or guests.

@@ -8,6 +8,7 @@ import { formatDuration } from "../api";
 import { clearSlices, deleteSlice, getLimits, setLimits } from "../sliceCache";
 import { changeSummary, inputsDiff, type SliceEntry } from "../sliceHistory";
 import { sliceTime } from "../useSliceHistory";
+import { Tip, TipLines } from "./Tip";
 
 const GB = 1024 ** 3;
 
@@ -50,44 +51,56 @@ export default function SliceHistory({ entries, current, comparing, onShow, onCo
           const isCurrent = e.jobId === current;
           const isCompared = e.jobId === comparing;
           const changes = shown && !isCurrent ? inputsDiff(shown.inputs, e.inputs) : [];
-          const title = changes.map((c) => `${c.label}: ${c.a ?? "default"} → ${c.b ?? "default"}`).join("\n");
+          const pick = (
+            <button className="slice-history-pick" onClick={() => onShow(e)} disabled={isCurrent}>
+              <span className="slice-history-when">{sliceTime(e.createdAt)}</span>
+              <span className="slice-history-what">
+                {isCurrent ? "on screen" : shown ? changeSummary(changes) : e.inputs.models.map((m) => m.name).join(", ")}
+              </span>
+              <span className="slice-history-stats">
+                {e.stats
+                  ? `${formatDuration(e.stats.printTimeSec)} · ${(e.stats.filamentG ?? 0).toFixed(1)} g${e.stats.plates > 1 ? ` · ${e.stats.plates} plates` : ""}`
+                  : "…"}
+              </span>
+            </button>
+          );
           return (
             <li key={e.key} className={`slice-history-row${isCurrent ? " current" : ""}${isCompared ? " compared" : ""}`}>
-              <button className="slice-history-pick" onClick={() => onShow(e)} disabled={isCurrent} title={title || undefined}>
-                <span className="slice-history-when">{sliceTime(e.createdAt)}</span>
-                <span className="slice-history-what">
-                  {isCurrent ? "on screen" : shown ? changeSummary(changes) : e.inputs.models.map((m) => m.name).join(", ")}
-                </span>
-                <span className="slice-history-stats">
-                  {e.stats
-                    ? `${formatDuration(e.stats.printTimeSec)} · ${(e.stats.filamentG ?? 0).toFixed(1)} g${e.stats.plates > 1 ? ` · ${e.stats.plates} plates` : ""}`
-                    : "…"}
-                </span>
-              </button>
+              {changes.length > 0 ? (
+                <Tip text={<TipLines lines={changes.map((c) => `${c.label}: ${c.a ?? "default"} → ${c.b ?? "default"}`)} />}>
+                  {pick}
+                </Tip>
+              ) : (
+                pick
+              )}
               <span className="slice-history-actions">
                 {!isCurrent && (
-                  <button
-                    className={`btn-sm${isCompared ? " active" : ""}`}
-                    aria-pressed={isCompared}
-                    onClick={() => onCompare(isCompared ? null : e)}
-                    disabled={!e.stats}
-                    title={e.stats ? "Compare with the slice on screen" : "Still slicing"}
-                  >
-                    Compare
-                  </button>
+                  <Tip text={e.stats ? "Compare with the slice on screen" : "Still slicing"}>
+                    <button
+                      className={`btn-sm${isCompared ? " active" : ""}`}
+                      aria-pressed={isCompared}
+                      onClick={() => onCompare(isCompared ? null : e)}
+                      disabled={!e.stats}
+                    >
+                      Compare
+                    </button>
+                  </Tip>
                 )}
-                <button className="btn-sm" onClick={() => onRestore(e)} title="Put this slice's models and settings back on the plate">
-                  Settings
-                </button>
-                <button
-                  className="btn-sm"
-                  onClick={() => void deleteSlice(e.key)}
-                  disabled={isCurrent || isCompared}
-                  aria-label="Forget this slice"
-                  title="Forget it here (the job stays on the server)"
-                >
-                  ×
-                </button>
+                <Tip text="Put this slice's models and settings back on the plate">
+                  <button className="btn-sm" onClick={() => onRestore(e)}>
+                    Settings
+                  </button>
+                </Tip>
+                <Tip text="Forget it in this browser. The job stays on the server.">
+                  <button
+                    className="btn-sm"
+                    onClick={() => void deleteSlice(e.key)}
+                    disabled={isCurrent || isCompared}
+                    aria-label="Forget this slice"
+                  >
+                    ×
+                  </button>
+                </Tip>
               </span>
             </li>
           );

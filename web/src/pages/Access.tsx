@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { apiJson, useAuth } from "../auth";
 import { errorText, localDate, useJson } from "../api";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { Tip } from "../components/Tip";
 import type { GroupSummary } from "../groups";
 import type { AccessEffect } from "../printers";
 import { useRoles } from "../roles";
@@ -154,17 +155,26 @@ export default function AccessPage() {
                 </span>
                 {manages && (
                   <span className="access-rule-actions">
-                    <button className="btn-sm btn-ghost" disabled={i === 0} onClick={() => move(list, i, -1)} title="Earlier">
-                      ↑
-                    </button>
-                    <button
-                      className="btn-sm btn-ghost"
-                      disabled={i === list.length - 1}
-                      onClick={() => move(list, i, 1)}
-                      title="Later"
-                    >
-                      ↓
-                    </button>
+                    <Tip text="Earlier">
+                      <button
+                        className="btn-sm btn-ghost"
+                        disabled={i === 0}
+                        onClick={() => move(list, i, -1)}
+                        aria-label={`Move the rule for ${r.who} earlier`}
+                      >
+                        ↑
+                      </button>
+                    </Tip>
+                    <Tip text="Later">
+                      <button
+                        className="btn-sm btn-ghost"
+                        disabled={i === list.length - 1}
+                        onClick={() => move(list, i, 1)}
+                        aria-label={`Move the rule for ${r.who} later`}
+                      >
+                        ↓
+                      </button>
+                    </Tip>
                     <button
                       className="btn-sm btn-danger"
                       onClick={() => act(() => apiJson(`/api/printer-access/rules/${r.id}`, "DELETE"))}

@@ -6,6 +6,7 @@ import { localDateTime, useJson } from "../api";
 import { CAMERA_PREVIEWS_KEY, readBoolPref, writeBoolPref } from "../camera";
 import PrinterCard from "../components/PrinterCard";
 import Icon from "../components/Icon";
+import { Tip } from "../components/Tip";
 import PageHeader, { EmptyState, Skeleton } from "../components/PageHeader";
 import {
   BED_TYPES,
@@ -628,12 +629,24 @@ export default function PrintersPage() {
                     actions={
                       managesPrinters && (
                         <>
-                          <button className="btn-sm btn-ghost btn-icon" onClick={() => startEdit(printer)} title={`Edit ${printer.name}`} aria-label={`Edit ${printer.name}`}>
-                            <Icon name="edit" />
-                          </button>
-                          <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={() => handleDelete(printer)} title={`Remove ${printer.name}`} aria-label={`Remove ${printer.name}`}>
-                            <Icon name="trash" />
-                          </button>
+                          <Tip text="Edit">
+                            <button
+                              className="btn-sm btn-ghost btn-icon"
+                              onClick={() => startEdit(printer)}
+                              aria-label={`Edit ${printer.name}`}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                          </Tip>
+                          <Tip text="Remove">
+                            <button
+                              className="btn-sm btn-ghost btn-icon btn-danger"
+                              onClick={() => handleDelete(printer)}
+                              aria-label={`Remove ${printer.name}`}
+                            >
+                              <Icon name="trash" />
+                            </button>
+                          </Tip>
                         </>
                       )
                     }

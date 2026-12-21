@@ -10,6 +10,7 @@ import { apiJson } from "../auth";
 import { errorText, localDate, localDateTime, useJson } from "../api";
 import ProgressBar from "../components/ProgressBar";
 import { EmptyState } from "../components/PageHeader";
+import { Tip } from "../components/Tip";
 import { STATUS_LABELS, overdue, progressText, type Item, type ProjectDetail, type ProjectStatus } from "../projects";
 
 /** What people can move a project to from each status. */
@@ -142,20 +143,21 @@ export default function ProjectPage() {
       <div className="page-header">
         <h3>Parts</h3>
         {p.can_edit && p.items.some((i) => i.missing > 0) && (
-          <button
-            className="btn-sm"
-            title="FarmSlicer packs every missing copy onto as few plates as fit (the slicer's own arrange), slices them and queues them"
-            onClick={() =>
-              act(async () => {
-                const r = await apiJson<{ jobs: { plates: number; copies: number }[]; skipped: string[] }>(`/api/projects/${p.id}/autoplate`, "POST", {});
-                const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
-                const copies = r.jobs.reduce((n, j) => n + j.copies, 0);
-                setNotice(`${copies} cop${copies === 1 ? "y" : "ies"} on ${plates} new plate${plates === 1 ? "" : "s"}, slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
-              })
-            }
-          >
-            Plate the missing parts
-          </button>
+          <Tip text="Packs every missing copy onto as few plates as fit, then slices and queues them">
+            <button
+              className="btn-sm"
+              onClick={() =>
+                act(async () => {
+                  const r = await apiJson<{ jobs: { plates: number; copies: number }[]; skipped: string[] }>(`/api/projects/${p.id}/autoplate`, "POST", {});
+                  const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
+                  const copies = r.jobs.reduce((n, j) => n + j.copies, 0);
+                  setNotice(`${copies} cop${copies === 1 ? "y" : "ies"} on ${plates} new plate${plates === 1 ? "" : "s"}, slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
+                })
+              }
+            >
+              Plate the missing parts
+            </button>
+          </Tip>
         )}
       </div>
       {notice && <p className="job-alert">{notice}</p>}
@@ -217,12 +219,12 @@ export default function ProjectPage() {
               return (
                 <li key={n}>
                   {j.sendable && (
-                    <Link to={previewPath(j.job_id, n)} tabIndex={-1} aria-hidden title="Preview">
+                    <Link to={previewPath(j.job_id, n)} tabIndex={-1} aria-hidden>
                       <img className="job-thumb" src={`/api/jobs/${j.job_id}/thumbnail?plate=${n}`} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
                     </Link>
                   )}
                   <div className="project-plate-text">
-                    <strong>{j.visible && j.sendable ? <Link to={previewPath(j.job_id, n)} title="Preview this plate">Plate {n}</Link> : `Plate ${n}`}</strong>:{" "}
+                    <strong>{j.visible && j.sendable ? <Link to={previewPath(j.job_id, n)} aria-label={`Plate ${n} of ${j.name}`}>Plate {n}</Link> : `Plate ${n}`}</strong>:{" "}
                     {parts.map((x) => `${x.copies}× ${p.items.find((i) => i.id === x.item_id)?.name ?? x.name}`).join(", ")}
                     <div className="hint">
                       {prints.length === 0
@@ -321,9 +323,11 @@ function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail;
       </td>
       <td className="cell-actions">
         {project.can_edit && item.missing > 0 && project.jobs.some((j) => j.sendable && j.parts.some((x) => x.item_id === item.id)) && (
-          <button className="btn-sm" onClick={reprint} title="Queue a plate carrying this part as many times as the missing copies need">
-            Queue {item.missing} more
-          </button>
+          <Tip text="Queues a plate with this part, as many times as the missing copies need">
+            <button className="btn-sm" onClick={reprint}>
+              Queue {item.missing} more
+            </button>
+          </Tip>
         )}
         {project.can_edit && item.missing > 0 && !project.jobs.some((j) => j.parts.some((x) => x.item_id === item.id)) && (
           <Link className="btn-sm" to={`/slice?project=${project.id}`}>

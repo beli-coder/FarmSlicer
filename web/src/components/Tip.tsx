@@ -2,7 +2,9 @@
 // touch). `Tip` explains a button that does something else: it opens on
 // hover and keyboard focus, and on a long press on touch, where a tap still
 // presses the button. `InfoTip` is text whose only job is its tip: a tap
-// shows it. What people always need belongs on the page, not in a tip.
+// shows it (`info-tip-text` underlines plain words that have one). What
+// people always need belongs on the page, not in a tip. The linter refuses
+// `title` on elements and links (web/.oxlintrc.json).
 
 import {
   cloneElement,
@@ -87,14 +89,24 @@ function useLongPress(ref: RefObject<HTMLElement | null>, open: () => void) {
   }, [ref]);
 }
 
-/** A tip on a button (its only child). A disabled one keeps its tip: it
- *  stays focusable and says it's off (`aria-disabled`), but does nothing. */
-export function Tip({ text, children }: { text: ReactNode; children: ReactElement<ComponentProps<"button">, "button"> }) {
+/** A tip on a button or a `<summary>` (its only child). A disabled button
+ *  keeps its tip: it stays focusable and says it's off (`aria-disabled`), but
+ *  does nothing. Not for links: their words say where they go, and a long
+ *  press on one opens the browser's own menu. */
+export function Tip({
+  text,
+  children,
+}: {
+  text: ReactNode;
+  children: ReactElement<ComponentProps<"button">, "button"> | ReactElement<ComponentProps<"summary">, "summary">;
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLElement>(null);
-  const button = children.props.disabled
-    ? (cloneElement(children, { disabled: false, "aria-disabled": true, onClick: undefined }) as typeof children)
-    : children;
+  const off = "disabled" in children.props && children.props.disabled;
+  const button = cloneElement(children as ReactElement<Record<string, unknown>>, {
+    "data-tip": "",
+    ...(off ? { disabled: false, "aria-disabled": true, onClick: undefined } : {}),
+  }) as ReactElement<ComponentProps<"button">, "button">;
   useCloseOnTouch(open, () => setOpen(false));
   useLongPress(trigger, () => setOpen(true));
   return (
@@ -105,8 +117,30 @@ export function Tip({ text, children }: { text: ReactNode; children: ReactElemen
   );
 }
 
-/** Text that explains itself: hover, focus, tap, or click shows `text`. */
-export function InfoTip({ text, className, children }: { text: ReactNode; className?: string; children: ReactNode }) {
+/** A tip's text as a list, one line each. */
+export function TipLines({ lines }: { lines: string[] }) {
+  return (
+    <span className="tip-lines">
+      {lines.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
+    </span>
+  );
+}
+
+/** Text that explains itself: hover, focus, tap, or click shows `text`.
+ *  `label` is its name where the contents don't read well as one. */
+export function InfoTip({
+  text,
+  className,
+  label,
+  children,
+}: {
+  text: ReactNode;
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useCloseOnTouch(
@@ -120,6 +154,7 @@ export function InfoTip({ text, className, children }: { text: ReactNode; classN
         <button
           ref={button}
           type="button"
+          aria-label={label}
           className={`info-tip${className ? ` ${className}` : ""}`}
           // With a mouse the hover has opened it already.
           onClick={(e) => setOpen((e.nativeEvent as PointerEvent).pointerType === "mouse" ? true : !open)}

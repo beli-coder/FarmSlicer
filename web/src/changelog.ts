@@ -21,6 +21,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-21c",
+    date: "2026-12-21",
+    title: "Tips on every page, on phones too",
+    highlights: [
+      "Hover over a button or a badge to see what it does. On a phone, press and hold a button, or tap a badge.",
+      "In the queue, hover over or tap the printers under Fits to see which are free, which need a filament change, and why a plate fits none of them.",
+    ],
+    fixes: "Long names of prints and slices wrap instead of being cut off, and a printer whose last print failed says which one it was. The webhook log shows what was sent when you click an event.",
+  },
+  {
     id: "2026-12-21b",
     date: "2026-12-21",
     title: "Set exact numbers in the 3D view",

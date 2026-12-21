@@ -25,19 +25,15 @@ export default function SlicedName({
 }) {
   if (sliced) {
     return (
-      <Link to={previewPath(jobId, plate)} title="Preview the sliced plate">
-        {children}
-      </Link>
+      <Link to={previewPath(jobId, plate)}>{children}</Link>
     );
   }
   return (
     <span className="unsliced">
       <span>{children}</span>
-      <span className="unsliced-chip" title="There's no G-code for this model yet: nothing to preview or print">
-        Not sliced
-      </span>
+      <span className="unsliced-chip">Not sliced</span>
       {canSlice && (
-        <Link className="btn-sm btn-accent" to={`/slice?from=${encodeURIComponent(jobId)}`} title="Open it on the Slice page with its settings, ready to slice">
+        <Link className="btn-sm btn-accent" to={`/slice?from=${encodeURIComponent(jobId)}`}>
           <Icon name="slice" /> Slice
         </Link>
       )}

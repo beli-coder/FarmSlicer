@@ -78,35 +78,39 @@ export default function PrintControls({
         </button>
       )}
       {speedControl === "levels" && (
-        <select
-          className="speed-select"
-          value={speed ?? 2}
-          disabled={!!busy}
-          onChange={(e) => setSpeed({ level: Number(e.target.value) })}
-          title="Print speed"
-        >
-          <option value={1}>Silent</option>
-          <option value={2}>Standard</option>
-          <option value={3}>Sport</option>
-          <option value={4}>Ludicrous</option>
-        </select>
+        <label className="inline-label hint">
+          Speed
+          <select
+            className="speed-select"
+            value={speed ?? 2}
+            disabled={!!busy}
+            onChange={(e) => setSpeed({ level: Number(e.target.value) })}
+          >
+            <option value={1}>Silent</option>
+            <option value={2}>Standard</option>
+            <option value={3}>Sport</option>
+            <option value={4}>Ludicrous</option>
+          </select>
+        </label>
       )}
       {speedControl === "percent" && (
-        <select
-          className="speed-select"
-          value={percent}
-          disabled={!!busy}
-          onChange={(e) => setSpeed({ percent: Number(e.target.value) })}
-          title="Print speed (speed factor)"
-        >
-          {[...new Set([50, 75, 100, 125, 150, 200, percent])]
-            .sort((a, b) => a - b)
-            .map((p) => (
-              <option key={p} value={p}>
-                {p}%
-              </option>
-            ))}
-        </select>
+        <label className="inline-label hint">
+          Speed
+          <select
+            className="speed-select"
+            value={percent}
+            disabled={!!busy}
+            onChange={(e) => setSpeed({ percent: Number(e.target.value) })}
+          >
+            {[...new Set([50, 75, 100, 125, 150, 200, percent])]
+              .sort((a, b) => a - b)
+              .map((p) => (
+                <option key={p} value={p}>
+                  {p}%
+                </option>
+              ))}
+          </select>
+        </label>
       )}
       {error && <span className="printer-error">{error}</span>}
     </span>

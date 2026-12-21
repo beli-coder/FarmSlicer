@@ -295,9 +295,13 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   ModelViewer.tsx). A viewer panel's last row is `placement-foot`: on phones
   it stays in view, clear of the folded Objects panel. Plan:
   `plans/viewer-controls.md`
-- `web/src/components/Tip.tsx` — tooltips: `Tip` around a button (hover,
-  focus, long press on touch; a disabled one stays focusable so its tip can
-  say why), `InfoTip` for text that only explains itself. Never `title=`.
+- `web/src/components/Tip.tsx` — tooltips: `Tip` around a button or a
+  `<summary>` (hover, focus, long press on touch; a disabled one stays
+  focusable so its tip can say why), `InfoTip` for text or a badge that only
+  explains itself (`info-tip-text` underlines plain words), `TipLines` for
+  several lines. No tips on links: their words say where they go. Never
+  `title=`: the linter refuses it on elements and links (`forbid-dom-props`,
+  `forbid-component-props`); on our own components it's a heading.
   `SettingInput.tsx` (Quick Settings, the profile editor; its
   `SettingControl` alone for a model's own settings in the 3D view) +
   `web/src/settingValue.ts` (unit-tested): typed numbers aren't rounded to

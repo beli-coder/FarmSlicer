@@ -13,6 +13,7 @@ import { errorText, formatDuration, formatSize, localDate, useJson } from "../ap
 import { previewPath } from "../links";
 import PageHeader, { EmptyState } from "../components/PageHeader";
 import Icon from "../components/Icon";
+import { Tip } from "../components/Tip";
 import { ItemLabels, LabelFilter } from "../components/Labels";
 import { useLabelFilter } from "../labels";
 import { STATUS_LABELS, type Project } from "../projects";
@@ -374,12 +375,20 @@ export default function LibraryPage() {
               {f.can_manage && (
                 <span className="folder-actions" onClick={(e) => e.stopPropagation()}>
                   <ShareButton kind="folder" id={f.id} name={f.name} />
-                  <button className="btn-sm btn-ghost btn-icon" title="Rename" aria-label={`Rename ${f.name}`} onClick={() => renameFolder(f)}>
-                    <Icon name="edit" size={14} />
-                  </button>
-                  <button className="btn-sm btn-ghost btn-icon btn-danger" title="Delete" aria-label={`Delete ${f.name}`} onClick={() => deleteFolder(f)}>
-                    <Icon name="trash" size={14} />
-                  </button>
+                  <Tip text="Rename">
+                    <button className="btn-sm btn-ghost btn-icon" aria-label={`Rename ${f.name}`} onClick={() => renameFolder(f)}>
+                      <Icon name="edit" size={14} />
+                    </button>
+                  </Tip>
+                  <Tip text="Delete">
+                    <button
+                      className="btn-sm btn-ghost btn-icon btn-danger"
+                      aria-label={`Delete ${f.name}`}
+                      onClick={() => deleteFolder(f)}
+                    >
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </Tip>
                 </span>
               )}
             </div>
@@ -451,9 +460,7 @@ export default function LibraryPage() {
                 {shownSlices.map((s) => (
                   <tr key={s.id} {...dragProps({ kind: "job", id: s.job_id })}>
                     <td className="cell-title">
-                      <Link to={previewPath(s.job_id)} title="Preview">
-                        {s.model_name}
-                      </Link>
+                      <Link to={previewPath(s.job_id)}>{s.model_name}</Link>
                       <ItemLabels kind="job" id={s.job_id} readOnly />
                     </td>
                     <td data-label="By">{s.username ?? "—"}</td>

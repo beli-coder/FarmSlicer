@@ -6,6 +6,7 @@ import { apiJson, useAuth } from "../auth";
 import type { SiteCap } from "../auth";
 import { errorText } from "../api";
 import PageHeader from "../components/PageHeader";
+import { InfoTip } from "../components/Tip";
 import type { CapabilityInfo, Role } from "../roles";
 import { useRoles } from "../roles";
 
@@ -137,11 +138,18 @@ export default function RolesPage() {
                   ) : r.caps.length === catalogue.length && r.builtin ? (
                     <span className="cap-chip">Everything</span>
                   ) : (
-                    r.caps.map((c) => (
-                      <span className="cap-chip" key={c} title={catalogue.find((x) => x.id === c)?.description}>
-                        {catalogue.find((x) => x.id === c)?.label ?? c}
-                      </span>
-                    ))
+                    r.caps.map((c) => {
+                      const cap = catalogue.find((x) => x.id === c);
+                      return cap?.description ? (
+                        <InfoTip className="cap-chip" key={c} text={cap.description}>
+                          {cap.label}
+                        </InfoTip>
+                      ) : (
+                        <span className="cap-chip" key={c}>
+                          {cap?.label ?? c}
+                        </span>
+                      );
+                    })
                   )}
                 </div>
               </div>

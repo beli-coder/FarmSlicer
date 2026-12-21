@@ -2,7 +2,7 @@
 // group, optionally one client), webhooks that tell other tools what
 // happened, and the usage report billing tools read.
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { apiJson, useAuth } from "../auth";
 import { errorText, localDateTime, useJson } from "../api";
 import type { GroupSummary } from "../groups";
@@ -373,6 +373,8 @@ function WebhooksSection({ groups }: { groups: GroupSummary[] }) {
 
 function Deliveries({ webhookId }: { webhookId: string }) {
   const [rev, setRev] = useState(0);
+  /** The delivery whose payload shows. */
+  const [open, setOpen] = useState<string | null>(null);
   const list = useJson<Delivery[]>(`/api/integrations/webhooks/${webhookId}/deliveries?limit=30`, rev).data;
   if (!list) return <p className="hint">Loading…</p>;
   if (list.length === 0) return <p className="hint">Nothing sent yet.</p>;
@@ -389,23 +391,36 @@ function Deliveries({ webhookId }: { webhookId: string }) {
       </thead>
       <tbody>
         {list.map((d) => (
-          <tr key={d.id}>
-            <td title={d.payload}>{d.event}</td>
-            <td className={d.status === "failed" ? "printer-error" : d.status === "pending" ? "hint" : ""}>
-              {d.status}
-              {d.response_status ? ` (${d.response_status})` : ""}
-              {d.last_error && d.status !== "delivered" && <div className="hint">{d.last_error}</div>}
-            </td>
-            <td>{d.attempts}</td>
-            <td>{localDateTime(d.delivered_at ?? d.created_at)}</td>
-            <td>
-              {d.status !== "delivered" && (
-                <button className="btn-sm" onClick={() => apiJson(`/api/integrations/deliveries/${d.id}/retry`, "POST", {}).then(() => setRev((x) => x + 1))}>
-                  Retry
+          <Fragment key={d.id}>
+            <tr>
+              <td>
+                <button className="link-button" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>
+                  {d.event}
                 </button>
-              )}
-            </td>
-          </tr>
+              </td>
+              <td className={d.status === "failed" ? "printer-error" : d.status === "pending" ? "hint" : ""}>
+                {d.status}
+                {d.response_status ? ` (${d.response_status})` : ""}
+                {d.last_error && d.status !== "delivered" && <div className="hint">{d.last_error}</div>}
+              </td>
+              <td>{d.attempts}</td>
+              <td>{localDateTime(d.delivered_at ?? d.created_at)}</td>
+              <td>
+                {d.status !== "delivered" && (
+                  <button className="btn-sm" onClick={() => apiJson(`/api/integrations/deliveries/${d.id}/retry`, "POST", {}).then(() => setRev((x) => x + 1))}>
+                    Retry
+                  </button>
+                )}
+              </td>
+            </tr>
+            {open === d.id && (
+              <tr>
+                <td colSpan={5}>
+                  <pre className="delivery-payload">{d.payload}</pre>
+                </td>
+              </tr>
+            )}
+          </Fragment>
         ))}
       </tbody>
     </table>

@@ -113,6 +113,32 @@
         "react/purity": "error",
         "react/set-state-in-render": "error",
         "react/unsupported-syntax": "warn",
+        // No native tooltips (web/src/components/Tip.tsx): not on an element,
+        // nor on a link, which passes it on. Our own components' `title` is a
+        // heading.
+        "react/forbid-dom-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "title",
+                "message": "No native tooltips: use Tip or InfoTip (components/Tip.tsx), or put the text on the page."
+              }
+            ]
+          }
+        ],
+        "react/forbid-component-props": [
+          "error",
+          {
+            "forbid": [
+              {
+                "propName": "title",
+                "disallowedFor": ["Link", "NavLink"],
+                "message": "No native tooltips: a link's own words say where it goes (components/Tip.tsx)."
+              }
+            ]
+          }
+        ],
         "react/only-export-components": [
           "error",
           {

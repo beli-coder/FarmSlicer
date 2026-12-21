@@ -71,7 +71,7 @@ export default function ReportsPage() {
                     {s.label !== s.key && <span className="hint"> · {s.key}</span>}
                   </td>
                   <td>
-                    <div className="share-bar" title={`${s.changed} of ${s.jobs} jobs`}>
+                    <div className="share-bar">
                       <div className="share-fill" style={{ width: `${Math.round(share * 100)}%` }} />
                     </div>
                     <span className="hint">

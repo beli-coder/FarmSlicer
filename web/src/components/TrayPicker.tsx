@@ -4,6 +4,7 @@
 // By default only trays holding the filament's material can be picked.
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import Icon from "./Icon";
+import { Tip } from "./Tip";
 import {
   nozzleName,
   nozzleSide,
@@ -109,21 +110,20 @@ export default function TrayPicker({
     const why = t.material ? mismatch(t, active) : null;
     const users = filaments.length > 1 ? usersOf(t.slot) : [];
     const label = t.material ? `${t.name ?? t.material}, ${trayLeft(t)}` : "empty";
-    const specNote = t.specialty ? `Specialty (${traySpecialtyLabel(t)}) — explicit selection only` : undefined;
+    const specNote = t.specialty ? `Specialty (${traySpecialtyLabel(t)}): used only when you choose it yourself` : undefined;
     const subName =
       t.name && t.name !== t.material
         ? t.name
         : t.specialty && t.specialty_reason && t.specialty_reason !== "Marked specialty"
           ? t.specialty_reason
           : "";
-    return (
+    const button = (
       <button
         key={t.slot}
         type="button"
         role="radio"
         aria-checked={checked}
         aria-label={`${slotLabel(t)}: ${label}${why ? `, ${why}` : ""}${specNote ? `, ${specNote}` : ""}`}
-        title={specNote}
         data-slot={t.slot}
         disabled={!enabled}
         tabIndex={t.slot === tabStop ? 0 : -1}
@@ -151,6 +151,15 @@ export default function TrayPicker({
         <span className="ams-slot-amount">{t.material && <TrayAmount tray={t} />}</span>
         <span className="ams-slot-warn">{why && shown(t) ? why : ""}</span>
       </button>
+    );
+    // Only on trays that can be picked: Tip keeps a disabled button focusable,
+    // and the arrow keys (`:not(:disabled)`) would then choose it.
+    return specNote && enabled ? (
+      <Tip key={t.slot} text={specNote}>
+        {button}
+      </Tip>
+    ) : (
+      button
     );
   };
 

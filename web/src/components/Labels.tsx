@@ -5,10 +5,11 @@ import { errorText } from "../api";
 import type { Label, LabelKind } from "../labels";
 import { createLabel, labelsOn, scopeText, setLabel, useLabels } from "../labels";
 import Icon from "./Icon";
+import { Tip } from "./Tip";
 
 export function LabelChip({ label, onRemove }: { label: Label; onRemove?: () => void }) {
   return (
-    <span className={`label-chip label-${label.color}`} title={`${label.name} (${scopeText(label)})`}>
+    <span className={`label-chip label-${label.color}`}>
       {label.name}
       {onRemove && (
         <button
@@ -94,9 +95,11 @@ export function LabelPicker({ kind, id }: { kind: LabelKind; id: string }) {
 
   return (
     <details className="label-picker" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <summary className="btn-sm btn-ghost btn-icon" title="Labels" aria-label="Labels">
-        <Icon name="tag" size={14} />
-      </summary>
+      <Tip text="Labels">
+        <summary className="btn-sm btn-ghost btn-icon" aria-label="Labels">
+          <Icon name="tag" size={14} />
+        </summary>
+      </Tip>
       <div className="label-menu" role="menu">
         {(d?.labels ?? []).length === 0 && <p className="hint">No labels yet.</p>}
         {(d?.labels ?? []).map((l) => (

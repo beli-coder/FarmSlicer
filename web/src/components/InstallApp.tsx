@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { install, useInstallState } from "../installApp";
 import Icon from "./Icon";
+import { Tip } from "./Tip";
 
 /** The sidebar's "Install app": the browser's dialog, or on iOS how to do it. */
 export default function InstallApp() {
@@ -10,15 +11,16 @@ export default function InstallApp() {
 
   return (
     <div className="sidebar-install">
-      <button
-        className="sidebar-action"
-        onClick={() => (canPrompt ? void install() : setShowHint((s) => !s))}
-        aria-expanded={canPrompt ? undefined : showHint}
-        title="Open FarmSlicer in its own window, from your home screen or app list"
-      >
-        <Icon name="download" />
-        Install app
-      </button>
+      <Tip text="Open FarmSlicer in its own window, from your home screen or app list">
+        <button
+          className="sidebar-action"
+          onClick={() => (canPrompt ? void install() : setShowHint((s) => !s))}
+          aria-expanded={canPrompt ? undefined : showHint}
+        >
+          <Icon name="download" />
+          Install app
+        </button>
+      </Tip>
       {!canPrompt && showHint && (
         <p className="hint">
           Tap Share <span aria-hidden="true">(the square with an arrow)</span>, then “Add to Home Screen”.

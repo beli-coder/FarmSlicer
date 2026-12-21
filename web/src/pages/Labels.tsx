@@ -4,6 +4,7 @@ import { useState } from "react";
 import { errorText } from "../api";
 import { LabelChip } from "../components/Labels";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { Tip } from "../components/Tip";
 import type { Label, LabelScope } from "../labels";
 import { createLabel, deleteLabel, updateLabel, useLabels } from "../labels";
 
@@ -98,16 +99,16 @@ function ColorPicker({ colors, value, onChange }: { colors: string[]; value: str
   return (
     <div className="label-colors" role="radiogroup" aria-label="Colour">
       {colors.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={value === c}
-          aria-label={c}
-          title={c}
-          className={`label-swatch label-${c}${value === c ? " is-selected" : ""}`}
-          onClick={() => onChange(c)}
-        />
+        <Tip key={c} text={c}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={value === c}
+            aria-label={c}
+            className={`label-swatch label-${c}${value === c ? " is-selected" : ""}`}
+            onClick={() => onChange(c)}
+          />
+        </Tip>
       ))}
     </div>
   );

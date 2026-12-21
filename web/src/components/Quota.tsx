@@ -45,7 +45,6 @@ export function QuotaRulesEditor({
             onChange={(e) => update(i, { period: e.target.value as Period })}
             disabled={disabled || r.metric === "storage_mb"}
             aria-label="Period"
-            title={r.metric === "storage_mb" ? "Storage is a running total" : undefined}
           >
             {PERIODS.map((p) => (
               <option key={p.value} value={p.value}>

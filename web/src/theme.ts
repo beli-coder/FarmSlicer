@@ -6,6 +6,12 @@ import { useEffect, useState } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
 
+export const THEME_LABELS: Record<ThemeChoice, string> = {
+  system: "System theme",
+  light: "Light theme",
+  dark: "Dark theme",
+};
+
 const KEY = "farmslicer.theme";
 const CHANGED = "farmslicer:theme";
 

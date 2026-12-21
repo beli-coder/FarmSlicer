@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { errorText, localDateTime, useJson } from "../api";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { InfoTip } from "../components/Tip";
 
 interface Entry {
   id: number;
@@ -159,8 +160,10 @@ export default function AuditPage() {
           <tbody>
             {entries.map((e) => (
               <tr key={e.id}>
-                <td data-label="When" title={`${e.at} UTC`}>
-                  <time dateTime={utc(e.at)}>{localDateTime(e.at)}</time>
+                <td data-label="When">
+                  <InfoTip className="info-tip-text" text={`${e.at} UTC`}>
+                    <time dateTime={utc(e.at)}>{localDateTime(e.at)}</time>
+                  </InfoTip>
                 </td>
                 <td className="cell-title" data-label="Who">
                   {e.actor_name || "—"}
