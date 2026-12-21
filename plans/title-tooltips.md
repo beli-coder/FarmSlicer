@@ -39,8 +39,8 @@ The native number boxes, sliders, and selects in `ModelViewer.tsx`,
   touch elsewhere; no `[title]` left in the DOM; holding a button doesn't
   press it; TrayPicker's arrows skip trays that can't be picked
 - [x] Neon review of the texts and What's new (below)
-- [x] Rebased on a681cb4
-- [ ] Cameron's yes, then push
+- [x] Rebased on 1dd6828 (the viewer controls)
+- [x] Cameron's yes (2026-12-21), pushed to master
 
 ## Findings
 
