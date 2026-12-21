@@ -1797,7 +1797,8 @@ export default function ModelViewer({
           <div className="viewer-hint">
             {plateCount > 1 && `Plate ${active + 1} of ${plateCount} · `}
             {shown.length > 1 && `${shown.length} parts · `}
-            {shown.length === 0 ? "This plate is empty: add parts, or move a part here" : TOOL_HINTS[tool]}
+            {/* While painting, the paint panel says how. */}
+            {shown.length === 0 ? "This plate is empty: add parts, or move a part here" : !painting && TOOL_HINTS[tool]}
           </div>
           {error && <div className="viewer-hint viewer-hint-error">{error}</div>}
           {problemHere ? (

@@ -1190,6 +1190,10 @@ a.card:hover {
   font-size: 0.8rem;
 }
 
+.viewer-hint:empty {
+  display: none;
+}
+
 .viewer-hint-error {
   color: var(--error);
 }
