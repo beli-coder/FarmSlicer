@@ -5495,7 +5495,7 @@ a.btn-sm {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
-  right: 3.6rem;
+  right: 7.5rem; /* clear of the layer slider's label */
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -5593,8 +5593,11 @@ a.btn-sm {
   margin: 0;
 }
 
+/* As large as fits the screen under the page's header, with the controls and
+   the download row (18rem). On a short screen that is hardly larger, so there
+   up to 1280 px, as long as the player alone still fits (6rem: its controls). */
 .print-videos-wide {
-  max-width: 100%;
+  max-width: min(100%, max(960px, min(1280px, (100dvh - 6rem) * 16 / 9), (100dvh - 18rem) * 16 / 9));
 }
 
 .print-player {

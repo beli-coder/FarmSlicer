@@ -158,6 +158,10 @@ the recording.
       Chrome, live and recorded, 1280 and 390 px
 - [x] Gemini 4 Neon review of the player's and Compare's wording, and the
       README and changelog about them (2026-12-20)
+- [x] Deployed 2026-12-20 9:34 PM PST and tried there on that evening's
+      recordings: Compare lines up on an X1C and an H2D, and a live feed
+      plays. Found and fixed: "Larger" was taller than a 4K window, and the
+      layer label covered the "Camera view" button
 - [ ] After deploying: the player and Compare on a print that is still
       running, and an iPhone
 
