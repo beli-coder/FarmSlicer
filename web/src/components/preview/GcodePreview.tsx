@@ -12,6 +12,7 @@
 // toolpaths (absolute G-code coordinates) are shifted by the bed centre.
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -32,6 +33,8 @@ import { featureColors, featureOrder } from "./features";
 import { formatMegabytes as mb, formatSeconds } from "./format";
 import type { PrintProgress } from "./live";
 import { GAP, type CameraPose, type GcodeInfo, type ParsedGcode } from "./types";
+import { CheckField, Chips } from "../Choice";
+import { SliderField } from "../Fields";
 import { InfoTip } from "../Tip";
 
 export type { GcodeSource } from "./load";
@@ -268,6 +271,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
     else if (e.key === "ArrowLeft") setScrub(scrub - step);
     else return;
     e.preventDefault();
+    e.stopPropagation();
   };
 
   const at = scrub > topStart ? toolpaths.segmentAt(scrub - 1, topStart) : null;
@@ -344,14 +348,16 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
           <LayerSlider count={layers.count} bottom={range.bottom} top={range.top} onChange={setLayers} label={zLabel} />
         )}
         {topEnd > topStart && (
-          <div className="gp-scrub">
-            <input
-              type="range"
-              min={topStart}
-              max={topEnd}
-              value={scrub}
-              onChange={(e) => setScrub(Number(e.target.value))}
-              aria-label="Moves within the top layer"
+          // The view's own arrow keys here too (up and down change the layer),
+          // before the slider takes all four.
+          <div className="gp-scrub" onKeyDownCapture={key}>
+            <SliderField
+              label="Moves within the top layer"
+              min={0}
+              max={topEnd - topStart}
+              value={scrub - topStart}
+              // Drawn in the pointer's frame, as LayerSlider does.
+              onChange={(v) => flushSync(() => setScrub(topStart + v))}
             />
             <span className="gp-scrub-label">
               {scrub - topStart} / {topEnd - topStart}
@@ -382,28 +388,21 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
           onTravel={setTravel}
         />
         <section className="gp-options">
-          <label>
-            <input type="checkbox" checked={travel} onChange={(e) => setTravel(e.target.checked)} /> Travel moves
-          </label>
-          <label>
-            <input type="checkbox" checked={retractions} onChange={(e) => setRetractions(e.target.checked)} /> Retractions
-          </label>
-          <label>
-            <input type="checkbox" checked={dim} onChange={(e) => setDim(e.target.checked)} /> Dim layers below the top one
-          </label>
-          <label>
-            <input type="checkbox" checked={ghost} onChange={(e) => chooseGhost(e.target.checked)} />{" "}
+          <CheckField selected={travel} onChange={setTravel}>
+            Travel moves
+          </CheckField>
+          <CheckField selected={retractions} onChange={setRetractions}>
+            Retractions
+          </CheckField>
+          <CheckField selected={dim} onChange={setDim}>
+            Dim layers below the top one
+          </CheckField>
+          <CheckField selected={ghost} onChange={chooseGhost}>
             {live ? "Show what's still to print" : "Show the layers above, faintly"}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={mode === "lines"}
-              disabled={tooBig}
-              onChange={(e) => setForceLines(e.target.checked)}
-            />{" "}
+          </CheckField>
+          <CheckField selected={mode === "lines"} disabled={tooBig} onChange={setForceLines}>
             Lines instead of 3D {tooBig ? "(too big for 3D)" : "(faster)"}
-          </label>
+          </CheckField>
         </section>
         <Summary parsed={parsed} tools={tools} parseMs={parseMs} />
       </aside>
@@ -583,6 +582,20 @@ function Stats() {
 
 // ---- legend and summary -------------------------------------------------------------
 
+const COLOR_OPTIONS = COLOR_MODES.map((m) => ({ id: m.mode, label: m.label }));
+
+export function ColorModeChips({ value, onChange }: { value: ColorMode; onChange: (m: ColorMode) => void }) {
+  return (
+    <Chips
+      className="gp-color-mode"
+      label="Colour by"
+      value={value}
+      onChange={(m) => onChange(m as ColorMode)}
+      options={COLOR_OPTIONS}
+    />
+  );
+}
+
 interface LegendProps {
   parsed: ParsedGcode;
   colorMode: ColorMode;
@@ -619,16 +632,7 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, known
 
   return (
     <section className="gp-legend">
-      <label className="gp-color-mode">
-        Colour by{" "}
-        <select value={colorMode} onChange={(e) => onColorMode(e.target.value as ColorMode)}>
-          {COLOR_MODES.map((m) => (
-            <option key={m.mode} value={m.mode}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ColorModeChips value={colorMode} onChange={onColorMode} />
       {colorMode === "feature" && (
         <ul className="gp-legend-list">
           {featureOrder(info.features)

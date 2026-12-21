@@ -24,15 +24,16 @@ import { configDiff, firstLayerFrom, heightStops, layerAtZ, percentChange, type 
 import { useSliceGcode, type SliceGcode } from "../sliceGcode";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
-import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, unionRange, type ColorMode } from "./colors";
+import { RANGE_COLORS, gradientRange, toolColors, unionRange, type ColorMode } from "./colors";
 import FalseColorsToggle from "./FalseColorsToggle";
 import { formatSeconds } from "./format";
-import { GcodeLoading } from "./GcodePreview";
+import { ColorModeChips, GcodeLoading } from "./GcodePreview";
 import { useFalseColors } from "./useFalseColors";
 import { useGcode } from "./useGcode";
 import LayerSlider from "./LayerSlider";
 import { autoMode, Toolpaths, type RenderMode, type ViewRange } from "./scene";
 import type { ParsedGcode } from "./types";
+import { CheckField } from "../Choice";
 import { Tip } from "../Tip";
 
 export interface CompareSide {
@@ -243,16 +244,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
             </ul>
           ) : (
             <>
-              <label className="gp-color-mode">
-                Colour by{" "}
-                <select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)}>
-                  {COLOR_MODES.map((m) => (
-                    <option key={m.mode} value={m.mode}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ColorModeChips value={colorMode} onChange={setColorMode} />
               {colorMode === "tool" && <FalseColorsToggle on={falseColors} onChange={setFalseColors} />}
               {(colorMode === "speed" || colorMode === "layerTime") && (
                 <>
@@ -260,9 +252,9 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
                   <span className="hint">One scale for both</span>
                 </>
               )}
-              <label>
-                <input type="checkbox" checked={travel} onChange={(e) => setTravel(e.target.checked)} /> Travel moves
-              </label>
+              <CheckField selected={travel} onChange={setTravel}>
+                Travel moves
+              </CheckField>
             </>
           )}
           <button className="btn-sm" onClick={onClose}>

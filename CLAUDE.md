@@ -280,14 +280,24 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
 - `web/src/components/Choice.tsx` — the choice controls on React Aria
   (`react-aria-components`): `Chips` (a radio group drawn as `segmented`),
   `SelectField` (Select + ListBox, sections), `Choice` (chips for up to
-  4 short options, else a list), `CheckField` (a checkbox),
-  `ColorButton` (swatch → ColorPicker).
+  4 short options, else a list), `CheckField` (a checkbox), `ActionMenu`
+  (a button with a list of things to do), `ColorButton` (swatch →
+  ColorPicker). `dark` on a list opened from the 3D view: its popover is in
+  `<body>` and would take the page's theme.
   Use these, not native selects, colour inputs or `title=` tooltips;
   `rac-check` styles a React Aria Checkbox, `number-group` a NumberField
+- `web/src/components/Fields.tsx` — `NumberBox` (commits once per change:
+  Enter, leaving it, or letting go of an arrow key, so undo gets one step;
+  Escape puts the old number back; shown by `web/src/fieldNumber.ts`,
+  unit-tested), `TextBox`, `SliderField` (one value; the preview's
+  two-handled `LayerSlider` is its own). Their keys, and those of lists and
+  menus, never reach the 3D view's shortcuts (`takesKeys` in
+  ModelViewer.tsx). Plan: `plans/viewer-controls.md`
 - `web/src/components/Tip.tsx` — tooltips: `Tip` around a button (hover,
   focus, long press on touch; a disabled one stays focusable so its tip can
   say why), `InfoTip` for text that only explains itself. Never `title=`.
-  `SettingInput.tsx` (Quick Settings, the profile editor) +
+  `SettingInput.tsx` (Quick Settings, the profile editor; its
+  `SettingControl` alone for a model's own settings in the 3D view) +
   `web/src/settingValue.ts` (unit-tested): typed numbers aren't rounded to
   the setting's step, and "105%" stays a share
 - `web/src/components/Icon.tsx` — the app's icons (hand-drawn SVG paths,

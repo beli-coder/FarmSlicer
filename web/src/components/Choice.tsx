@@ -1,7 +1,8 @@
 // The app's choice controls, on React Aria (no native form controls):
 // `Chips` for a few short options, `SelectField` for a longer list (with
-// sections), `Choice` to pick between them, `CheckField` for on or off, and
-// `ColorButton`, a swatch that opens a colour picker.
+// sections), `Choice` to pick between them, `CheckField` for on or off,
+// `ActionMenu` for a list of things to do, and `ColorButton`, a swatch that
+// opens a colour picker. Numbers, text, and sliders are in Fields.tsx.
 
 import type { ReactNode } from "react";
 import {
@@ -23,6 +24,10 @@ import {
   ListBox,
   ListBoxItem,
   ListBoxSection,
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuTrigger,
   Popover,
   Radio,
   RadioGroup,
@@ -38,6 +43,8 @@ export interface ChoiceOption {
   label: string;
   /** A second line in the list (not shown on chips). */
   detail?: string;
+  /** A colour shown before the label in a list (a filament's). */
+  color?: string;
   disabled?: boolean;
 }
 
@@ -79,10 +86,16 @@ export function Chips({ label, ariaLabel, value, onChange, options, disabled, cl
   );
 }
 
+/** Lists open outside the 3D view, which is dark in both themes: `dark` keeps them so too. */
+const popoverClass = (dark?: boolean) => `select-popover${dark ? " dark-popover" : ""}`;
+
 function Item({ o }: { o: ChoiceOption }) {
   return (
     <ListBoxItem id={o.id} textValue={o.label} isDisabled={o.disabled} className="select-option">
-      <Text slot="label">{o.label}</Text>
+      <Text slot="label" className="select-option-label">
+        {o.color && <span className="filament-swatch" style={{ background: o.color }} aria-hidden="true" />}
+        {o.label}
+      </Text>
       {o.detail && (
         <Text slot="description" className="hint">
           {o.detail}
@@ -104,12 +117,15 @@ export function SelectField({
   className,
   placeholder,
   invalid,
+  dark,
 }: FieldProps & {
   options?: ChoiceOption[];
   sections?: ChoiceSection[];
   /** Shown while nothing is chosen (or the value isn't in the list). */
   placeholder?: string;
   invalid?: boolean;
+  /** Opened from the 3D view. */
+  dark?: boolean;
 }) {
   return (
     <Select
@@ -128,7 +144,7 @@ export function SelectField({
           {({ isPlaceholder, selectedText }) => (isPlaceholder ? (placeholder ?? "Choose…") : selectedText)}
         </SelectValue>
       </Button>
-      <Popover className="select-popover" placement="bottom start">
+      <Popover className={popoverClass(dark)} placement="bottom start">
         <ListBox className="select-list">
           {sections
             ? sections.map((s) => (
@@ -154,6 +170,51 @@ export function Choice(props: FieldProps & { options: ChoiceOption[]; chips?: nu
     <Chips {...props} />
   ) : (
     <SelectField {...props} />
+  );
+}
+
+/** A button that opens a list of things to do: nothing stays chosen. */
+export function ActionMenu({
+  label,
+  ariaLabel,
+  options,
+  sections,
+  onAction,
+  dark,
+}: {
+  /** On the button. */
+  label: string;
+  /** When the button alone doesn't say it all ("Merge with…"). */
+  ariaLabel?: string;
+  options?: ChoiceOption[];
+  sections?: ChoiceSection[];
+  onAction: (id: string) => void;
+  /** Opened from the 3D view. */
+  dark?: boolean;
+}) {
+  const item = (o: ChoiceOption) => (
+    <MenuItem key={o.id} id={o.id} textValue={o.label} isDisabled={o.disabled} className="select-option">
+      {o.label}
+    </MenuItem>
+  );
+  return (
+    <MenuTrigger>
+      <Button className="menu-button" aria-label={ariaLabel}>
+        {label}
+      </Button>
+      <Popover className={popoverClass(dark)} placement="bottom start" maxHeight={420}>
+        <Menu className="select-list" onAction={(id) => onAction(String(id))}>
+          {sections
+            ? sections.map((s) => (
+                <MenuSection key={s.title}>
+                  <Header className="target-list-header">{s.title}</Header>
+                  {s.options.map(item)}
+                </MenuSection>
+              ))
+            : (options ?? []).map(item)}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   );
 }
 

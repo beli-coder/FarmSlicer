@@ -5,7 +5,10 @@
 
 import { useMemo, useState } from "react";
 import settingsSchema from "../../data/settings-schema.json";
-import type { SettingDef } from "../SettingInput";
+import { ActionMenu, Chips, SelectField } from "../Choice";
+import { NumberBox, TextBox } from "../Fields";
+import { SettingControl, type SettingDef } from "../SettingInput";
+import { settingUnit } from "../../settingValue";
 import { makeVolume, objectBounds, VOLUME_SUBTYPE, type ModelObject, type Volume, type VolumeType } from "../../model/document";
 import { meshBounds, multiply, translation, scaling, type Mat4 } from "../../model/mesh";
 import { PRIMITIVES, primitive, type Primitive } from "../../model/primitives";
@@ -37,6 +40,9 @@ const TYPE_LABEL: Record<VolumeType, string> = {
   enforcer: "Support enforcer",
   blocker: "Support blocker",
 };
+
+const TYPE_OPTIONS = (Object.keys(VOLUME_SUBTYPE) as VolumeType[]).map((t) => ({ id: t, label: TYPE_LABEL[t] }));
+const SHAPE_OPTIONS = PRIMITIVES.map((p) => ({ id: p.kind, label: p.label }));
 
 export interface ObjectPanelProps {
   /** Every model on the plates, with how many copies. */
@@ -71,14 +77,20 @@ function FilamentPick({
 }) {
   return (
     <span className="object-filament">
-      <select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label}>
-        {allowDefault && <option value={0}>Model's</option>}
-        {Array.from({ length: Math.max(count, value) }, (_, i) => (
-          <option key={i} value={i + 1}>
-            {i + 1}
-          </option>
-        ))}
-      </select>
+      <SelectField
+        dark
+        ariaLabel={label}
+        value={String(value)}
+        onChange={(id) => Number(id) !== value && onChange(Number(id))}
+        options={[
+          ...(allowDefault ? [{ id: "0", label: "Model's" }] : []),
+          ...Array.from({ length: Math.max(count, value) }, (_, i) => ({
+            id: String(i + 1),
+            label: String(i + 1),
+            color: filamentColor(colors, i + 1),
+          })),
+        ]}
+      />
       {value > 0 && <span className="filament-swatch" style={{ background: filamentColor(colors, value) }} aria-hidden />}
     </span>
   );
@@ -92,49 +104,37 @@ function SettingsList({
   settings: Record<string, string>;
   onChange: (next: Record<string, string>, label: string) => void;
 }) {
-  const [adding, setAdding] = useState("");
   const set = Object.entries(settings);
+  const add = (key: string) => {
+    const def = OBJECT_SETTINGS.find((s) => s.key === key);
+    if (!def) return;
+    const start = def.type === "bool" ? "1" : def.type === "enum" ? (def.options?.[0] ?? "") : String(def.min ?? 0);
+    onChange({ ...settings, [def.key]: start }, `Set ${def.label}`);
+  };
   return (
     <div className="object-settings">
       {set.map(([key, value]) => {
         const def = schema.find((s) => s.key === key);
+        const label = def?.label ?? key;
+        const change = (next: string) => next !== value && onChange({ ...settings, [key]: next }, `Set ${label}`);
+        const unit = def && settingUnit(def, value);
         return (
           <div className="object-setting" key={key}>
-            <span>{def?.label ?? key}</span>
-            {def?.type === "bool" ? (
-              <input
-                type="checkbox"
-                checked={value === "1"}
-                onChange={(e) => onChange({ ...settings, [key]: e.target.checked ? "1" : "0" }, `Set ${def.label}`)}
-              />
-            ) : def?.type === "enum" ? (
-              <select value={value} onChange={(e) => onChange({ ...settings, [key]: e.target.value }, `Set ${def.label}`)}>
-                {(def.options ?? []).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+            <span>{label}</span>
+            {def ? (
+              <SettingControl setting={def} value={value} onChange={change} dark />
             ) : (
-              <input
-                type="text"
-                defaultValue={value}
-                onBlur={(e) => e.target.value !== value && onChange({ ...settings, [key]: e.target.value }, `Set ${def?.label ?? key}`)}
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                }}
-              />
+              <TextBox label={label} value={value} onCommit={change} />
             )}
-            {def?.unit && <span className="placement-unit">{def.unit}</span>}
+            {unit && <span className="placement-unit">{unit}</span>}
             <Tip text="Use the job's setting">
               <button
-                aria-label={`Unset ${def?.label ?? key}`}
+                aria-label={`Unset ${label}`}
                 className="btn-sm btn-ghost"
                 onClick={() => {
                   const next = { ...settings };
                   delete next[key];
-                  onChange(next, `Unset ${def?.label ?? key}`);
+                  onChange(next, `Unset ${label}`);
                 }}
               >
                 ×
@@ -143,52 +143,46 @@ function SettingsList({
           </div>
         );
       })}
-      <select
-        value={adding}
-        aria-label="Add a setting"
-        onChange={(e) => {
-          const def = OBJECT_SETTINGS.find((s) => s.key === e.target.value);
-          setAdding("");
-          if (!def) return;
-          const start = def.type === "bool" ? "1" : def.type === "enum" ? (def.options?.[0] ?? "") : String(def.min ?? 0);
-          onChange({ ...settings, [def.key]: start }, `Set ${def.label}`);
-        }}
-      >
-        <option value="">+ Setting…</option>
-        {[...new Set(OBJECT_SETTINGS.map((s) => s.category))].map((cat) => (
-          <optgroup key={cat} label={cat}>
-            {OBJECT_SETTINGS.filter((s) => s.category === cat && !(s.key in settings)).map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+      <ActionMenu
+        dark
+        label="Add a setting"
+        onAction={add}
+        sections={[...new Set(OBJECT_SETTINGS.map((s) => s.category))]
+          .map((cat) => ({
+            title: cat,
+            options: OBJECT_SETTINGS.filter((s) => s.category === cat && !(s.key in settings)).map((s) => ({
+              id: s.key,
+              label: s.label,
+            })),
+          }))
+          .filter((s) => s.options.length > 0)}
+      />
     </div>
   );
 }
 
-/** Numbers in a row that commit on Enter or blur. */
-function Vec3Field({ label, value, onCommit }: { label: string; value: [number, number, number]; onCommit: (v: [number, number, number]) => void }) {
+/** A size or a place, in mm. */
+function Vec3Field({
+  label,
+  value,
+  min,
+  onCommit,
+}: {
+  label: string;
+  value: [number, number, number];
+  min?: number;
+  onCommit: (v: [number, number, number]) => void;
+}) {
   return (
     <div className="placement-row">
       <span className="placement-label">{label}</span>
       {value.map((x, i) => (
-        <input
-          key={`${i}:${x.toFixed(2)}`}
-          className="object-number"
-          type="number"
-          step="any"
-          defaultValue={x.toFixed(2)}
-          aria-label={`${label} ${"XYZ"[i]}`}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          }}
-          onBlur={(e) => {
-            const n = Number(e.target.value);
-            if (!Number.isFinite(n) || Math.abs(n - x) < 1e-6) return;
+        <NumberBox
+          key={i}
+          label={`${label} ${"XYZ"[i]} (mm)`}
+          value={x}
+          min={min}
+          onCommit={(n) => {
             const next = [...value] as [number, number, number];
             next[i] = n;
             onCommit(next);
@@ -251,21 +245,15 @@ export default function ObjectPanel(props: ObjectPanelProps) {
 
           {object && (
             <div className="object-detail">
-              <label className="object-rename">
+              <div className="object-rename">
                 <span>Name</span>
-                <input
+                <TextBox
                   key={object.id}
-                  defaultValue={object.name}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                  }}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim();
-                    if (name && name !== object.name) edit("Rename", (o) => ({ ...o, name }));
-                  }}
+                  label="Name"
+                  value={object.name}
+                  onCommit={(name) => edit("Rename", (o) => ({ ...o, name }))}
                 />
-              </label>
+              </div>
 
               <div className="object-add">
                 <Tip text={pieces > 1 ? `Make each of its ${pieces} pieces a model of its own` : "The model is in one piece"}>
@@ -295,23 +283,18 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                   </button>
                 </Tip>
                 {models.length > 1 && (
-                  <select
-                    value=""
-                    aria-label="Merge another model into this one"
-                    onChange={(e) => {
-                      const other = models.find((m) => m.shape.object.id === e.target.value);
+                  <ActionMenu
+                    dark
+                    label="Merge with…"
+                    ariaLabel="Merge with another model"
+                    options={models
+                      .filter((m) => m.shape !== selected)
+                      .map((m) => ({ id: m.shape.object.id, label: m.shape.name }))}
+                    onAction={(id) => {
+                      const other = models.find((m) => m.shape.object.id === id);
                       if (other && selected) onMerge(selected, other.shape);
                     }}
-                  >
-                    <option value="">Merge with…</option>
-                    {models
-                      .filter((m) => m.shape !== selected)
-                      .map((m) => (
-                        <option key={m.shape.object.id} value={m.shape.object.id}>
-                          {m.shape.name}
-                        </option>
-                      ))}
-                  </select>
+                  />
                 )}
               </div>
 
@@ -354,20 +337,13 @@ export default function ObjectPanel(props: ObjectPanelProps) {
               </ul>
 
               <div className="object-add">
-                <select value={addType} onChange={(e) => setAddType(e.target.value as VolumeType)} aria-label="What to add">
-                  {(Object.keys(VOLUME_SUBTYPE) as VolumeType[]).map((t) => (
-                    <option key={t} value={t}>
-                      {TYPE_LABEL[t]}
-                    </option>
-                  ))}
-                </select>
-                <select value={addShape} onChange={(e) => setAddShape(e.target.value as Primitive)} aria-label="Its shape">
-                  {PRIMITIVES.map((p) => (
-                    <option key={p.kind} value={p.kind}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  dark
+                  ariaLabel="What to add"
+                  value={addType}
+                  onChange={(t) => setAddType(t as VolumeType)}
+                  options={TYPE_OPTIONS}
+                />
                 <button
                   className="btn-sm"
                   onClick={() =>
@@ -387,24 +363,27 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                   Add
                 </button>
               </div>
+              <Chips
+                ariaLabel="Its shape"
+                value={addShape}
+                onChange={(k) => setAddShape(k as Primitive)}
+                options={SHAPE_OPTIONS}
+              />
 
               {volume && (
                 <div className="object-volume">
                   <div className="object-section-title">{volume.name || TYPE_LABEL[volume.type]}</div>
-                  <label className="object-rename">
+                  <div className="object-rename">
                     <span>Type</span>
-                    <select
+                    <SelectField
+                      dark
+                      ariaLabel="Type"
                       value={volume.type}
                       disabled={volume.type === "part" && partCount <= 1}
-                      onChange={(e) => editVolume("Change type", (v) => ({ ...v, type: e.target.value as VolumeType }))}
-                    >
-                      {(Object.keys(VOLUME_SUBTYPE) as VolumeType[]).map((t) => (
-                        <option key={t} value={t}>
-                          {TYPE_LABEL[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      onChange={(t) => t !== volume.type && editVolume("Change type", (v) => ({ ...v, type: t as VolumeType }))}
+                      options={TYPE_OPTIONS}
+                    />
+                  </div>
                   {(() => {
                     const { center, size } = volumeBox(volume);
                     const move = (to: [number, number, number]) =>
@@ -425,7 +404,7 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                     return (
                       <>
                         <Vec3Field label="Centre" value={center} onCommit={move} />
-                        <Vec3Field label="Size" value={size} onCommit={resize} />
+                        <Vec3Field label="Size" value={size} min={0} onCommit={resize} />
                       </>
                     );
                   })()}

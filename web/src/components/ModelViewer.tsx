@@ -36,6 +36,8 @@ import { bestOrientation } from "../model/orient";
 import { DEFAULT_PAINT, PAINT_TOOLS, type PaintSettings } from "./viewer/paintSettings";
 import { ENFORCER, type PaintKind } from "../model/paint";
 import type { PaintChange } from "./viewer/history";
+import { ActionMenu, CheckField } from "./Choice";
+import { NumberBox } from "./Fields";
 import { Tip } from "./Tip";
 
 export type { Fit } from "./viewer/part";
@@ -364,50 +366,16 @@ function Scene({
   );
 }
 
-/** A number input that shows `value` until edited, then commits on Enter or blur. */
-function NumberField({
-  value,
-  digits,
-  disabled,
-  onCommit,
-  label,
-}: {
-  value: number;
-  digits: number;
-  disabled?: boolean;
-  onCommit: (v: number) => void;
-  label: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (Object.is(Math.round(value * 10 ** digits), -0) ? 0 : value).toFixed(digits);
-  const commit = () => {
-    if (draft === null) return;
-    const v = Number(draft);
-    setDraft(null);
-    if (draft.trim() !== "" && Number.isFinite(v)) onCommit(v);
-  };
-  return (
-    <label className="placement-field">
-      <span>{label}</span>
-      <input
-        type="number"
-        step="any"
-        value={shown}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setDraft(null);
-            (e.target as HTMLInputElement).blur();
-          }
-          // Keep the viewer's tool keys out of the field.
-          e.stopPropagation();
-        }}
-      />
-    </label>
-  );
+const EDITS_TEXT = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea';
+/** Controls with keys of their own. Lists and menus open outside the viewer, but their keys get here too. */
+const TAKES_KEYS = 'input, textarea, select, [role="listbox"], [role="menu"], [role="dialog"], [aria-haspopup="listbox"]';
+
+/** Is this key for the control it's pressed in, not for the viewer? */
+function takesKeys(e: KeyboardEvent): boolean {
+  if (!(e.target instanceof Element) || !e.target.closest(TAKES_KEYS)) return false;
+  // Undo right after using a list, a box, or a slider; in a text field it's the field's.
+  const undoes = (e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key);
+  return !undoes || e.target.matches(EDITS_TEXT);
 }
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
@@ -1450,12 +1418,7 @@ export default function ModelViewer({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
-      )
-        return;
+      if (takesKeys(e)) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
         e.preventDefault();
@@ -1657,7 +1620,14 @@ export default function ModelViewer({
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      onPointerDownCapture={startBoxSelect}
+      onPointerDownCapture={(e) => {
+        // What's being typed is for the part selected now, not for one this
+        // click selects: the field commits before the view sees the click.
+        const field = document.activeElement;
+        if (e.target instanceof HTMLCanvasElement && field instanceof HTMLInputElement && e.currentTarget.contains(field))
+          field.blur();
+        startBoxSelect(e);
+      }}
     >
       {selectBox && (
         <div
@@ -1807,24 +1777,16 @@ export default function ModelViewer({
               </button>
             </Tip>
             {selected && (plateCount > 1 || shown.length > 1) && (
-              <select
-                className="plate-move"
-                value=""
-                aria-label="Move the selected parts to another plate"
-                onChange={(e) => moveToPlate(Number(e.target.value))}
-              >
-                <option value="" disabled>
-                  Move to…
-                </option>
-                {status.plates.map((_, i) =>
-                  i === active ? null : (
-                    <option key={i} value={i}>
-                      Plate {i + 1}
-                    </option>
-                  ),
-                )}
-                <option value={plateCount}>A new plate</option>
-              </select>
+              <ActionMenu
+                dark
+                label="Move to…"
+                ariaLabel="Move to another plate"
+                onAction={(id) => moveToPlate(Number(id))}
+                options={[
+                  ...status.plates.map((_, i) => ({ id: String(i), label: `Plate ${i + 1}` })).filter((_, i) => i !== active),
+                  { id: String(plateCount), label: "A new plate" },
+                ]}
+              />
             )}
             {plateCount > 1 && (
               <button onClick={deletePlate}>
@@ -1917,8 +1879,8 @@ export default function ModelViewer({
               <>
                 <div className="placement-row">
                   <span className="placement-label">Position</span>
-                  <NumberField label="X" value={mid.x + shape.center.x} digits={2} onCommit={(v) => setGroupPosition(0, v)} />
-                  <NumberField label="Y" value={mid.y + shape.center.y} digits={2} onCommit={(v) => setGroupPosition(1, v)} />
+                  <NumberBox axis="X" label="Position X (mm)" value={mid.x + shape.center.x} onCommit={(v) => setGroupPosition(0, v)} />
+                  <NumberBox axis="Y" label="Position Y (mm)" value={mid.y + shape.center.y} onCommit={(v) => setGroupPosition(1, v)} />
                   <span className="placement-unit">mm</span>
                 </div>
                 <div className="placement-row">
@@ -1958,16 +1920,17 @@ export default function ModelViewer({
           )}
           <div className="placement-row">
             <span className="placement-label">Position</span>
-            <NumberField label="X" value={selected.center.x + shape.center.x} digits={2} onCommit={(v) => setPosition(0, v)} />
-            <NumberField label="Y" value={selected.center.y + shape.center.y} digits={2} onCommit={(v) => setPosition(1, v)} />
+            <NumberBox axis="X" label="Position X (mm)" value={selected.center.x + shape.center.x} onCommit={(v) => setPosition(0, v)} />
+            <NumberBox axis="Y" label="Position Y (mm)" value={selected.center.y + shape.center.y} onCommit={(v) => setPosition(1, v)} />
             <span className="placement-unit">mm</span>
           </div>
           <div className="placement-row">
             <span className="placement-label">Rotation</span>
             {(["x", "y", "z"] as const).map((a) => (
-              <NumberField
+              <NumberBox
                 key={a}
-                label={a.toUpperCase()}
+                axis={a.toUpperCase()}
+                label={`Rotation ${a.toUpperCase()} (°)`}
                 value={THREE.MathUtils.radToDeg(euler[a])}
                 digits={1}
                 onCommit={(v) => setEuler(a, v)}
@@ -1978,24 +1941,33 @@ export default function ModelViewer({
           <div className="placement-row">
             <span className="placement-label">Scale</span>
             {([0, 1, 2] as const).map((a) => (
-              <NumberField
+              <NumberBox
                 key={a}
-                label={"XYZ"[a]}
+                axis={"XYZ"[a]}
+                label={`Scale ${"XYZ"[a]} (%)`}
                 value={Math.abs(selected.scale.getComponent(a)) * 100}
                 digits={1}
+                min={0}
                 onCommit={(v) => setScale(a, v / 100)}
               />
             ))}
             <span className="placement-unit">%</span>
-            <label className="placement-check">
-              <input type="checkbox" checked={uniformScale} onChange={(e) => setUniformScale(e.target.checked)} />
+            <CheckField selected={uniformScale} onChange={setUniformScale}>
               Uniform
-            </label>
+            </CheckField>
           </div>
           <div className="placement-row">
             <span className="placement-label">Size</span>
             {([0, 1, 2] as const).map((a) => (
-              <NumberField key={a} label={"XYZ"[a]} value={sizeMm.getComponent(a)} digits={1} onCommit={(v) => setSize(a, v)} />
+              <NumberBox
+                key={a}
+                axis={"XYZ"[a]}
+                label={`Size ${"XYZ"[a]} (mm)`}
+                value={sizeMm.getComponent(a)}
+                digits={1}
+                min={0}
+                onCommit={(v) => setSize(a, v)}
+              />
             ))}
             <span className="placement-unit">mm</span>
           </div>

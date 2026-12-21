@@ -14,6 +14,11 @@ export interface NumberSetting {
  *  (a line width of "105%"). */
 export const isPercent = (s: NumberSetting, current: string) => s.type === "percent" || current.trim().endsWith("%");
 
+/** A size given as a share ("105%"): its limits in mm don't apply. */
+export const isShare = (s: NumberSetting, value: string) => s.type !== "percent" && isPercent(s, value);
+
+export const settingUnit = (s: NumberSetting, value: string) => (isPercent(s, value) ? "%" : s.unit);
+
 /** The number in a setting's value; NaN when there's none. */
 export const settingNumber = (value: string) => {
   const text = value.replace("%", "").trim();
@@ -24,7 +29,7 @@ export const settingNumber = (value: string) => {
 export function settingValue(s: NumberSetting, current: string, n: number): string {
   // A share stays one, unless the number only makes sense as a length
   // (0.42 in place of "105%").
-  if (s.type !== "percent" && isPercent(s, current) && !(s.unit === "mm" && s.max !== undefined && n <= s.max))
+  if (isShare(s, current) && !(s.unit === "mm" && s.max !== undefined && n <= s.max))
     return `${Math.max(0, n)}%`;
   const within = Math.min(s.max ?? Infinity, Math.max(s.min ?? -Infinity, n));
   return s.type === "percent" ? `${within}%` : String(within);

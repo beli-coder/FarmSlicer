@@ -1,6 +1,6 @@
-import { Group, Input, NumberField } from "react-aria-components";
-import { isPercent, sameValue, settingNumber, settingValue, stepFor } from "../settingValue";
+import { isShare, sameValue, settingNumber, settingUnit, settingValue } from "../settingValue";
 import { CheckField, SelectField } from "./Choice";
+import { NumberBox } from "./Fields";
 import { Tip } from "./Tip";
 
 interface SettingDef {
@@ -23,9 +23,6 @@ interface Props {
   onChange: (key: string, value: string | undefined) => void;
 }
 
-const NUMBER_FORMAT = { useGrouping: false, maximumFractionDigits: 6 } as const;
-const WHOLE_FORMAT = { useGrouping: false, maximumFractionDigits: 0 } as const;
-
 function parseOrcaValue(raw: unknown): string {
   if (raw === undefined || raw === null) return "";
   if (typeof raw !== "string") {
@@ -43,60 +40,70 @@ function parseOrcaValue(raw: unknown): string {
   return raw;
 }
 
+/** One setting's control: a box, a list, or a number. */
+export function SettingControl({
+  setting,
+  value,
+  onChange,
+  onClear,
+  dark,
+}: {
+  setting: SettingDef;
+  value: string;
+  onChange: (value: string) => void;
+  /** A number was emptied (without this, the old one comes back). */
+  onClear?: () => void;
+  /** In the 3D view, dark in both themes. */
+  dark?: boolean;
+}) {
+  if (setting.type === "bool") {
+    const on = value === "1" || value === "true";
+    return (
+      <CheckField ariaLabel={setting.label} selected={on} onChange={(v) => onChange(v ? "1" : "0")}>
+        {on ? "On" : "Off"}
+      </CheckField>
+    );
+  }
+  if (setting.type === "enum") {
+    const options = setting.options ?? [];
+    // A profile can have a value this list doesn't know: show it anyway.
+    const all = value && !options.includes(value) ? [...options, value] : options;
+    return (
+      <SelectField
+        ariaLabel={setting.label}
+        value={value}
+        onChange={onChange}
+        options={all.map((o) => ({ id: o, label: o }))}
+        dark={dark}
+      />
+    );
+  }
+  const unit = settingUnit(setting, value);
+  return (
+    <NumberBox
+      className="setting-number"
+      label={unit ? `${setting.label} (${unit})` : setting.label}
+      value={settingNumber(value)}
+      digits={6}
+      // As typed; `settingValue` keeps it in range.
+      onCommit={(v) => onChange(settingValue(setting, value, v))}
+      onClear={onClear}
+      step={setting.step ?? 1}
+      whole={setting.type === "int"}
+      min={setting.min}
+      max={isShare(setting, value) ? undefined : setting.max}
+    />
+  );
+}
+
 export default function SettingInput({ setting, defaultValue, value, onChange }: Props) {
   const profileValue = parseOrcaValue(defaultValue);
   const resolved = value ?? profileValue;
   const isOverridden = value !== undefined;
-  const on = resolved === "1" || resolved === "true";
-  // A size given as a share ("105%"): its limits in mm don't apply.
-  const share = setting.type !== "percent" && isPercent(setting, resolved);
-  const unit = share || setting.type === "percent" ? "%" : setting.unit;
+  const unit = settingUnit(setting, resolved);
 
   const handleChange = (next: string) => onChange(setting.key, sameValue(next, profileValue) ? undefined : next);
   const reset = () => onChange(setting.key, undefined);
-
-  let control;
-  if (setting.type === "bool") {
-    control = (
-      <CheckField ariaLabel={setting.label} selected={on} onChange={(v) => handleChange(v ? "1" : "0")}>
-        {on ? "On" : "Off"}
-      </CheckField>
-    );
-  } else if (setting.type === "enum") {
-    const options = setting.options ?? [];
-    // A profile can have a value this list doesn't know: show it anyway.
-    const all = resolved && !options.includes(resolved) ? [...options, resolved] : options;
-    control = (
-      <SelectField
-        ariaLabel={setting.label}
-        value={resolved}
-        onChange={handleChange}
-        options={all.map((o) => ({ id: o, label: o }))}
-      />
-    );
-  } else {
-    const n = settingNumber(resolved);
-    control = (
-      <NumberField
-        className="number-field setting-number"
-        aria-label={unit ? `${setting.label} (${unit})` : setting.label}
-        value={n}
-        // Nothing typed: back to the profile's.
-        onChange={(v) => (Number.isFinite(v) ? handleChange(settingValue(setting, resolved, v)) : reset())}
-        // As typed ("snap" would round it to a step); `settingValue` keeps it in range.
-        commitBehavior="validate"
-        validationBehavior="aria"
-        step={stepFor(setting, n)}
-        minValue={setting.min}
-        maxValue={share ? undefined : setting.max}
-        formatOptions={setting.type === "int" ? WHOLE_FORMAT : NUMBER_FORMAT}
-      >
-        <Group className="number-group">
-          <Input />
-        </Group>
-      </NumberField>
-    );
-  }
 
   return (
     <div className={`override-row${isOverridden ? " setting-modified" : ""}`}>
@@ -105,7 +112,8 @@ export default function SettingInput({ setting, defaultValue, value, onChange }:
         {unit && <span className="setting-unit">{unit}</span>}
       </div>
       <div className="setting-control">
-        {control}
+        {/* Nothing typed: back to the profile's. */}
+        <SettingControl setting={setting} value={resolved} onChange={handleChange} onClear={reset} />
         {isOverridden && (
           <Tip text="Reset to the profile's value">
             <button type="button" className="btn-reset" onClick={reset} aria-label={`Reset ${setting.label}`}>

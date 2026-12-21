@@ -16,6 +16,7 @@ import { BLOCKER, ENFORCER, PaintLayer, type Cursor, type PaintKind } from "../.
 import type { PaintChange } from "./history";
 import type { Brush, PaintSettings } from "./paintSettings";
 import { filamentColor, meshInfo, type Part } from "./part";
+import { SliderField } from "../Fields";
 import { Tip } from "../Tip";
 
 const BRUSHES: { brush: Brush; label: string; title: string; kinds?: PaintKind[] }[] = [
@@ -39,6 +40,9 @@ function alternate(kind: PaintKind, state: number): number {
   if ((kind === "supports" || kind === "seam") && state === ENFORCER) return BLOCKER;
   return 0;
 }
+
+const MM = { style: "unit", unit: "millimeter" } as const;
+const DEGREES = { style: "unit", unit: "degree" } as const;
 
 /** The paint panel: what to paint, with which brush. */
 export function PaintControls({
@@ -102,39 +106,40 @@ export function PaintControls({
         </div>
       </div>
       {(settings.brush === "circle" || settings.brush === "sphere" || settings.brush === "triangle" || settings.brush === "height") && (
-        <label className="placement-row">
+        <div className="placement-row">
           <span className="placement-label">{settings.brush === "height" ? "Band" : "Size"}</span>
-          <input
-            type="range"
+          <SliderField
+            label={settings.brush === "height" ? "Band" : "Size"}
             min={0.2}
             max={30}
             step={0.1}
             value={settings.radius}
-            onChange={(e) => set({ radius: Number(e.target.value) })}
+            format={MM}
+            onChange={(radius) => set({ radius })}
           />
           <span className="placement-unit">{settings.radius.toFixed(1)} mm</span>
-        </label>
+        </div>
       )}
       {(settings.brush === "smart" || settings.brush === "bucket") && (
-        <label className="placement-row">
+        <div className="placement-row">
           <span className="placement-label">Angle</span>
-          <input type="range" min={1} max={90} step={1} value={settings.angle} onChange={(e) => set({ angle: Number(e.target.value) })} />
+          <SliderField label="Angle" min={1} max={90} value={settings.angle} format={DEGREES} onChange={(angle) => set({ angle })} />
           <span className="placement-unit">{settings.angle}°</span>
-        </label>
+        </div>
       )}
       {kind === "supports" && (
-        <label className="placement-row">
+        <div className="placement-row">
           <span className="placement-label">Faces</span>
-          <input
-            type="range"
+          <SliderField
+            label="Only faces overhanging at least"
             min={0}
             max={89}
-            step={1}
             value={settings.overhangDeg}
-            onChange={(e) => set({ overhangDeg: Number(e.target.value) })}
+            format={DEGREES}
+            onChange={(overhangDeg) => set({ overhangDeg })}
           />
           <span className="placement-unit">{settings.overhangDeg ? `overhanging ${settings.overhangDeg}°+` : "any"}</span>
-        </label>
+        </div>
       )}
       <div className="placement-row paint-hint">
         {settings.brush === "smart" || settings.brush === "bucket" ? "Click a face" : "Drag on the part"} ·{" "}

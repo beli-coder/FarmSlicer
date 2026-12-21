@@ -300,7 +300,8 @@ select option {
 .cmp-pane,
 .slice-result-waiting,
 .print-player,
-.camera-view {
+.camera-view,
+.dark-popover {
   color-scheme: dark;
   --bg-surface: #131823;
   --bg-card: #19202d;
@@ -1161,13 +1162,6 @@ a.card:hover {
   color: var(--error);
 }
 
-.plate-tabs .plate-move {
-  width: auto;
-  margin: 0 2px;
-  padding: 0.25rem 0.4rem;
-  font-size: 0.8rem;
-}
-
 .viewer-hint {
   font-size: 0.75rem;
   color: var(--text-dim);
@@ -1254,48 +1248,64 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.placement-field {
+/* Fields in the 3D view's panels: small, for the plate's sake. */
+.placement-panel .number-field,
+.object-panel .number-field {
+  width: 4.6rem;
+}
+
+.placement-panel .number-axis {
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  margin: 0;
+  width: auto;
 }
 
-.placement-field span {
+.placement-panel .number-axis .number-group {
+  width: 4.6rem;
+}
+
+.number-axis-name {
   font-weight: 600;
   color: var(--text-dim);
 }
 
-.placement-field input {
-  width: 4.6rem;
-  padding: 0.15rem 0.3rem;
+.placement-panel input,
+.object-panel input {
+  padding: 0.15rem 0.35rem;
   font-size: 0.8rem;
-  margin: 0;
+  text-align: left;
+}
+
+.placement-panel .rac-check,
+.object-panel .rac-check {
+  gap: 0.35rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.object-panel .select-field {
+  flex: 1 1 0;
+}
+
+.object-panel .select-button,
+.object-panel .menu-button {
+  min-height: 1.6rem;
+  padding: 0.1rem 1.4rem 0.1rem 0.4rem;
+  background-position: right 0.3rem center;
+  background-size: 12px;
+  font-size: 0.78rem;
+}
+
+.object-panel .segmented.chips .chip {
+  min-height: 1.5rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.78rem;
 }
 
 .placement-unit,
 .placement-size {
   color: var(--text-dim);
-}
-
-.placement-check {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin: 0;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.placement-check input {
-  margin: 0;
-}
-
-.filament-select {
-  width: 4.6rem;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
 }
 
 /* Paint panel (in the placement panel's place while painting). Leaves
@@ -1321,10 +1331,9 @@ a.card:hover {
   color: var(--accent);
 }
 
-.paint-panel input[type="range"] {
+.paint-panel .slider-field {
   flex: 1 1 auto;
   min-width: 6rem;
-  margin: 0;
 }
 
 .paint-hint {
@@ -1413,15 +1422,6 @@ a.card:hover {
   gap: 0.25rem;
 }
 
-.object-filament select,
-.object-add select,
-.object-settings select,
-.object-rename select {
-  padding: 0.1rem 0.25rem;
-  font-size: 0.78rem;
-  margin: 0;
-}
-
 .object-detail {
   display: flex;
   flex-direction: column;
@@ -1443,29 +1443,20 @@ a.card:hover {
   margin: 0;
 }
 
-.object-rename span {
+.object-rename > span {
   width: 3rem;
   color: var(--text-dim);
 }
 
-.object-rename input,
-.object-rename select {
+.object-rename .text-field {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
 }
 
 .object-add {
   display: flex;
   gap: 0.3rem;
   align-items: center;
-}
-
-.object-add select {
-  flex: 1 1 0;
-  min-width: 0;
 }
 
 .object-settings {
@@ -1488,12 +1479,18 @@ a.card:hover {
   white-space: nowrap;
 }
 
-.object-setting input[type="text"],
-.object-number {
-  width: 4.2rem;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
+.object-setting .text-field {
+  width: 4.6rem;
+}
+
+.object-settings .menu-button {
+  align-self: flex-start;
+}
+
+.object-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .object-volume .placement-label {
@@ -1506,6 +1503,12 @@ a.card:hover {
     left: 0.5rem;
     width: auto;
     max-height: 50%;
+  }
+
+  /* In the corner, clear of the placement panel's fields. */
+  .object-panel.collapsed {
+    left: auto;
+    padding: 0.2rem;
   }
 }
 
@@ -1707,21 +1710,42 @@ a.card:hover {
 @media (max-width: 800px) {
   .placement-panel {
     right: 0.5rem;
+    max-width: none;
+    max-height: 60%;
+    overflow-y: auto;
+  }
+
+  /* Its end scrolls clear of the folded object panel. */
+  .paint-panel {
+    padding-bottom: 3rem;
+  }
+
+  .placement-panel .placement-row {
+    gap: 0.25rem;
   }
 
   .placement-label {
-    width: 3.6rem;
+    width: 3rem;
     flex-shrink: 0;
   }
 
-  .placement-field {
+  /* "Uniform" goes under the scale: beside it there's no room for "100". */
+  .placement-row:has(.number-axis + .placement-unit + .rac-check) {
+    flex-wrap: wrap;
+  }
+
+  .placement-row .number-axis ~ .rac-check {
+    flex-basis: 100%;
+    margin-left: 3.25rem;
+  }
+
+  .placement-panel .number-axis {
     flex: 1 1 0;
     min-width: 0;
   }
 
-  .placement-field input {
+  .placement-panel .number-axis .number-group {
     width: 100%;
-    min-width: 0;
   }
 
   /* One row per toolbar, scrolled sideways, so the plate keeps the room. */
@@ -1747,6 +1771,26 @@ a.card:hover {
 
   .viewer-toolbar button {
     padding: 0.55rem 0.75rem;
+  }
+}
+
+@media (max-width: 800px), (pointer: coarse) {
+  .placement-panel input,
+  .object-panel input {
+    min-height: 2.1rem;
+    padding-inline: 0.2rem;
+    font-size: 16px;
+  }
+
+  .object-panel .select-button,
+  .object-panel .menu-button,
+  .object-panel .segmented.chips .chip {
+    min-height: 2.1rem;
+    font-size: 0.85rem;
+  }
+
+  .slider-track {
+    height: 2.1rem;
   }
 }
 
@@ -6110,11 +6154,6 @@ a.btn-sm {
   background: rgba(13, 17, 23, 0.8);
 }
 
-.gp-scrub input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
-}
-
 .gp-scrub-label {
   font-size: 0.75rem;
   color: var(--text-dim);
@@ -6143,22 +6182,18 @@ a.btn-sm {
 }
 
 .gp-color-mode {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   margin-bottom: 0.5rem;
-  color: var(--text-dim);
 }
 
-.gp-color-mode select {
-  flex: 1;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.3rem;
-  font-size: 0.85rem;
+/* Two by two: four don't fit the panel in one row. */
+.gp-color-mode .segmented.chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: stretch;
+}
+
+.gp-color-mode .chip {
+  justify-content: center;
 }
 
 .gp-legend-list {
@@ -6248,13 +6283,6 @@ a.btn-sm {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-}
-
-.gp-options label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
 }
 
 .gp-summary h4 {
@@ -7639,6 +7667,83 @@ select.select-sm {
 .select-option[data-disabled] {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.select-option-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A button that opens a list of things to do. */
+.menu-button {
+  min-height: 2.25rem;
+  padding: 0.3rem 1.8rem 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card) var(--chevron) no-repeat right 0.5rem center / 14px;
+  color: var(--text);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.viewer-toolbar .menu-button {
+  min-height: 0;
+  padding-right: 1.6rem;
+  border: none;
+  background: transparent var(--chevron) no-repeat right 0.4rem center / 12px;
+}
+
+/* A slider: drawn like the preview's layer slider. The padding is for
+   fingers, and keeps the handle inside at either end. */
+.slider-field {
+  min-width: 0;
+}
+
+.slider-track {
+  height: 1.5rem;
+  margin: 0 9px;
+  cursor: pointer;
+}
+
+/* (React Aria makes the fill as tall as the track.) */
+.slider-track::before,
+.slider-fill::before {
+  position: absolute;
+  inset: calc(50% - 3px) 0;
+  border-radius: 3px;
+  background: var(--accent);
+  content: "";
+}
+
+.slider-track::before {
+  inset-inline: -9px;
+  background: var(--border-strong);
+}
+
+.slider-thumb {
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* A bigger target than it looks. */
+.slider-thumb::after {
+  position: absolute;
+  inset: -12px;
+  content: "";
+}
+
+.slider-thumb[data-focus-visible] {
+  box-shadow: var(--ring);
 }
 
 /* Number and text fields: the app's field look on React Aria's input. */
