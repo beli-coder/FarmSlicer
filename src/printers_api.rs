@@ -8,9 +8,10 @@
 
 use std::convert::Infallible;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use axum::http::StatusCode;
@@ -24,7 +25,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::permissions::Cap;
 use crate::auth::{self, CurrentUser};
-use crate::camera::{CameraKind, CameraSource, Frame};
+use crate::camera::{CameraKind, CameraSource, Frame, PreviewPriority, Subscription, ViewerMode};
 use crate::db::Printer;
 use crate::groups::{Tree, Viewer};
 use crate::printer::{Protocol, protocol_of};
@@ -193,6 +194,7 @@ async fn update_printer(
             trimmed(&body.nozzle_priority).as_deref(),
         )
         .ok_or_else(not_found)?;
+    state.cameras.invalidate(&id);
     resync(&state);
     let (tree, viewer) = crate::groups_api::context(&state, &user);
     Ok(Json(view(&state, &printer, &tree, &viewer)))
@@ -285,6 +287,7 @@ async fn delete_printer(
     if !state.db.delete_printer(&id) {
         return Err(not_found());
     }
+    state.cameras.invalidate(&id);
     resync(&state);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -355,23 +358,66 @@ async fn camera_kind(state: &AppState, p: &Printer) -> Result<CameraKind, String
     }
 }
 
-/// `GET /api/printers/{id}/camera` (WebSocket): the live camera. First a
-/// text message `{"type":"hello","kind":"h264"|"jpeg"}`; then, for H.264, a
-/// text `{"type":"h264-init",codec,description(base64 avcC),width,height}`
-/// and binary access units `[key u8][timestamp µs i64 LE][AVC data]`; for
-/// JPEG, binary JPEG frames. `{"type":"error",message}` ends the stream
-/// (also when the printer has no camera FarmSlicer can show).
+#[derive(Deserialize, Default)]
+struct CameraQuery {
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    priority: Option<String>,
+}
+
+impl CameraQuery {
+    fn viewer_mode(&self) -> ViewerMode {
+        if self.mode.as_deref() == Some("preview") {
+            let priority = match self.priority.as_deref() {
+                Some("idle") => PreviewPriority::Idle,
+                _ => PreviewPriority::Active,
+            };
+            ViewerMode::Preview(priority)
+        } else {
+            ViewerMode::Live
+        }
+    }
+}
+
+enum CameraTarget {
+    Existing(Subscription),
+    Start(CameraSource),
+}
+
+/// `GET /api/printers/{id}/camera` (WebSocket): the live camera, or an
+/// adaptive low-fps preview (`?mode=preview&priority=active|idle`). First a
+/// text message `{"type":"hello","kind":"h264"|"jpeg"}` (preview adds
+/// `"mode":"preview"` and sends `{"type":"rate","fps":...}` updates); then,
+/// for H.264, a text `{"type":"h264-init",codec,description(base64 avcC),width,height}`
+/// and binary access units `[key u8][timestamp µs i64 LE][AVC data]` (preview
+/// sends keyframes only); for JPEG, binary JPEG frames. `{"type":"error",message}`
+/// ends the stream (also when the printer has no camera FarmSlicer can show).
 async fn camera(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(query): Query<CameraQuery>,
     ws: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let p = state.db.get_printer(&id).ok_or_else(not_found)?;
-    let kind = camera_kind(&state, &p).await;
+    let mode = query.viewer_mode();
+    let target = if let Some(sub) = state.cameras.subscribe_existing(&p.id, mode) {
+        Ok(CameraTarget::Existing(sub))
+    } else {
+        camera_kind(&state, &p)
+            .await
+            .map(|kind| CameraTarget::Start(CameraSource { printer_id: p.id, name: p.name, kind }))
+    };
     Ok(ws
         .on_upgrade(move |mut socket| async move {
-            match kind {
-                Ok(kind) => serve_camera(state, CameraSource { printer_id: p.id, name: p.name, kind }, socket).await,
+            match target {
+                Ok(target) => {
+                    let sub = match target {
+                        CameraTarget::Existing(sub) => sub,
+                        CameraTarget::Start(source) => state.cameras.watch(source, mode),
+                    };
+                    serve_camera(sub, mode, socket).await;
+                }
                 Err(message) => {
                     let _ = socket.send(text(json!({"type": "error", "message": message}))).await;
                     let _ = socket.send(Message::Close(None)).await;
@@ -407,12 +453,18 @@ fn encode(frame: &Frame) -> Message {
     }
 }
 
-async fn serve_camera(state: Arc<AppState>, source: CameraSource, mut socket: WebSocket) {
-    let kind = source.kind.browser_kind();
-    if socket.send(text(json!({"type": "hello", "kind": kind}))).await.is_err() {
+async fn serve_camera(mut sub: Subscription, mode: ViewerMode, mut socket: WebSocket) {
+    match mode {
+        ViewerMode::Live => serve_camera_live(&mut sub, &mut socket).await,
+        ViewerMode::Preview(_) => serve_camera_preview(&mut sub, &mut socket).await,
+    }
+    let _ = socket.send(Message::Close(None)).await;
+}
+
+async fn serve_camera_live(sub: &mut Subscription, socket: &mut WebSocket) {
+    if socket.send(text(json!({"type": "hello", "kind": sub.browser_kind}))).await.is_err() {
         return;
     }
-    let mut sub = state.cameras.watch(source);
     for frame in &sub.backlog {
         if socket.send(encode(frame)).await.is_err() {
             return;
@@ -434,8 +486,8 @@ async fn serve_camera(state: Arc<AppState>, source: CameraSource, mut socket: We
                         break;
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => need_key = true,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                Err(RecvError::Lagged(_)) => need_key = true,
+                Err(RecvError::Closed) => break,
             },
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
@@ -443,7 +495,134 @@ async fn serve_camera(state: Arc<AppState>, source: CameraSource, mut socket: We
             },
         }
     }
-    let _ = socket.send(Message::Close(None)).await;
+}
+
+#[derive(Deserialize)]
+struct PreviewClientMsg {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    priority: Option<String>,
+}
+
+async fn serve_camera_preview(sub: &mut Subscription, socket: &mut WebSocket) {
+    if socket
+        .send(text(json!({"type": "hello", "kind": sub.browser_kind, "mode": "preview"})))
+        .await
+        .is_err()
+    {
+        return;
+    }
+    let mut send_ema_ms = 0.0_f64;
+    let mut reported_fps = sub.preview_fps(send_ema_ms);
+    if socket.send(text(json!({"type": "rate", "fps": reported_fps}))).await.is_err() {
+        return;
+    }
+
+    // Send only stream setup + the latest key frame (or latest JPEG) from the
+    // backlog so the card gets an instant snapshot without decoding deltas.
+    let mut last_sent: Option<Instant> = None;
+    let mut latest_visual: Option<Arc<Frame>> = None;
+    for frame in &sub.backlog {
+        match &**frame {
+            Frame::H264Init { .. } => {
+                if socket.send(encode(frame)).await.is_err() {
+                    return;
+                }
+            }
+            Frame::H264 { key: true, .. } | Frame::Jpeg(_) => {
+                latest_visual = Some(frame.clone());
+            }
+            _ => {}
+        }
+    }
+    if let Some(frame) = latest_visual {
+        let t0 = Instant::now();
+        if socket.send(encode(&frame)).await.is_err() {
+            return;
+        }
+        send_ema_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        last_sent = Some(Instant::now());
+    }
+
+    let mut rate_tick = tokio::time::interval(Duration::from_secs(3));
+    rate_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    loop {
+        tokio::select! {
+            frame = sub.frames.recv() => match frame {
+                Ok(frame) => match &*frame {
+                    Frame::H264Init { .. } => {
+                        if socket.send(encode(&frame)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Frame::H264 { key: false, .. } => continue,
+                    Frame::H264 { key: true, .. } | Frame::Jpeg(_) => {
+                        let interval = sub.preview_interval(send_ema_ms);
+                        if last_sent.is_some_and(|t| t.elapsed() < interval) {
+                            continue;
+                        }
+                        let t0 = Instant::now();
+                        if socket.send(encode(&frame)).await.is_err() {
+                            break;
+                        }
+                        let sample_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                        send_ema_ms = if send_ema_ms == 0.0 {
+                            sample_ms
+                        } else {
+                            send_ema_ms * 0.7 + sample_ms * 0.3
+                        };
+                        last_sent = Some(Instant::now());
+                        let next_fps = sub.preview_fps(send_ema_ms);
+                        if (next_fps - reported_fps).abs() >= 0.05 {
+                            reported_fps = next_fps;
+                            if socket.send(text(json!({"type": "rate", "fps": reported_fps}))).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Frame::Error(_) => {
+                        let _ = socket.send(encode(&frame)).await;
+                        break;
+                    }
+                },
+                Err(RecvError::Lagged(_)) => continue,
+                Err(RecvError::Closed) => break,
+            },
+            _ = rate_tick.tick() => {
+                let next_fps = sub.preview_fps(send_ema_ms);
+                if (next_fps - reported_fps).abs() >= 0.05 {
+                    reported_fps = next_fps;
+                    if socket.send(text(json!({"type": "rate", "fps": reported_fps}))).await.is_err() {
+                        break;
+                    }
+                }
+            }
+            incoming = socket.recv() => match incoming {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                Some(Ok(Message::Text(raw))) => {
+                    if let Ok(msg) = serde_json::from_str::<PreviewClientMsg>(raw.as_str()) {
+                        if msg.kind == "priority" {
+                            let prio = match msg.priority.as_deref() {
+                                Some("idle") => PreviewPriority::Idle,
+                                _ => PreviewPriority::Active,
+                            };
+                            sub.set_priority(prio);
+                            let next_fps = sub.preview_fps(send_ema_ms);
+                            if (next_fps - reported_fps).abs() >= 0.05 {
+                                reported_fps = next_fps;
+                                if socket.send(text(json!({"type": "rate", "fps": reported_fps}))).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                Some(Ok(_)) => {}
+            },
+        }
+    }
 }
 
 /// `GET /api/printer-protocols`: the protocols FarmSlicer speaks and what

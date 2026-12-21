@@ -10,7 +10,7 @@ use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
 use tokio::sync::broadcast;
 
-use super::{CONNECT_TIMEOUT, Frame, Idle, MAX_JPEG, publish};
+use super::{CONNECT_TIMEOUT, FeedDemand, Frame, Idle, MAX_JPEG, publish};
 
 /// A stream that sends nothing for this long has stalled.
 const STALL: Duration = Duration::from_secs(15);
@@ -33,10 +33,11 @@ pub async fn run(
     snapshot: Option<&url::Url>,
     tx: &broadcast::Sender<Arc<Frame>>,
     backlog: &Mutex<Vec<Arc<Frame>>>,
+    demand: FeedDemand,
 ) -> Result<(), String> {
     match (stream, snapshot) {
         (Some(url), _) => run_stream(url, tx, backlog).await,
-        (None, Some(url)) => run_snapshots(url, tx, backlog).await,
+        (None, Some(url)) => run_snapshots(url, tx, backlog, demand).await,
         (None, None) => Err("the printer has no camera set up".into()),
     }
 }
@@ -121,12 +122,34 @@ async fn run_stream(url: &url::Url, tx: &broadcast::Sender<Arc<Frame>>, backlog:
     }
 }
 
-async fn run_snapshots(url: &url::Url, tx: &broadcast::Sender<Arc<Frame>>, backlog: &Mutex<Vec<Arc<Frame>>>) -> Result<(), String> {
+async fn run_snapshots(
+    url: &url::Url,
+    tx: &broadcast::Sender<Arc<Frame>>,
+    backlog: &Mutex<Vec<Arc<Frame>>>,
+    demand: FeedDemand,
+) -> Result<(), String> {
     let mut idle = Idle::default();
-    let mut tick = tokio::time::interval(SNAPSHOT_INTERVAL);
     let mut failures = 0;
+    let mut first = true;
     loop {
-        tick.tick().await;
+        if !first {
+            // Sleep in bounded slices so switching to a live viewer, shifting
+            // load, or stopping when idle responds promptly even at 0.1 fps.
+            let started = tokio::time::Instant::now();
+            loop {
+                let remaining = demand
+                    .snapshot_interval(SNAPSHOT_INTERVAL)
+                    .saturating_sub(started.elapsed());
+                if remaining.is_zero() {
+                    break;
+                }
+                tokio::time::sleep(remaining.min(Duration::from_millis(500))).await;
+                if idle.should_stop(tx) {
+                    return Ok(());
+                }
+            }
+        }
+        first = false;
         if idle.should_stop(tx) {
             return Ok(());
         }
