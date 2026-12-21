@@ -332,7 +332,7 @@ async fn job_targets(
         .iter()
         .map(|p| {
             let status = state.printer_status(&p.id);
-            let mapping = printing::mapping_for(p, plate, None, status.as_ref());
+            let mapping = printing::mapping_for(&job, p, plate, None, status.as_ref());
             let access = crate::access::standing(&state, &tree, &viewer, p);
             json!({
                 "printer_id": p.id,
@@ -517,7 +517,7 @@ async fn send_plate_now(
     // A request that waits for approval doesn't need the printer now: the
     // approver's send checks availability and the trays again.
     let status = state.printer_status(&printer.id);
-    let mapping = printing::mapping_for(&printer, &plate, body.ams_mapping.clone(), status.as_ref());
+    let mapping = printing::mapping_for(&job, &printer, &plate, body.ams_mapping.clone(), status.as_ref());
     // Specialty spools require explicit opt-in (ams_mapping naming the slot +
     // allow_specialty: true), even when waiting for approval or ignoring other
     // mapping problems.

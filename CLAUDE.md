@@ -676,7 +676,8 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   scene convention as `viewer/` (bed centre at the origin), damping off.
   Filament colours: a sliced file always names one per filament, but
   without a chosen colour it's a placeholder (libslic3r's orange, or
-  `profiles.rs`'s grey and white), so pages pass the real ones
+  slice_core's grey and white; the config says "", and slice_core purges
+  for the worst case), so pages pass the real ones
   (`jobConfig.ts` `jobColors`; `printColors` adds the spools the print was
   sent to, `prints.filament_colors`, written by `printing::spawn_send`);
   null = not known, drawn in a false colour (`colors.ts`). "False colours"

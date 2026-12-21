@@ -647,7 +647,7 @@ fn merge_filaments(merged: &mut Map<String, Value>, filaments: &[Map<String, Val
     // A colour per filament (OrcaSlicer keeps them in the project, not the
     // presets): libslic3r sizes its filament grouping by this list and
     // works out purge volumes from it. The profile's own colour when it has
-    // one, white for support materials, else grey.
+    // one, else "": not known (slice_core purges for any colour then).
     if filaments.len() > 1 && !filaments.iter().any(|f| f.contains_key("filament_colour")) {
         let colours: Vec<Value> = filaments
             .iter()
@@ -657,14 +657,7 @@ fn merge_filaments(merged: &mut Map<String, Value>, filaments: &[Map<String, Val
                     Some(Value::String(s)) => s.as_str(),
                     _ => "",
                 };
-                let support = matches!(f.get("filament_is_support"), Some(Value::Array(a)) if a.first().and_then(Value::as_str) == Some("1"));
-                json!(if own.starts_with('#') {
-                    own
-                } else if support {
-                    "#FFFFFF"
-                } else {
-                    "#808080"
-                })
+                json!(if own.starts_with('#') { own } else { "" })
             })
             .collect();
         merged.insert("filament_colour".into(), Value::Array(colours));
@@ -872,8 +865,8 @@ mod tests {
         assert_eq!(two["filament_ids"], json!(["A01", "S01"]));
         assert_eq!(two["filament_map"], json!(["1", "1"]));
         assert_eq!(two["layer_height"], json!("0.2"));
-        // A colour each: libslic3r counts the filaments by them.
-        assert_eq!(two["filament_colour"], json!(["#808080", "#FFFFFF"]));
+        // An entry each (libslic3r counts the filaments by them), "" = not known.
+        assert_eq!(two["filament_colour"], json!(["", ""]));
         assert!(one.get("filament_colour").is_none());
         assert!(store.resolve_config("Acme H2 0.4 nozzle", "0.20mm @Acme H2", &[]).is_err());
     }

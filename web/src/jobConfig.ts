@@ -48,7 +48,7 @@ const slot = (list: unknown, i: number) => hexColor(Array.isArray(list) ? list[i
  * A job's real filament colours by slot, for the preview: null where nobody
  * said. Its G-code and package always name a colour, but for a filament
  * without one that's a placeholder (libslic3r's orange, or the grey and white
- * src/profiles.rs gives several filaments): the spool is picked when it's
+ * cxx/slice_core.cpp gives several filaments): the spool is picked when it's
  * sent. So: the job's own colours, an override, then the profile's colour. An
  * uploaded file's colours are its own.
  */

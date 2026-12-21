@@ -571,6 +571,41 @@ async fn get_job(
     Ok(Json(v))
 }
 
+/// A job's real filament colours, in filament order, `None` where nobody
+/// chose one: its package names a colour then too, but a placeholder. `None`
+/// for uploads: their files' colours are their own. (The web app's twin:
+/// `jobColors`, web/src/jobConfig.ts.)
+pub(crate) fn known_colours(job: &Job) -> Option<Vec<Option<String>>> {
+    if job.source == "upload" {
+        return None;
+    }
+    let inputs = job_inputs(job)?;
+    let list = |raw: &Option<String>, key: &str| -> Value {
+        raw.as_deref()
+            .and_then(|j| serde_json::from_str::<Value>(j).ok())
+            .and_then(|v| v.get(key).cloned())
+            .unwrap_or(Value::Null)
+    };
+    let override_ = list(&job.overrides_json, "filament_colour");
+    let profile = list(&job.config_json, "default_filament_colour");
+    let at = |v: &Value, i: usize| -> Option<String> {
+        let c = match v {
+            Value::Array(a) => a.get(i)?.as_str()?,
+            Value::String(s) if i == 0 => s,
+            _ => return None,
+        };
+        c.starts_with('#').then(|| c.to_string())
+    };
+    Some(
+        (0..inputs.filaments.len())
+            .map(|i| {
+                let own = inputs.colours.get(i).filter(|c| !c.is_empty()).cloned();
+                own.or_else(|| at(&override_, i)).or_else(|| at(&profile, i))
+            })
+            .collect(),
+    )
+}
+
 /// What a job was made from. Jobs from before `inputs_json` name their
 /// profiles in the merged config (`*_settings_id`).
 pub(crate) fn job_inputs(job: &Job) -> Option<JobInputs> {
@@ -1317,7 +1352,7 @@ fn job_config(
             .iter()
             .enumerate()
             .map(|(i, c)| match c.as_str() {
-                "" => own.get(i).cloned().unwrap_or_else(|| json!("#808080")),
+                "" => own.get(i).cloned().unwrap_or_else(|| json!("")),
                 c => json!(c),
             })
             .collect();
@@ -1392,7 +1427,7 @@ fn plan_nozzles(state: &AppState, inputs: &JobInputs, config: &serde_json::Map<S
             let n = i as i64 + 1;
             nozzles::Filament {
                 material: info.as_ref().map(|f| f.tray_material.clone()).unwrap_or_default(),
-                colour: colours.and_then(|c| c.get(i)).and_then(Value::as_str).map(String::from),
+                colour: colours.and_then(|c| c.get(i)).and_then(Value::as_str).filter(|c| !c.is_empty()).map(String::from),
                 support: n != 1 && (n == base || n == interface || info.as_ref().is_some_and(|f| f.support)),
                 printable: info.as_ref().map_or(3, |f| f.printable),
                 specialty: info.as_ref().is_some_and(|f| f.specialty),

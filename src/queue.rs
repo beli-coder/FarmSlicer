@@ -86,7 +86,7 @@ pub fn fit(state: &AppState, entry: &QueueEntry, printer: &Printer) -> Fit {
         crate::access::Effect::Allow => None,
     };
     let status = state.printer_status(&printer.id);
-    let mapping = crate::printing::mapping_for(printer, plate, None, status.as_ref());
+    let mapping = crate::printing::mapping_for(&job, printer, plate, None, status.as_ref());
     Fit {
         printer_id: printer.id.clone(),
         refused: None,

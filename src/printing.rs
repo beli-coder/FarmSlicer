@@ -229,11 +229,11 @@ pub fn maps_filaments(printer: &Printer) -> bool {
 
 /// The filament mapping to send with a print: the one asked for, or the
 /// suggestion; none for printers that don't map filaments.
-pub fn mapping_for(printer: &Printer, plate: &Plate, asked: Option<Vec<i64>>, status: Option<&PrinterStatus>) -> Vec<i64> {
+pub fn mapping_for(job: &Job, printer: &Printer, plate: &Plate, asked: Option<Vec<i64>>, status: Option<&PrinterStatus>) -> Vec<i64> {
     if !maps_filaments(printer) {
         return Vec::new();
     }
-    asked.unwrap_or_else(|| suggest_mapping(plate, status))
+    asked.unwrap_or_else(|| suggest_mapping(&with_known_colours(plate, crate::server::known_colours(job)), status))
 }
 
 /// Everything wrong with sending `plate` to `printer` with `mapping` as
@@ -251,7 +251,20 @@ fn is_external(slot: i64) -> bool {
     slot == 254 || slot == 255
 }
 
-/// A tray for each filament the plate uses: same material, nearest colour,
+/// `plate` with "" for the colours nobody chose (its package holds
+/// placeholders for them).
+fn with_known_colours(plate: &Plate, known: Option<Vec<Option<String>>>) -> Plate {
+    let mut plate = plate.clone();
+    if let Some(known) = known {
+        for f in &mut plate.filaments {
+            f.color = known.get(f.id as usize - 1).cloned().flatten().unwrap_or_default();
+        }
+    }
+    plate
+}
+
+/// A tray for each filament the plate uses: same material, nearest colour
+/// (any, in tray order, for a filament without one),
 /// each tray used once while unused ones remain. Index = filament id - 1;
 /// -1 = not used by this plate (or nothing suitable is loaded).
 ///
@@ -281,7 +294,8 @@ pub fn suggest_mapping(plate: &Plate, status: Option<&PrinterStatus>) -> Vec<i64
                 // Colour distances stay below 1e3.
                 let external_penalty = if is_external(t.slot) { 1e3 } else { 0.0 };
                 let reuse_penalty = if used.contains(&t.slot) { 1e6 } else { 0.0 };
-                (t.slot, color_distance(&f.color, t.color.as_deref().unwrap_or("")) + external_penalty + reuse_penalty)
+                let colour = if f.color.is_empty() { 0.0 } else { color_distance(&f.color, t.color.as_deref().unwrap_or("")) };
+                (t.slot, colour + external_penalty + reuse_penalty)
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((slot, _)) = best {
@@ -927,6 +941,19 @@ mod tests {
             check: None,
             objects: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_placeholder_colour_picks_no_tray() {
+        // Sliced without colours: the package says grey, nobody asked for it.
+        let mut s = status_with(vec![tray(0, "PLA", "#C12E1F"), tray(1, "PLA", "#808080")]);
+        s.external = vec![tray(255, "PLA", "#808080")];
+        let p = plate(vec![(1, "PLA", "#808080"), (2, "PLA", "#808080")]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, Some(vec![None, None])), Some(&s)), vec![0, 1]);
+        // A grey somebody chose, and an upload's own, do count.
+        let grey = Some(vec![Some("#808080".into()), None]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, grey), Some(&s)), vec![1, 0]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, None), Some(&s))[0], 1);
     }
 
     #[test]
