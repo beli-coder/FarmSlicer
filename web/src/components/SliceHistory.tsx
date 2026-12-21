@@ -86,12 +86,12 @@ export default function SliceHistory({ entries, current, comparing, onShow, onCo
                     </button>
                   </Tip>
                 )}
-                <Tip text="Put this slice's models and settings back on the plate">
+                <Tip text="Restore this slice's models and settings">
                   <button className="btn-sm" onClick={() => onRestore(e)}>
                     Settings
                   </button>
                 </Tip>
-                <Tip text="Forget it in this browser. The job stays on the server.">
+                <Tip text="Forget this slice in this browser. The job stays on the server.">
                   <button
                     className="btn-sm"
                     onClick={() => void deleteSlice(e.key)}

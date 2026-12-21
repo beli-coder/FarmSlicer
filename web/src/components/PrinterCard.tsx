@@ -83,7 +83,7 @@ function TraySwatch({
             ? [`Marked as an ordinary spool (detected: ${tray.specialty_reason ?? "specialty"})`]
             : []),
         ...(humidity != null ? [`AMS humidity level: ${humidity}`] : []),
-        ...(onSelect ? ["Open it to change whether it's a specialty spool"] : []),
+        ...(onSelect ? ["Click or tap to change whether it's a specialty spool"] : []),
       ]}
     />
   );
@@ -331,14 +331,14 @@ export default function PrinterCard({
           {printer.name}
           {printer.dispatch?.send_mode === "yolo" && (
             <InfoTip
-              className="send-mode-yolo"
-              text={`Sends the next queued plate by itself, without asking${printer.dispatch.set_by ? ` (set by ${printer.dispatch.set_by})` : ""}`}
+              className="send-mode-yolo info-tip-text"
+              text={`Sends the next queued plate by itself, without waiting for anyone to say the bed is clear${printer.dispatch.set_by ? ` (set by ${printer.dispatch.set_by})` : ""}`}
             >
               YOLO
             </InfoTip>
           )}
           {printer.dispatch?.send_mode === "confirm" && (
-            <InfoTip className="send-mode-confirm" text="Sends the next queued plate once someone says the bed is clear">
+            <InfoTip className="send-mode-confirm info-tip-text" text="Sends the next queued plate once someone says the bed is clear">
               auto
             </InfoTip>
           )}

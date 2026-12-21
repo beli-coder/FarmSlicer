@@ -141,7 +141,7 @@ export default function RolesPage() {
                     r.caps.map((c) => {
                       const cap = catalogue.find((x) => x.id === c);
                       return cap?.description ? (
-                        <InfoTip className="cap-chip" key={c} text={cap.description}>
+                        <InfoTip className="cap-chip info-tip-text" key={c} text={cap.description}>
                           {cap.label}
                         </InfoTip>
                       ) : (

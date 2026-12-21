@@ -143,7 +143,7 @@ export default function ProjectPage() {
       <div className="page-header">
         <h3>Parts</h3>
         {p.can_edit && p.items.some((i) => i.missing > 0) && (
-          <Tip text="Packs every missing copy onto as few plates as fit, then slices and queues them">
+          <Tip text="Packs all missing copies onto as few plates as possible, then slices and queues them">
             <button
               className="btn-sm"
               onClick={() =>
@@ -155,7 +155,7 @@ export default function ProjectPage() {
                 })
               }
             >
-              Plate the missing parts
+              Plate missing parts
             </button>
           </Tip>
         )}
@@ -323,7 +323,7 @@ function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail;
       </td>
       <td className="cell-actions">
         {project.can_edit && item.missing > 0 && project.jobs.some((j) => j.sendable && j.parts.some((x) => x.item_id === item.id)) && (
-          <Tip text="Queues a plate with this part, as many times as the missing copies need">
+          <Tip text="Queues this part's plate enough times to cover the missing copies">
             <button className="btn-sm" onClick={reprint}>
               Queue {item.missing} more
             </button>

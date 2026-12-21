@@ -155,22 +155,22 @@ export default function AccessPage() {
                 </span>
                 {manages && (
                   <span className="access-rule-actions">
-                    <Tip text="Earlier">
+                    <Tip text="Move up">
                       <button
                         className="btn-sm btn-ghost"
                         disabled={i === 0}
                         onClick={() => move(list, i, -1)}
-                        aria-label={`Move the rule for ${r.who} earlier`}
+                        aria-label={`Move the rule for ${r.who} up`}
                       >
                         ↑
                       </button>
                     </Tip>
-                    <Tip text="Later">
+                    <Tip text="Move down">
                       <button
                         className="btn-sm btn-ghost"
                         disabled={i === list.length - 1}
                         onClick={() => move(list, i, 1)}
-                        aria-label={`Move the rule for ${r.who} later`}
+                        aria-label={`Move the rule for ${r.who} down`}
                       >
                         ↓
                       </button>

@@ -2674,6 +2674,7 @@ a.card:hover {
 
 .printer-error a {
   color: inherit;
+  opacity: 1;
 }
 
 .printer-error-code {

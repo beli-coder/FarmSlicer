@@ -78,7 +78,7 @@ export default function QueuePage() {
             <strong>{view?.counts.sent ?? 0}</strong> on printers
           </span>
           {printers.some((p) => p.operates) && (
-            <Tip text="Packs every open project's missing copies onto plates, then slices and queues them. Projects share plates where your farm's settings allow it.">
+            <Tip text="Packs missing parts from all open projects onto plates, then slices and queues them. Projects share plates if the farm's settings allow it.">
               <button
                 className="btn-sm"
                 disabled={busyId === "autoplate"}
@@ -113,7 +113,7 @@ export default function QueuePage() {
                   <span className={`status-dot status-${p.busy ? "printing" : "idle"}`} />
                   {p.name}
                   {p.send_mode === "yolo" && (
-                    <InfoTip className="send-mode-yolo" text="Sends the next plate by itself, without asking">
+                    <InfoTip className="send-mode-yolo info-tip-text" text="Sends the next plate by itself, without waiting for anyone to say the bed is clear">
                       YOLO
                     </InfoTip>
                   )}
@@ -399,7 +399,7 @@ function EntryRow({
               onBlur={(ev) => Number(ev.target.value) !== e.priority && patch({ priority: Number(ev.target.value) })}
             />
             {position > 1 && (
-              <Tip text="Ahead of everything else">
+              <Tip text="Move to the top of the queue">
                 <button className="btn-sm" onClick={() => patch({ position: "top" })}>
                   Top
                 </button>
@@ -467,8 +467,8 @@ function EntryRow({
           </span>
         )}
         {e.can_manage && show === "queued" && (
-          <Tip text="Take it out of the queue">
-            <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={remove} aria-label={`Take ${e.name} out of the queue`}>
+          <Tip text="Remove from the queue">
+            <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={remove} aria-label={`Remove ${e.name} from the queue`}>
               <Icon name="trash" />
             </button>
           </Tip>

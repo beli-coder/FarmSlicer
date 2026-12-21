@@ -379,7 +379,7 @@ function Deliveries({ webhookId }: { webhookId: string }) {
   if (!list) return <p className="hint">Loading…</p>;
   if (list.length === 0) return <p className="hint">Nothing sent yet.</p>;
   return (
-    <table className="data-table deliveries">
+    <table className="data-table cards deliveries">
       <thead>
         <tr>
           <th>Event</th>
@@ -393,19 +393,19 @@ function Deliveries({ webhookId }: { webhookId: string }) {
         {list.map((d) => (
           <Fragment key={d.id}>
             <tr>
-              <td>
+              <td className="cell-title">
                 <button className="link-button" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>
                   {d.event}
                 </button>
               </td>
-              <td className={d.status === "failed" ? "printer-error" : d.status === "pending" ? "hint" : ""}>
+              <td data-label="Status" className={d.status === "failed" ? "printer-error" : d.status === "pending" ? "hint" : ""}>
                 {d.status}
                 {d.response_status ? ` (${d.response_status})` : ""}
                 {d.last_error && d.status !== "delivered" && <div className="hint">{d.last_error}</div>}
               </td>
-              <td>{d.attempts}</td>
-              <td>{localDateTime(d.delivered_at ?? d.created_at)}</td>
-              <td>
+              <td data-label="Tries">{d.attempts}</td>
+              <td data-label="When">{localDateTime(d.delivered_at ?? d.created_at)}</td>
+              <td className="cell-actions">
                 {d.status !== "delivered" && (
                   <button className="btn-sm" onClick={() => apiJson(`/api/integrations/deliveries/${d.id}/retry`, "POST", {}).then(() => setRev((x) => x + 1))}>
                     Retry

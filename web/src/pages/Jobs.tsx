@@ -230,7 +230,7 @@ export default function JobsPage() {
           <>
             {chargeable.length > 0 && (
               <label className="inline-label hint">
-                Charge uploads to
+                Upload for
                 <select className="select-sm" value={uploadGroup} onChange={(e) => setUploadGroup(e.target.value)}>
                   <option value="">Personal</option>
                   {chargeable.map((g) => (
@@ -257,9 +257,8 @@ export default function JobsPage() {
           </>
         }
       >
-        Your jobs, and the jobs of groups whose library you can see. Plates sliced elsewhere can be uploaded (or
-        dropped here): .gcode.3mf for Bambu printers, .gcode for others. Their G-code is checked before it can be
-        printed.
+        Your jobs, and the jobs of groups whose library you can see. Upload plates sliced elsewhere, or drop them here:
+        .gcode.3mf for Bambu printers, .gcode for others. Their G-code is checked before printing.
       </PageHeader>
       {jobs.length > 0 && (
         <div className="list-toolbar">
@@ -444,8 +443,8 @@ export default function JobsPage() {
                     </span>
                     {job.local_models > 0 && (
                       <InfoTip
-                        className="source-badge source-local"
-                        text="The model stayed in the browser that sliced it: only that browser can slice this job again."
+                        className="source-badge source-local info-tip-text"
+                        text="The model stayed in the browser that sliced it, so only that browser can slice this job again"
                       >
                         local
                       </InfoTip>

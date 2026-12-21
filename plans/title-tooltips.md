@@ -15,7 +15,7 @@ slice comparison, and the Slice/Print flow (`plans/slice-print-flow.md`, step
 - `Tip` also takes a `<summary>` (the label picker). Badges and plain text use
   `InfoTip`; plain text gets a dotted underline (`info-tip-text`).
 - What people need every time is on the page: the feedback categories' hints,
-  the description of the role being given, the "Speed" and "Charge to" labels,
+  the description of the role being given, the "Speed" and "Upload for" labels,
   a webhook delivery's payload (it opens in place).
 - Cut-off text whose title held the rest now wraps.
 - Guard: oxlint's `react/forbid-dom-props` (any element) and
@@ -38,8 +38,9 @@ The native number boxes, sliders, and selects in `ModelViewer.tsx`,
   dialogs opened by hover, focus, and long press or tap, closed by Escape or a
   touch elsewhere; no `[title]` left in the DOM; holding a button doesn't
   press it; TrayPicker's arrows skip trays that can't be picked
-- [ ] Neon review of the texts and What's new
-- [ ] Rebase, ask Cameron before pushing
+- [x] Neon review of the texts and What's new (below)
+- [x] Rebased on a681cb4
+- [ ] Cameron's yes, then push
 
 ## Findings
 
@@ -50,3 +51,14 @@ The native number boxes, sliders, and selects in `ModelViewer.tsx`,
   badges and chips that are `InfoTip`s now.
 - The Jobs table was already too wide at 1400 px (ISSUES.md); long group
   names made it worse, so table selects are capped at 14rem.
+
+## Neon review, 2026-12-21
+
+Taken: shorter, plainer texts; "Move up" / "Move down" for access rules;
+YOLO's tip says what it skips (someone clearing the bed); a dotted underline
+on badges that open; the webhook log as cards on phones; a readable link in a
+printer's error.
+
+Not taken: "4/5 (dry)" for AMS humidity (which end is dry isn't verified),
+"AMS 1, slot 2" (the app says "AMS 1 · 2" everywhere), and dropping "HMS"
+(it's the code people look up).

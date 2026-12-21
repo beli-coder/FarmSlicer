@@ -11,7 +11,7 @@ export default function InstallApp() {
 
   return (
     <div className="sidebar-install">
-      <Tip text="Open FarmSlicer in its own window, from your home screen or app list">
+      <Tip text="Adds FarmSlicer to your home screen or app list, to open in its own window">
         <button
           className="sidebar-action"
           onClick={() => (canPrompt ? void install() : setShowHint((s) => !s))}

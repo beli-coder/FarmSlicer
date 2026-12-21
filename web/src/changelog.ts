@@ -25,10 +25,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-21",
     title: "Tips on every page, on phones too",
     highlights: [
-      "Hover over a button or a badge to see what it does. On a phone, press and hold a button, or tap a badge.",
-      "In the queue, hover over or tap the printers under Fits to see which are free, which need a filament change, and why a plate fits none of them.",
+      "Hover over a button or badge for details. On a phone, press and hold a button, or tap a badge.",
+      "In the queue, hover over or tap what's under Fits to see which printers are free, which need a filament change, or why none fit.",
     ],
-    fixes: "Long names of prints and slices wrap instead of being cut off, and a printer whose last print failed says which one it was. The webhook log shows what was sent when you click an event.",
+    fixes: "Long print and slice names wrap instead of being cut off. When a printer's last print fails, its card shows which one it was. Click or tap an event in the webhook log to see what was sent.",
   },
   {
     id: "2026-12-21b",
