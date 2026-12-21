@@ -15,7 +15,7 @@ Files: `web/src/components/ModelViewer.tsx`,
 
 - `components/Fields.tsx`: `NumberBox`, `TextBox`, `SliderField`.
   `Choice.tsx` gains `ActionMenu` (for selects that were really menus:
-  "Merge with…", "Move to…", "+ Setting…") and `dark` for lists opened from
+  "Merge with…", "Move to…", "Add a setting") and `dark` for lists opened from
   the 3D view, whose popovers are outside it and would take the page's theme.
 - A number commits once: on Enter, on leaving the field, or when an arrow key
   is let go (held down, it's still one undo step). Escape puts the old one back.
@@ -46,12 +46,41 @@ Files: `web/src/components/ModelViewer.tsx`,
   window listener ("a" to find an option would arrange the plate, Delete would
   remove the part): `takesKeys` in ModelViewer.
 
+- Clicking the plate doesn't blur a field by itself (the canvas takes no
+  focus), so a typed number would land on the part selected next: the viewer
+  blurs it first.
+- Scrubbing an 86 MB file (dev builds, three passes, a busy machine), main
+  thread per move: median 19-22 ms before, 15-22 ms after; 95th percentile
+  25-28 ms before, 30-41 ms after; median frame 16.7 ms in both.
+- Phones: the Cut and paint panels were about 30 px wide before this, and
+  scale fields were cut off. Tool panels now span the view and scroll.
+
 ## Progress
 
-- [ ] Shared controls, unit tests
-- [ ] Placement panel, plate menu, shortcuts
-- [ ] Object panel, cut, paint
-- [ ] Preview, comparison
-- [ ] tsc, unit tests, lint; headless at 1400 and 360 px (mouse, keys, touch)
-- [ ] Neon review of the UI and What's new
-- [ ] CLAUDE.md, changelog; ask before pushing
+- [x] Shared controls, unit tests
+- [x] Placement panel, plate menu, shortcuts
+- [x] Object panel, cut, paint
+- [x] Preview, comparison
+- [x] tsc, unit tests, lint; headless Chrome at 1400 and 360 px (mouse, keys,
+  touch); again on top of a681cb4. Not tried: WebKit (iPhone).
+- [x] Neon review of the UI and What's new, 2026-12-21. Taken: on phones the
+  tool panels' last row (Cut, Clear, Mirror, Delete) stays in view beside the
+  Objects button, and the open Objects panel's own button stays on top; the
+  shape to add comes before Add, with a line above the selected part's
+  fields; a clear choice in "Colour by"; smaller menus; taller preview
+  checkboxes for fingers; touch wording in the paint and cut hints; the cut
+  panel's boxes line up; What's new wording. Not taken: "+ Add a setting"
+  and dropping the "…" ("Add" says it, and "Merge with…" alone reads as
+  unfinished without it).
+- [x] CLAUDE.md, changelog
+- [ ] Push (ask first)
+
+## Still native elsewhere (not part of this)
+
+- Pages: Access, Account, Feedback, Group, Groups, Integrations, Jobs, Join,
+  Labels, Library, Login, Printers, Prints, Profiles, Project, Projects,
+  Queue, Recover, Reports, Roles, Settings, Setup, Users.
+- Components: CommandPalette, FeedbackDialog, JobProjects, Labels,
+  NotificationSettings, OutcomeDialog, PoolsEditor, PrintControls,
+  PrintRulesEditor, PrinterCard, ProfileEditor, Quota, SearchSelect, Share,
+  SliceHistory (its two size limits).

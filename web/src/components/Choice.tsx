@@ -202,7 +202,7 @@ export function ActionMenu({
       <Button className="menu-button" aria-label={ariaLabel}>
         {label}
       </Button>
-      <Popover className={popoverClass(dark)} placement="bottom start" maxHeight={420}>
+      <Popover className={popoverClass(dark)} placement="bottom start" maxHeight={320}>
         <Menu className="select-list" onAction={(id) => onAction(String(id))}>
           {sections
             ? sections.map((s) => (

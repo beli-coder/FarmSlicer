@@ -10,6 +10,7 @@ import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import type { ConnectorKind, ConnectorShape } from "../../model/cut";
 import { cutNormal, cutPivot, type CutSettings } from "./cutSettings";
+import { TOUCH } from "./touch";
 import { toScreen, useDrag, worldPerPixel } from "./drag";
 import type { Part } from "./part";
 import { CheckField } from "../Choice";
@@ -415,7 +416,11 @@ export function CutControls({
           )}
         </>
       )}
-      <div className="placement-row">
+      <div className="paint-hint">
+        Drag the arrow to move the plane, the rings to tilt it · every copy of the model is cut
+        {!TOUCH && " · Esc leaves the tool"}
+      </div>
+      <div className="placement-row placement-foot">
         <button className="btn-sm btn-accent" onClick={onCut}>
           Cut
         </button>
@@ -429,9 +434,6 @@ export function CutControls({
             </button>
           </Tip>
         )}
-        <span className="paint-hint">
-          Drag the arrow to move the plane, the rings to tilt it · every copy of the model is cut · Esc leaves the tool
-        </span>
       </div>
     </div>
   );

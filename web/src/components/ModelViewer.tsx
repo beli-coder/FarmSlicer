@@ -12,6 +12,7 @@ import { arrange, arrangeOnPlates, fillCopies, findFreeSpot, overlapping } from 
 const FIT_MARGIN = 6;
 import type { SupportCheck } from "./viewer/overhangs";
 import { DEFAULT_BED, Part, PartShape, sceneBed, type Bed as BedShape, type Fit, type SceneBed } from "./viewer/part";
+import { TOUCH } from "./viewer/touch";
 import { applyPaint, History, restore, sameSnapshot, snapshot, type Change, type PlateSnapshot } from "./viewer/history";
 import { loadModel, mergeObjects, modelFile } from "../model/load";
 import { usedFilaments, type ModelObject } from "../model/document";
@@ -405,7 +406,7 @@ const TOUCH_HINTS: Record<Tool, string> = {
   measure: "Tap two points, or two faces in Faces mode",
 };
 
-const TOOL_HINTS = window.matchMedia("(hover: none)").matches ? TOUCH_HINTS : MOUSE_HINTS;
+const TOOL_HINTS = TOUCH ? TOUCH_HINTS : MOUSE_HINTS;
 
 const MODEL_TYPES = ".stl,.3mf";
 
@@ -1893,7 +1894,7 @@ export default function ModelViewer({
               </>
             );
           })()}
-          <div className="placement-row">
+          <div className="placement-row placement-foot">
             <Tip text="Another copy of each, in free space">
               <button className="btn-sm" onClick={duplicate}>
                 Duplicate
@@ -1972,7 +1973,7 @@ export default function ModelViewer({
             ))}
             <span className="placement-unit">mm</span>
           </div>
-          <div className="placement-row">
+          <div className="placement-row placement-foot">
             <span className="placement-label">Mirror</span>
             {([0, 1, 2] as const).map((a) => (
               <button key={a} className="btn-sm" onClick={() => mirror(a)} aria-label={`Mirror along ${"XYZ"[a]}`}>

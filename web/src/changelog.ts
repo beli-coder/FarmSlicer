@@ -25,10 +25,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-21",
     title: "Set exact numbers in the 3D view",
     highlights: [
-      "Type an exact position, rotation, scale, or size for a part, such as 12.345 mm, and it stays as you typed it. Press Esc to go back to the old number. Holding an arrow key to change a number counts as one step for Undo.",
-      "On phones, the Cut and paint panels now fit the screen. Swipe to see the rest of a long panel.",
+      "Type a part's position, rotation, scale, or size, such as 12.345 mm, and press Enter. It stays as you typed it. Press Esc to go back to the old number. Holding an arrow key counts as one step for Undo.",
+      "On phones, the Cut and painting panels now fit the screen. Scroll inside a long panel to see the rest.",
     ],
-    fixes: "On phones, scale numbers are no longer cut off, and the Objects button no longer covers the Mirror buttons.",
+    fixes: "On phones, scale numbers are no longer cut off, and the Objects button no longer covers other buttons.",
   },
   {
     id: "2026-12-21",

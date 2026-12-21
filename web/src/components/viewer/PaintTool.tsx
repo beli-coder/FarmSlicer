@@ -16,6 +16,7 @@ import { BLOCKER, ENFORCER, PaintLayer, type Cursor, type PaintKind } from "../.
 import type { PaintChange } from "./history";
 import type { Brush, PaintSettings } from "./paintSettings";
 import { filamentColor, meshInfo, type Part } from "./part";
+import { TOUCH } from "./touch";
 import { SliderField } from "../Fields";
 import { Tip } from "../Tip";
 
@@ -60,6 +61,7 @@ export function PaintControls({
 }) {
   const set = (patch: Partial<PaintSettings>) => onChange({ ...settings, ...patch });
   const { kind } = settings;
+  const fills = settings.brush === "smart" || settings.brush === "bucket";
   const states: { state: number; label: string; color?: string }[] =
     kind === "color"
       ? Array.from({ length: filamentCount }, (_, i) => ({ state: i + 1, label: String(i + 1), color: filamentColor(colors, i + 1) }))
@@ -141,9 +143,13 @@ export function PaintControls({
           <span className="placement-unit">{settings.overhangDeg ? `overhanging ${settings.overhangDeg}°+` : "any"}</span>
         </div>
       )}
-      <div className="placement-row paint-hint">
-        {settings.brush === "smart" || settings.brush === "bucket" ? "Click a face" : "Drag on the part"} ·{" "}
-        {kind === "supports" || kind === "seam" ? "Shift: block" : "Shift: erase"} · right-drag turns the view
+      <div className="paint-hint">
+        {fills ? (TOUCH ? "Tap a face" : "Click a face") : "Drag on the part"} ·{" "}
+        {TOUCH
+          ? "drag beside it to turn the view"
+          : `${kind === "supports" || kind === "seam" ? "Shift: block" : "Shift: erase"} · right-drag turns the view`}
+      </div>
+      <div className="placement-row placement-foot">
         <button className="btn-sm btn-ghost" onClick={onClear}>
           {CLEAR_LABEL[kind]}
         </button>

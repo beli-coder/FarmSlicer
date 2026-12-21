@@ -292,7 +292,9 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   unit-tested), `TextBox`, `SliderField` (one value; the preview's
   two-handled `LayerSlider` is its own). Their keys, and those of lists and
   menus, never reach the 3D view's shortcuts (`takesKeys` in
-  ModelViewer.tsx). Plan: `plans/viewer-controls.md`
+  ModelViewer.tsx). A viewer panel's last row is `placement-foot`: on phones
+  it stays in view, clear of the folded Objects panel. Plan:
+  `plans/viewer-controls.md`
 - `web/src/components/Tip.tsx` — tooltips: `Tip` around a button (hover,
   focus, long press on touch; a disabled one stays focusable so its tip can
   say why), `InfoTip` for text that only explains itself. Never `title=`.

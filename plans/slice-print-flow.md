@@ -361,6 +361,6 @@ server-only slice, so browser-kept models need no special case.
     1014 px, so focusing a button scrolled the whole 3D view sideways).
     Not taken: a pinned footer in the Print dialog (its actions are at the
     end of a page that scrolls; the screenshot had cut it off).
-  - Still native or `title=`: the 3D view's own number boxes, sliders, and
-    selects, and pages outside the Slice and Print flow (up to 95 `title=`
-    in Queue, Jobs, PrinterCard, Layout, ...).
+  - Still native or `title=`: pages outside the Slice and Print flow (up to
+    95 `title=` in Queue, Jobs, PrinterCard, Layout, ...). The 3D view's and
+    the preview's controls: `plans/viewer-controls.md`.

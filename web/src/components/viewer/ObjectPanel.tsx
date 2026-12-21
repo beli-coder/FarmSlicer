@@ -336,6 +336,12 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                 ))}
               </ul>
 
+              <Chips
+                ariaLabel="Shape to add"
+                value={addShape}
+                onChange={(k) => setAddShape(k as Primitive)}
+                options={SHAPE_OPTIONS}
+              />
               <div className="object-add">
                 <SelectField
                   dark
@@ -363,12 +369,6 @@ export default function ObjectPanel(props: ObjectPanelProps) {
                   Add
                 </button>
               </div>
-              <Chips
-                ariaLabel="Its shape"
-                value={addShape}
-                onChange={(k) => setAddShape(k as Primitive)}
-                options={SHAPE_OPTIONS}
-              />
 
               {volume && (
                 <div className="object-volume">

@@ -1342,7 +1342,12 @@ a.card:hover {
 
 .paint-hint {
   color: var(--text-dim);
-  flex-wrap: wrap;
+}
+
+/* One width, so the sliders and boxes above each other line up. */
+.cut-panel .placement-unit {
+  width: 1.5rem;
+  flex-shrink: 0;
 }
 
 /* Object panel (bottom right of the viewer, clear of the toolbars): the
@@ -1492,6 +1497,8 @@ a.card:hover {
 }
 
 .object-volume {
+  border-top: 1px solid var(--border);
+  padding-top: 0.35rem;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -1719,9 +1726,38 @@ a.card:hover {
     overflow-y: auto;
   }
 
-  /* Its end scrolls clear of the folded object panel. */
-  .paint-panel {
-    padding-bottom: 3rem;
+  /* A tool panel's last row stays in view, with room at its right for the
+     folded object panel: the ::after takes its place, on the row where the
+     buttons end. */
+  .placement-panel .placement-foot {
+    position: sticky;
+    bottom: -0.45rem;
+    z-index: 1;
+    flex-wrap: wrap;
+    margin-bottom: -0.45rem;
+    padding-block: 0.35rem 0.45rem;
+    background: var(--bg-surface);
+    /* Rounding can leave a line of what scrolls behind. */
+    box-shadow: 0 1px 0 var(--bg-surface);
+  }
+
+  .placement-foot::after {
+    content: "";
+    width: 6.6rem;
+    height: 2.1rem;
+    margin-left: auto;
+  }
+
+  /* So does the open object panel's button to fold it. */
+  .object-panel:not(.collapsed) .object-panel-toggle {
+    position: sticky;
+    top: -0.4rem;
+    z-index: 1;
+    align-self: stretch;
+    margin-top: -0.4rem;
+    border-radius: 0;
+    background: var(--bg-surface);
+    justify-content: flex-start;
   }
 
   .placement-panel .placement-row {
@@ -6200,6 +6236,11 @@ a.btn-sm {
   justify-content: center;
 }
 
+.gp-color-mode .segmented.chips .chip[data-selected] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .gp-legend-list {
   list-style: none;
   display: flex;
@@ -6287,6 +6328,17 @@ a.btn-sm {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+@media (max-width: 800px), (pointer: coarse) {
+  .gp-options {
+    gap: 0;
+  }
+
+  .gp-options .rac-check,
+  .gp-false-colors {
+    min-height: 2.1rem;
+  }
 }
 
 .gp-summary h4 {
@@ -7651,6 +7703,15 @@ select.select-sm {
   font-size: 0.9rem;
   cursor: pointer;
   outline: none;
+}
+
+/* Small like the 3D view's panels, except for fingers. */
+@media (min-width: 801px) and (pointer: fine) {
+  .dark-popover .select-option {
+    min-height: 1.9rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.84rem;
+  }
 }
 
 .select-option[data-hovered],
