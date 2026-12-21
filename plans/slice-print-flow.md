@@ -364,3 +364,6 @@ server-only slice, so browser-kept models need no special case.
   - The pages outside the Slice and Print flow lost their `title=` in
     `plans/title-tooltips.md`. The 3D view's and the preview's controls:
     `plans/viewer-controls.md`.
+  - [x] Pushed as 66ce940; CI passed.
+- [ ] 2027-01-04: a scheduled thread looks at how A was used and recommends
+  whether to plan B.
