@@ -79,6 +79,8 @@ Using a specialty spool requires explicit opt-in:
   temperature drifting before the first read, then passed 3 of 3; not this branch's code).
   Gotcha: on a WSL disk with slow fsync the server takes > 10 s to create its database and every
   suite fails with `ECONNREFUSED`; run with `TMPDIR=/dev/shm`.
-- [ ] Deploy: push to master, CI image, ops pin (Renovate), then check `/version.json`.
-- [ ] 5. Visual check against a real AMS printer once deployed (via the ops repo).
-
+- [x] Deployed 2026-12-20: `1df3a76` live (`/version.json`, `/api/health` ok), ops pin `973a1ded`.
+  The `tsl:farmslicer-printing` skill carries the rule (claude-plugins `ef1a429`).
+- [x] Live status checked: ordinary and support spools on all four printers are not flagged.
+- [ ] See a real specialty spool flagged: none was loaded at deploy time (the Glow spool was out
+  of its AMS). Load one and look at the printer card and the Print dialog.
