@@ -16,6 +16,15 @@ Playwright + CDP `WebAuthn.addVirtualAuthenticator` (ctap2, internal,
 hasResidentKey), register through setup, invite or join, log out, use the
 username-less button. Affects setup, invites and the join flow alike.
 
+## `printers-e2e` fails on buildhost with EPIPE, though it passes in CI
+
+`tests/run-e2e.sh tests/printers-e2e.mjs` on buildhost (Node 22.22.1) stops
+every time after "labels are limited", at the non-manager's group logo upload
+(`PUT /api/groups/{id}/logo`, expected 403): `TypeError: fetch failed`,
+`cause: Error: write EPIPE`. Seen 2026-12-21 on master e79428f, whose CI run
+passed. Why it matters: a full local run always ends in failure, and the rest
+of that suite doesn't run there.
+
 ## Custom profiles have no owner: any full account can edit or delete any of them
 
 `PUT`/`DELETE /api/custom-profiles/{id}` (`src/server.rs`
