@@ -131,7 +131,7 @@ export default function AuditPage() {
   return (
     <div className="page">
       <PageHeader title="Audit log" icon="history">
-        Who changed accounts, roles, groups and site settings, newest first. Times are in your time zone; hover for UTC.
+        Who changed accounts, roles, groups and site settings, newest first. Times are in your time zone; hover over or tap one for UTC.
       </PageHeader>
       <div className="list-toolbar">
         <div className="segmented" role="tablist">

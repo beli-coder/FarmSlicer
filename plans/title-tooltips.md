@@ -51,6 +51,8 @@ The native number boxes, sliders, and selects in `ModelViewer.tsx`,
   badges and chips that are `InfoTip`s now.
 - The Jobs table was already too wide at 1400 px (ISSUES.md); long group
   names made it worse, so table selects are capped at 14rem.
+- At 360 px the audit log's filter, a job's buttons, and a group's members were
+  already too wide on master; fixed here.
 
 ## Neon review, 2026-12-21
 

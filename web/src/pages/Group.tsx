@@ -187,7 +187,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
           {pending.length} waiting for approval (join policy: {group.effective.join_policy}).
         </p>
       )}
-      <table className="data-table">
+      <table className="data-table cards">
         <thead>
           <tr>
             <th>User</th>
@@ -201,11 +201,11 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
         <tbody>
           {list.map((m) => (
             <tr key={m.user_id}>
-              <td>
+              <td className="cell-title">
                 {m.username}
                 {m.kind === "guest" && <span className="source-badge"> guest</span>}
               </td>
-              <td>
+              <td data-label="Role">
                 {managesMembers && changeable(m.role) ? (
                   <select
                     value={m.role}
@@ -223,7 +223,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
                   roleName(roles, m.role).toLowerCase()
                 )}
               </td>
-              <td>
+              <td data-label="Status">
                 {m.status === "pending" ? (
                   managesMembers && changeable(m.role) ? (
                     <button
@@ -241,8 +241,8 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
                   "active"
                 )}
               </td>
-              <td>{localDate(m.joined_at)}</td>
-              <td>
+              <td data-label="Joined">{localDate(m.joined_at)}</td>
+              <td data-label="Limits">
                 {editing === m.user_id ? (
                   <div>
                     <QuotaRulesEditor rules={draft} onChange={setDraft} />
@@ -293,7 +293,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
                 )}
               </td>
               {managesMembers && (
-                <td>
+                <td className="cell-actions">
                   {changeable(m.role) && (
                   <button
                     className="btn-sm btn-danger"
