@@ -73,7 +73,7 @@ Files: `web/src/components/ModelViewer.tsx`,
   and dropping the "…" ("Add" says it, and "Merge with…" alone reads as
   unfinished without it).
 - [x] CLAUDE.md, changelog
-- [ ] Push (ask first)
+- [x] Pushed as 1dd6828, 2026-12-21; CI passed on 91132c6, which has it
 
 ## Still native elsewhere (not part of this)
 
