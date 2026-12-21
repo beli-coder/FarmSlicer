@@ -179,7 +179,10 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
 - `src/camera/` — on-demand feeds, one upstream per printer: `bambu.rs`
   (RTSPS via `retina` behind a local TLS proxy → H.264 to the browser's
   WebCodecs; A1/P1 JPEG on port 6000), `mjpeg.rs` (MJPEG or snapshot
-  polling: Klipper, OctoPrint, SDCP)
+  polling: Klipper, OctoPrint, SDCP).
+  `?mode=preview` (printer cards): key frames or JPEGs only, 0.1-2 fps by
+  viewers and link speed (`camera::preview_fps`), priority changed over the
+  socket; web: `components/CameraView.tsx`, `CameraModal.tsx`, `camera.ts`
 - `src/discovery/` — `ssdp.rs` (Bambu, shared port 2021), `mdns.rs`
   (`_moonraker._tcp`, `_octoprint._tcp`, `_prusalink._tcp`), `sdcp.rs`
   (`M99999` UDP broadcast)

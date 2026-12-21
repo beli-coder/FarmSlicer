@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { clampPan, formatFps, nextPreviewRetryMs, nextZoom } from "../camera";
 import Icon from "./Icon";
 
@@ -214,7 +215,9 @@ export default function CameraView({
             return;
           }
           if (msg.type === "hello" && msg.kind) {
-            setKind(msg.kind);
+            // Now, not on the next render: the first picture follows at once and needs its <img>.
+            const next = msg.kind;
+            flushSync(() => setKind(next));
             if (msg.kind === "h264" && typeof VideoDecoder === "undefined") {
               const err = "This browser can't decode the camera's video (no WebCodecs).";
               lastError = err;
@@ -457,7 +460,7 @@ export default function CameraView({
         </div>
       </div>
 
-      {!hasFrame && status && (
+      {(!hasFrame || mode === "preview") && status && (
         <div className={`camera-status${status.endsWith("…") ? " camera-status-loading" : ""}`}>
           {status}
         </div>
@@ -479,7 +482,6 @@ export default function CameraView({
                 type="button"
                 className={`camera-ctrl-btn${zoom > 1 ? " active" : ""}`}
                 onClick={() => applyZoom(nextZoom(zoom))}
-                title={zoom > 1 ? `Zoom ${zoom}× (click to change, drag to pan)` : "Zoom in (2× / 3×)"}
                 aria-label={`Zoom (${zoom}×)`}
               >
                 <Icon name={zoom >= 3 ? "zoomOut" : "zoomIn"} size={15} />
@@ -490,7 +492,6 @@ export default function CameraView({
                   type="button"
                   className="camera-ctrl-btn"
                   onClick={handleSnapshot}
-                  title="Save snapshot"
                   aria-label="Save snapshot"
                 >
                   <Icon name="camera" size={15} />
@@ -501,7 +502,6 @@ export default function CameraView({
                   type="button"
                   className={`camera-ctrl-btn${expanded ? " active" : ""}`}
                   onClick={onToggleExpand}
-                  title={expanded ? "Standard size" : "Make video larger"}
                   aria-label={expanded ? "Standard size" : "Make video larger"}
                   aria-pressed={expanded}
                 >
@@ -514,8 +514,7 @@ export default function CameraView({
                   type="button"
                   className="camera-ctrl-btn"
                   onClick={onPopOut}
-                  title="Open in theater view"
-                  aria-label="Open in theater view"
+                  aria-label="Open larger view"
                 >
                   <Icon name="external" size={15} />
                 </button>
@@ -525,8 +524,7 @@ export default function CameraView({
                   type="button"
                   className={`camera-ctrl-btn${fullscreen ? " active" : ""}`}
                   onClick={handleToggleFullscreen}
-                  title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-                  aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+                  aria-label={fullscreen ? "Exit full screen" : "Full screen"}
                   aria-pressed={fullscreen}
                 >
                   <Icon name={fullscreen ? "minimize" : "maximize"} size={15} />
@@ -537,8 +535,8 @@ export default function CameraView({
         </>
       )}
 
-      {mode === "preview" && hasFrame && previewFps != null && (
-        <span className="camera-preview-rate" title={`Adaptive snapshot preview (${formatFps(previewFps)})`}>
+      {mode === "preview" && hasFrame && !status && previewFps != null && (
+        <span className="camera-preview-rate">
           <span className="camera-live-dot active" />
           {formatFps(previewFps)}
         </span>

@@ -98,7 +98,6 @@ export default function CameraModal({
               type="button"
               className={`btn-sm btn-ghost${large ? " camera-size-active" : ""}`}
               onClick={toggleLarge}
-              title={large ? "Standard window size (L)" : "Fill window (L)"}
               aria-pressed={large}
             >
               <Icon name={large ? "shrink" : "expand"} />
@@ -109,7 +108,6 @@ export default function CameraModal({
               className="btn-sm btn-ghost btn-icon"
               onClick={onClose}
               aria-label="Close"
-              title="Close (Esc)"
             >
               <Icon name="x" />
             </button>

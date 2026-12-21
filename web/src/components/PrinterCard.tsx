@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { printPath } from "../links";
 import { apiJson } from "../auth";
 import { errorText } from "../api";
+import { isPermanentCameraError } from "../camera";
 import CameraModal from "./CameraModal";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
@@ -206,7 +207,7 @@ export default function PrinterCard({
         <>
           {previewActive &&
             (activePreviewError ? (
-              <div className="printer-camera-unavailable" title={activePreviewError}>
+              <div className="printer-camera-unavailable">
                 <span className="printer-camera-unavailable-text">
                   <Icon name="camera" size={14} />
                   <span>{activePreviewError}</span>
@@ -218,7 +219,6 @@ export default function PrinterCard({
                     setPreviewError(null);
                     setRetryNonce((n) => n + 1);
                   }}
-                  title="Retry camera preview"
                   aria-label="Retry camera preview"
                 >
                   <Icon name="refresh" size={14} />
@@ -246,7 +246,8 @@ export default function PrinterCard({
                   retryNonce={retryNonce}
                   title={printer.name}
                   onStateChange={(state, message) => {
-                    if (state === "error" && message) {
+                    // Passing trouble: the preview says so and reconnects by itself.
+                    if (state === "error" && message && isPermanentCameraError(message)) {
                       setPreviewError({ key: previewKey, message });
                     } else if (state === "live") {
                       setPreviewError((prev) => (prev?.key === previewKey ? null : prev));
@@ -255,7 +256,7 @@ export default function PrinterCard({
                 />
                 <span className="printer-camera-expand" aria-hidden="true">
                   <Icon name="expand" size={13} />
-                  <span>Live</span>
+                  <span>Watch live</span>
                 </span>
               </div>
             ))}

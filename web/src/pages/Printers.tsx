@@ -352,7 +352,6 @@ export default function PrintersPage() {
               type="button"
               className={`summary-chip summary-chip-toggle${previews ? " active" : ""}`}
               aria-pressed={previews}
-              title={previews ? "Hide live camera snapshots on cards" : "Show adaptive low-fps camera snapshots on cards"}
               onClick={() => {
                 setPreviews((prev) => {
                   const next = !prev;
@@ -362,7 +361,7 @@ export default function PrintersPage() {
               }}
             >
               <Icon name={previews ? "camera" : "eyeOff"} size={14} />
-              {previews ? "Live previews" : "Previews off"}
+              {previews ? "Previews on" : "Previews off"}
             </button>
           )}
         </div>

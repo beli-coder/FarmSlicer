@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-20",
+    date: "2026-12-20",
+    title: "See every printer's camera at a glance",
+    highlights: [
+      "Printer cards now show a camera preview that refreshes up to twice a second, or less often when many people are watching or your connection is slow. You can turn them off with the Previews button at the top of the Printers page.",
+      "Click any preview for live video, then make it larger or full screen, zoom in and drag to look around, or save a snapshot. You can do the same on any print's page.",
+    ],
+  },
+  {
     id: "2026-12-18",
     date: "2026-12-18",
     title: "Watch the video of a print",
