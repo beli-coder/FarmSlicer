@@ -5,6 +5,7 @@
 //! failed | cancelled. The upload and start run in a background task; the
 //! tracker ([`track`]) moves prints along as their printer reports.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -690,8 +691,36 @@ pub fn refused_start(error: Option<&str>) -> bool {
         .is_some_and(bed_not_ready)
 }
 
-fn apply(state: &AppState, status: &PrinterStatus) {
+/// The layer `print` is on by this report, if the printer is printing it.
+/// (0 is the start sequence; an unnamed report could be another job's.)
+fn layer_of(print: &PrintRecord, status: &PrinterStatus) -> Option<i64> {
+    let printing = status.online
+        && status.state.as_deref() == Some(state::RUNNING)
+        && matches!(print.status.as_str(), "printing" | "paused")
+        && match_print(print, status) == Match::Ours;
+    status.layer.filter(|n| printing && *n > 0)
+}
+
+/// The layer each running print was last seen on.
+type LayersSeen = HashMap<String, i64>;
+
+/// Note when a print's layers begin (src/db/layers.rs).
+fn follow_layer(state: &AppState, seen: &mut LayersSeen, print: &PrintRecord, status: &PrinterStatus) {
+    let Some(layer) = layer_of(print, status) else { return };
+    let before = seen.insert(print.id.clone(), layer);
+    if before == Some(layer) {
+        return;
+    }
+    let now = chrono::Utc::now().timestamp();
+    if before.is_none() {
+        state.db.forget_old_layers(now);
+    }
+    state.db.record_layer(&print.id, layer, now);
+}
+
+fn apply(state: &AppState, status: &PrinterStatus, seen: &mut LayersSeen) {
     for print in state.db.list_prints(Some(&status.printer_id), true, 20) {
+        follow_layer(state, seen, &print, status);
         // The background task owns uploads.
         if print.status == "uploading" {
             continue;
@@ -710,6 +739,7 @@ fn apply(state: &AppState, status: &PrinterStatus) {
                     // and the printer waits for its bed to be cleared.
                     crate::queue::bed_not_ready(state, &print);
                 } else if matches!(new_status, "finished" | "failed" | "cancelled") {
+                    seen.remove(&print.id);
                     crate::outcomes::record_automatic(state, &print, new_status, error.as_deref());
                     crate::queue::print_ended(state, &print, new_status);
                     crate::dispatch::poke(state);
@@ -734,14 +764,15 @@ fn apply(state: &AppState, status: &PrinterStatus) {
 /// prints the printer never picked up.
 pub async fn track(state: Arc<AppState>) {
     let mut events = state.printers.subscribe();
+    let mut seen = LayersSeen::new();
     let mut sweep = tokio::time::interval(Duration::from_secs(30));
     loop {
         tokio::select! {
             event = events.recv() => match event {
-                Ok(status) => apply(&state, &status),
+                Ok(status) => apply(&state, &status, &mut seen),
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     for status in state.printers.statuses() {
-                        apply(&state, &status);
+                        apply(&state, &status, &mut seen);
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
@@ -956,6 +987,21 @@ mod tests {
         assert_eq!(file_name("Bracket v2", "1a2b3c4d-xxxx", PackageFormat::Bambu3mf), "Bracket_v2-1a2b3c4d.gcode.3mf");
         assert_eq!(file_name("Bracket v2", "1a2b3c4d-xxxx", PackageFormat::Gcode), "Bracket_v2-1a2b3c4d.gcode");
         assert_eq!(file_name("Ünïcode (v2)+", "1a2b3c4d-xxxx", PackageFormat::Gcode), "_n_code__v2__-1a2b3c4d.gcode");
+    }
+
+    #[test]
+    fn a_layer_counts_only_while_the_printer_prints_it() {
+        let mut s = status_with(vec![]);
+        s.state = Some(state::RUNNING.into());
+        s.layer = Some(7);
+        let print = record("printing");
+        s.job_file = Some(print.file_name.clone());
+        assert_eq!(layer_of(&print, &s), Some(7));
+        // The start sequence, a pause, another job, a print not seen running yet.
+        assert_eq!(layer_of(&print, &PrinterStatus { layer: Some(0), ..s.clone() }), None);
+        assert_eq!(layer_of(&print, &PrinterStatus { state: Some(state::PAUSE.into()), ..s.clone() }), None);
+        assert_eq!(layer_of(&print, &PrinterStatus { job_file: Some("other.gcode.3mf".into()), ..s.clone() }), None);
+        assert_eq!(layer_of(&record("starting"), &s), None);
     }
 
     fn record(status: &str) -> PrintRecord {

@@ -5,7 +5,8 @@
 //! bytes a browser asks for are read from the printer and passed on.
 //!
 //! - `GET /api/prints/{id}/videos` asks the printer what it has of a print
-//!   (each protocol finds them its own way: `bambu/videos.rs`).
+//!   (each protocol finds them its own way: `bambu/videos.rs`), and says when
+//!   the print's layers began (src/db/layers.rs).
 //! - `GET /api/prints/{id}/videos/{key}` serves one, with byte ranges, so
 //!   the browser's own player can seek and its download can resume. A
 //!   recording the printer keeps in pieces is served as one MP4: the pieces'
@@ -495,7 +496,7 @@ async fn list_videos(
 ) -> Result<Json<Value>, ApiError> {
     let (print, printer) = print_on_printer(&state, &user, &id)?;
     let videos = match ask(&print, &printer).await? {
-        Found::CantTell => return Ok(Json(json!({"videos": [], "note": "cant_tell"}))),
+        Found::CantTell => return Ok(Json(json!({"videos": [], "note": "cant_tell", "layers": []}))),
         Found::Videos(videos) => videos,
     };
     let list: Vec<Value> = videos
@@ -515,7 +516,7 @@ async fn list_videos(
             })
         })
         .collect();
-    Ok(Json(json!({"videos": list, "note": null})))
+    Ok(Json(json!({"videos": list, "note": null, "layers": state.db.print_layers(&print.id)})))
 }
 
 #[derive(Deserialize)]

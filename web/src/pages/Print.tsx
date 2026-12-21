@@ -14,6 +14,7 @@ import PrintPlayer from "../components/PrintPlayer";
 import GcodePreview, { type PrintProgress } from "../components/preview/GcodePreview";
 import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
 import { previewPath } from "../links";
+import { printerCamera } from "../printerCameras";
 import { ACTIVE_PRINT, outcomeText, usePrinterStatuses, type Printer, type PrintRecord } from "../printers";
 
 interface PrintJob {
@@ -108,6 +109,8 @@ export default function PrintPage() {
   const remaining = printing ? status?.remaining_minutes : null;
   const camera = !!printer?.capabilities?.camera && printer.configured && ACTIVE_PRINT.includes(print.status);
   const recordings = !!printer?.capabilities?.recordings && !!print.started_at;
+  const view = printerCamera(printer?.machine_profile);
+  const cacheKey = `${jobId}:${plateIndex}`;
 
   return (
     <div className="page job-page">
@@ -196,11 +199,25 @@ export default function PrintPage() {
 
       {print.error && <p className="login-error">{print.error}</p>}
 
-      {watching && <PrintPlayer print={print} camera={camera} recordings={recordings} />}
+      {watching && (
+        <PrintPlayer
+          print={print}
+          camera={camera}
+          recordings={recordings}
+          compare={view && source ? { view, source, cacheKey, bed, filamentColors, live } : null}
+        />
+      )}
 
       {source ? (
         <div className="job-preview">
-          <GcodePreview source={source} bed={bed} filamentColors={filamentColors} live={live} />
+          <GcodePreview
+            source={source}
+            cacheKey={cacheKey}
+            bed={bed}
+            filamentColors={filamentColors}
+            live={live}
+            printerCamera={view}
+          />
         </div>
       ) : (
         <p className="hint">{print.name ? "This print has no G-code to show." : "You can't see this print's G-code."}</p>

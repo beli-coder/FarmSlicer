@@ -173,10 +173,12 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
         ) : (
           <SideBySide ta={ta} tb={tb} bedA={bedA} bedB={bedB} box={box} version={version} labels={[a.label, b.label]} />
         )}
-        <div className="gp-readout">
-          <strong>Z {zTop.toFixed(2)} mm</strong>
-          <span className="cmp-a">A: {layerOf(pa, viewA)}</span>
-          <span className="cmp-b">B: {layerOf(pb, viewB)}</span>
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>Z {zTop.toFixed(2)} mm</strong>
+            <span className="cmp-a">A: {layerOf(pa, viewA)}</span>
+            <span className="cmp-b">B: {layerOf(pb, viewB)}</span>
+          </div>
         </div>
         {stops.length > 0 && (
           <LayerSlider count={stops.length} bottom={range.bottom} top={range.top} onChange={setLayers} label={(i) => `${stops[i]?.toFixed(2)} mm`} />

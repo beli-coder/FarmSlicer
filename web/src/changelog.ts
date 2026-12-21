@@ -23,9 +23,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-20b",
     date: "2026-12-20",
-    title: "Go back in time while it prints",
+    title: "Go back in time, and compare a print with its model",
     highlights: [
-      "A print's live camera and its recording are one player now: open a print and click Video. On a Bambu printer, drag the bar back to see what happened earlier. The live view stays in the corner while you do, and a click on it brings you back to now.",
+      "A print's live camera and its recording now share one player. Open a print and click Video. On a Bambu printer, drag the time bar back to see what happened earlier. The live view stays in the corner. Click it to go back to live.",
+      "On the X1 Carbon and H2D, you can compare a print with its model. Click Compare in the player, then drag the divider to slide between the video and the model at the same layer and camera angle. It works live, in the recording, and in the timelapse. In the 3D preview, click Camera view to see the model from where the printer's camera sits.",
     ],
   },
   {

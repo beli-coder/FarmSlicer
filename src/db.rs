@@ -21,6 +21,7 @@ pub use folders::Folder;
 mod shares;
 pub use shares::Share;
 mod sessions;
+mod layers;
 pub use sessions::SessionInfo;
 mod specialty;
 pub use specialty::TraySpecialty;
@@ -619,6 +620,7 @@ impl Db {
         roles::migrate(&conn);
         audit::migrate(&conn);
         access::migrate(&conn);
+        layers::migrate(&conn);
         labels::migrate(&conn);
         folders::migrate(&conn);
         shares::migrate(&conn);

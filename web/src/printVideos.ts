@@ -21,6 +21,8 @@ export interface PrintVideoList {
   videos: PrintVideo[];
   /** "cant_tell": the printer can't say which videos are this print's. */
   note: "cant_tell" | null;
+  /** When the print's layers began: the printer's layer (1-based), Unix seconds. */
+  layers: [number, number][];
 }
 
 /** A video's name among the ones offered with it. */

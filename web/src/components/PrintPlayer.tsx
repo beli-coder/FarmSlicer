@@ -7,7 +7,7 @@
 // The printer is asked what it has when the player opens. It sends video only
 // once someone goes back, and then only the parts they watch (src/videos.rs).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, formatDuration, formatSize } from "../api";
 import { useUpdateHold } from "../appUpdate";
 import {
@@ -29,6 +29,7 @@ import type { PrintRecord } from "../printers";
 import { CAMERA_INLINE_WIDE_KEY, readBoolPref, writeBoolPref } from "../camera";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
+import PlayerCompare, { type CompareWith, type Moment } from "./PlayerCompare";
 import TimeBar from "./TimeBar";
 
 const SPEEDS = [1, 2, 4];
@@ -121,12 +122,16 @@ export default function PrintPlayer({
   print,
   camera,
   recordings,
+  compare,
 }: {
   print: PrintRecord;
   /** There's a live view: the printer has a camera and is on this print. */
   camera: boolean;
   /** The printer keeps videos of its prints. */
   recordings: boolean;
+  /** The sliced model to compare the picture with, where the printer's
+   *  camera is known (printerCameras.ts). */
+  compare: CompareWith | null;
 }) {
   const { list, error, load } = useVideoList(recordings ? print.id : null, camera);
   const now = useNow(camera);
@@ -251,7 +256,7 @@ export default function PrintPlayer({
     if (!shown) return;
     const turn = asked.current;
     setPlaying(false);
-    let why = "The video stopped.";
+    let why = "The video stopped unexpectedly.";
     try {
       const res = await fetch(shown.video.url, { headers: { Range: "bytes=0-0" } });
       const body = res.ok ? null : ((await res.json()) as { error?: string });
@@ -302,6 +307,19 @@ export default function PrintPlayer({
     else (element.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.();
   };
 
+  // The model over the picture: of the moment the bar is at.
+  const [comparing, setComparing] = useState(false);
+  const span = shown && spanOf(shown.video, duration);
+  const moment: Moment = !shown || !span ? "live" : clocked ? { at: position } : { part: (position - span.from) / (span.to - span.from) };
+  const course = useMemo(
+    () => ({
+      started: print.started_at ? time(print.started_at) : null,
+      ended: print.finished_at ? { at: time(print.finished_at), part: print.status === "finished" ? 1 : print.progress / 100 } : null,
+      layers: list?.layers ?? [],
+    }),
+    [print.started_at, print.finished_at, print.status, print.progress, list],
+  );
+
   const name = print.printer_name;
   const chosen = shown?.video ?? recording;
   const young = !!print.started_at && now - time(print.started_at) < FIRST_PIECE_SECONDS;
@@ -332,7 +350,7 @@ export default function PrintPlayer({
           <div className="print-player-stage">
             {camera && print.printer_id && (
               <div className={live ? "print-player-live" : "print-player-live print-player-pip"}>
-                <CameraView printerId={print.printer_id} controls={live} ownFullscreen={false} title={print.printer_name} />
+                <CameraView printerId={print.printer_id} controls={live && !comparing} ownFullscreen={false} title={print.printer_name} />
                 {!live && (
                   <button className="print-player-return" onClick={goLive} aria-label="Back to live">
                     <span className="live-mark">Live</span>
@@ -375,6 +393,7 @@ export default function PrintPlayer({
                 onError={() => void failed()}
               />
             )}
+            {comparing && compare && !ended && !problem && <PlayerCompare what={compare} moment={moment} course={course} />}
             {shown && busy && !problem && (
               <p className="print-player-note" role="status">
                 {duration > 0
@@ -421,6 +440,11 @@ export default function PrintPlayer({
                 )}
                 {shown && <span className="print-player-time">{label(position)}</span>}
                 <span className="print-player-gap" />
+                {compare && (
+                  <button className="btn-sm btn-ghost" onClick={() => setComparing((c) => !c)} aria-pressed={comparing}>
+                    <Icon name="compare" /> Compare
+                  </button>
+                )}
                 {shown && (
                   <button className="btn-sm btn-ghost" onClick={nextSpeed} aria-label={`Speed: ${speed} times`}>
                     {speed}×
@@ -467,7 +491,7 @@ export default function PrintPlayer({
             ? `${name} no longer has this print's file, so its videos can't be told from other prints'.`
             : camera && young
               ? `You can go back in time once ${name} has saved the first piece of its recording, about 5 minutes into the print.`
-              : `${name} has no video of this print. It records while "Auto-record monitoring" is on in its camera settings, and replaces the oldest recordings when its storage fills up. For a timelapse, turn on Timelapse when you print.`}
+              : `${name} has no video of this print. It only records when "Auto-record monitoring" is on in its camera settings. When its storage fills up, it replaces the oldest recordings. For a timelapse, turn on Timelapse when you print.`}
         </p>
       )}
       {chosen && (

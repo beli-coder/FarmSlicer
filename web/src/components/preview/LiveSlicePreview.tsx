@@ -74,10 +74,12 @@ export default function LiveSlicePreview({ live: latest, bed, percent, message, 
         <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 0.5, far: 5000 }} dpr={[1, 2]}>
           <LiveScene parsed={parsed} bed={shape} exporting={exporting} filamentColors={filamentColors} onCamera={onCamera} />
         </Canvas>
-        <div className="gp-readout">
-          <strong>{title}</strong>
-          {plates.length > 1 && <span>Plate {plate}</span>}
-          {parsed && <span>{parsed.layers.count} layers</span>}
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>{title}</strong>
+            {plates.length > 1 && <span>Plate {plate}</span>}
+            {parsed && <span>{parsed.layers.count} layers</span>}
+          </div>
         </div>
       </div>
       <aside className="gp-side">

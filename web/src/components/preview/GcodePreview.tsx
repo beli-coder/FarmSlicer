@@ -17,15 +17,18 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
+import { axes, type PrinterCamera } from "../../printerCameras";
+import Icon from "../Icon";
 import { HandoverContext } from "./handover";
 import LayerSlider from "./LayerSlider";
 import type { GcodeSource } from "./load";
 import { useGcode, type GcodeLoad } from "./useGcode";
+import { useLivePosition } from "./useLivePosition";
 import { BEAD_BUDGET, Toolpaths, type RenderMode, type ViewRange } from "./scene";
 import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, type ColorMode } from "./colors";
 import { featureColors, featureOrder } from "./features";
 import { formatMegabytes as mb, formatSeconds } from "./format";
-import { livePosition, type PrintProgress } from "./live";
+import type { PrintProgress } from "./live";
 import { GAP, type CameraPose, type GcodeInfo, type ParsedGcode } from "./types";
 
 export type { GcodeSource } from "./load";
@@ -66,6 +69,8 @@ export interface GcodePreviewProps {
    * far, up to the move) until the viewer moves the layers themselves.
    */
   live?: PrintProgress | null;
+  /** The printer's own camera: offers the view from there. */
+  printerCamera?: PrinterCamera | null;
 }
 
 export default function GcodePreview({
@@ -80,6 +85,7 @@ export default function GcodePreview({
   initialLayer,
   onLayer,
   live,
+  printerCamera,
 }: GcodePreviewProps) {
   // Taking over from the live view (SliceView): start at its camera, and
   // say when drawn.
@@ -110,6 +116,7 @@ export default function GcodePreview({
         initialLayer={initialLayer}
         onLayer={onLayer}
         live={live}
+        printerCamera={printerCamera}
         initialCamera={initialCamera}
         onReady={onReady}
       />
@@ -162,11 +169,12 @@ interface ViewProps {
   initialLayer?: number | null;
   onLayer?: (layer: number) => void;
   live?: PrintProgress | null;
+  printerCamera?: PrinterCamera | null;
   initialCamera?: RefObject<CameraPose | null> | null;
   onReady?: () => void;
 }
 
-function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, initialCamera, onReady }: ViewProps) {
+function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, printerCamera, initialCamera, onReady }: ViewProps) {
   const { info, layers, extrusions } = parsed;
   const last = Math.max(0, layers.count - 1);
   const [ownRange, setRange] = useState(() => ({
@@ -192,26 +200,13 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
     }
   };
   const [forceLines, setForceLines] = useState(false);
+  /** Seen from the printer's camera, until the viewer turns the view. */
+  const [fromCamera, setFromCamera] = useState(false);
 
-  // Following a print: where it is, re-estimated every second inside a layer.
-  // While following, the layers and the move shown are the print's; moving
-  // either hands them back to the viewer, from where the print was.
+  // While following a print, the layers and the move shown are the print's;
+  // moving either hands them back to the viewer, from where the print was.
   const [following, setFollowing] = useState(true);
-  const [layerSeen, setLayerSeen] = useState<{ layer: number | null; at: number | null }>({ layer: null, at: null });
-  const [now, setNow] = useState(() => performance.now());
-  const liveLayer = live?.layer ?? null;
-  if (live && liveLayer !== layerSeen.layer) {
-    // The first report says nothing about when its layer began; a change does.
-    setLayerSeen({ layer: liveLayer, at: layerSeen.layer === null ? null : now });
-  }
-  const ticking = !!live && !live.done && !live.paused && !live.ended && liveLayer != null && live.filePosition == null && following;
-  useEffect(() => {
-    if (!ticking) return;
-    const t = setInterval(() => setNow(performance.now()), 1000);
-    return () => clearInterval(t);
-  }, [ticking]);
-  const elapsed = layerSeen.at === null ? null : Math.max(0, (now - layerSeen.at) / 1000);
-  const livePos = useMemo(() => (live ? livePosition(parsed, live, elapsed) : null), [parsed, live, elapsed]);
+  const livePos = useLivePosition(parsed, live, following);
   const followingNow = following && !!livePos;
   const range = followingNow ? { bottom: Math.min(ownRange.bottom, livePos.layer), top: livePos.layer } : ownRange;
   const upTo = followingNow ? livePos.upTo : ownUpTo;
@@ -275,7 +270,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   return (
     <div className={`gcode-preview ${className ?? ""}`}>
       <div className="gp-viewport" tabIndex={0} onKeyDown={key} aria-label="G-code preview: arrow keys change the layer and the move">
-        <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 0.5, far: 5000 }} dpr={[1, 2]}>
+        <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: FOV, near: 0.5, far: 5000 }} dpr={[1, 2]}>
           <PreviewScene
             toolpaths={toolpaths}
             parsed={parsed}
@@ -285,6 +280,9 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
             mode={mode}
             initialCamera={initialCamera}
             onReady={onReady}
+            from={fromCamera && printerCamera ? printerCamera : null}
+            topZ={layers.z[range.top] ?? 0}
+            onTurned={() => setFromCamera(false)}
           />
           {showStats && <Stats />}
         </Canvas>
@@ -308,22 +306,29 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
             )}
           </div>
         )}
-        <div className="gp-readout">
-          <strong>
-            Layer {range.top + 1} / {layers.count}
-          </strong>
-          <span>Z {zLabel(range.top)}</span>
-          <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>
-          <span>{formatSeconds(layers.time[range.top])}</span>
-          {range.bottom > 0 && <span className="hint">from layer {range.bottom + 1}</span>}
-        </div>
-        {mode === "lines" && (
-          <div className="gp-notice">
-            {tooBig
-              ? `Drawn as lines: ${(extrusions.count / 1e6).toFixed(1)} million moves is more than the 3D view's budget (${BEAD_BUDGET / 1e6} million).`
-              : "Drawn as lines."}
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>
+              Layer {range.top + 1} / {layers.count}
+            </strong>
+            <span>Z {zLabel(range.top)}</span>
+            <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>
+            <span>{formatSeconds(layers.time[range.top])}</span>
+            {range.bottom > 0 && <span className="hint">from layer {range.bottom + 1}</span>}
           </div>
-        )}
+          {printerCamera && (
+            <button className="btn-sm gp-from-camera" aria-pressed={fromCamera} onClick={() => setFromCamera((v) => !v)}>
+              <Icon name="camera" /> Camera view
+            </button>
+          )}
+          {mode === "lines" && (
+            <div className="gp-notice">
+              {tooBig
+                ? `Drawn as lines: ${(extrusions.count / 1e6).toFixed(1)} million moves is more than the 3D view's budget (${BEAD_BUDGET / 1e6} million).`
+                : "Drawn as lines."}
+            </div>
+          )}
+        </div>
         {showStats && <div className="gp-stats" id="gp-stats" />}
 
         {layers.count > 0 && (
@@ -412,9 +417,17 @@ interface SceneProps {
   mode: RenderMode;
   initialCamera?: RefObject<CameraPose | null> | null;
   onReady?: () => void;
+  /** Look from the printer's camera; null: the usual view. */
+  from: PrinterCamera | null;
+  /** The top layer shown: at the nozzle, for that camera. */
+  topZ: number;
+  /** The viewer turned or moved the view themselves. */
+  onTurned: () => void;
 }
 
-function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialCamera, onReady }: SceneProps) {
+const FOV = 45;
+
+function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialCamera, onReady, from, topZ, onTurned }: SceneProps) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const controls = useThree((s) => s.controls);
@@ -441,11 +454,44 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
     requestAnimationFrame(() => readyTo.current?.());
   });
 
-  // Frame the print (not the purge lines at the bed's edge) from the front,
-  // above; or start where the caller says (the live view handing over).
+  // From the printer's camera: it stays put and the bed drops, so in the
+  // print's coordinates it rises with the layer shown. (The lens's bending
+  // is left out here; the player's comparison has it.)
   useEffect(() => {
+    if (!from) return;
+    const cam = get().camera as THREE.PerspectiveCamera;
+    const orbit = controls as unknown as { target: THREE.Vector3; update(): void } | null;
+    const [x, y, above] = from.position;
+    const forward = new THREE.Vector3(...axes(from).forward);
+    cam.position.set(x - bed.center.x, y - bed.center.y, topZ + above);
+    // Turning the view from here goes around the middle of what's in sight.
+    const target = cam.position.clone().addScaledVector(forward, Math.hypot(cam.position.x, cam.position.y));
+    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(from.height / 2 / from.focal));
+    cam.updateProjectionMatrix();
+    cam.lookAt(target);
+    orbit?.target.copy(target);
+    orbit?.update();
+    invalidate();
+  }, [from, topZ, bed, get, controls, invalidate]);
+
+  // Frame the print (not the purge lines at the bed's edge) from the front,
+  // above; or start where the caller says (the live view handing over). Again
+  // when the camera's view is switched off, but not when it's turned away from.
+  const turned = useRef(false);
+  const looking = from !== null;
+  useEffect(() => {
+    if (looking) {
+      turned.current = false;
+      return;
+    }
+    if (turned.current) {
+      turned.current = false;
+      return;
+    }
     const { camera } = get();
     const cam = camera as THREE.PerspectiveCamera;
+    cam.fov = FOV;
+    cam.updateProjectionMatrix();
     const orbit = controls as unknown as { target: THREE.Vector3; update(): void } | null;
     const pose = initialCamera?.current;
     if (pose) {
@@ -470,7 +516,7 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
     orbit?.target.copy(sphere.center);
     orbit?.update();
     invalidate();
-  }, [parsed, bed, get, controls, invalidate, initialCamera]);
+  }, [parsed, bed, get, controls, invalidate, initialCamera, looking]);
 
   return (
     <>
@@ -486,6 +532,10 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
         zoomToCursor
         mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         onStart={() => {
+          if (from) {
+            turned.current = true;
+            onTurned();
+          }
           clearTimeout(settle.current);
           if (toolpaths.setMoving(true)) invalidate();
         }}

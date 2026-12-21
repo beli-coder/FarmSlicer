@@ -197,15 +197,22 @@ can run in the user's browser.
   browser to decode, A1/P1 (JPEG over TLS), Klipper and OctoPrint webcams
   and the Centauri Carbon (MJPEG, or snapshots) as JPEG frames. No ffmpeg,
   and printer credentials never leave the server process.
-- **Videos of prints:** Bambu printers record what they print. A print's
-  page plays the full recording, or its timelapse, and downloads either.
-  While it prints, the live camera and the recording are one player: drag
-  its bar back to see what happened earlier, with the live view in the
-  corner (the last few minutes aren't there yet: the printer saves its
-  recording in pieces of about 5 minutes).
+- **Videos of prints:** Bambu printers record what they print. On a
+  print's page, you can watch or download the full recording or its
+  timelapse. While a print is running, the live camera and the recording
+  share one player. Drag the time bar back to see what happened earlier
+  while the live view stays in the corner. The last few minutes aren't
+  there yet, because the printer saves recordings about 5 minutes at a time.
+  You can zoom the live view and save a snapshot of it.
   The printer keeps a recording in many files; it's served as one MP4 with
   byte ranges, read from the printer as it's watched and not stored on the
   server (nothing is fetched until someone asks).
+- **Compare with the model:** on the X1 Carbon and H2D, you can overlay the
+  sliced model on the camera picture, matched to the camera's position and
+  lens. Drag the divider to slide between them. It works live, in the
+  recording, and in the timelapse. "Camera view" moves the 3D preview to
+  the same angle. Individual printers vary slightly, so expect the overlay
+  to be off by 1-2% of the picture's width.
 - **Thumbnails:** rendered in software (no GPU), optionally with a group's
   label (e.g. a team number, from the `thumbnail_label` group setting) and
   logo.
@@ -666,7 +673,7 @@ summary prints the `pin.json` to paste there.
 | `GET /api/jobs/{id}/thumbnail?plate=`, `GET /api/jobs/{id}/targets?plate=` | plate preview; every printer with fit, availability, its capabilities and (Bambu) a suggested AMS mapping, plus the plate's `gcode_check`, `blocked` and `needs_review` findings |
 | `POST /api/jobs/{id}/print` | `{printer_id, plate, ams_mapping, options, ignore_mapping_problems, acknowledge_review, allow_specialty}`: upload and start. 409 when the plate's G-code is blocked; findings that need review make a member's print wait for an admin, and an admin's send needs `acknowledge_review`. Specialty trays are never auto-suggested; mapping a specialty slot requires naming it in `ams_mapping` **and** passing `allow_specialty: true` (otherwise 409 with `specialty_slots`, even with `ignore_mapping_problems: true`) |
 | `GET /api/prints?printer=&active=1&pending=1&unchecked=1`, `GET /api/prints/{id}`, `POST /api/prints/{id}/control` | print history and status (each print's `lines`: what it holds, one per kind of part, and `outcome`); pause/resume/stop/speed as the printer allows (sender, group managers, admins) |
-| `GET /api/prints/{id}/videos`, `GET /api/prints/{id}/videos/{key}?v=&download=1` | the videos the print's printer still has of it (Bambu): `recording` and `timelapse`, each with its `url`; the video itself, with byte ranges (whoever can see the print) |
+| `GET /api/prints/{id}/videos`, `GET /api/prints/{id}/videos/{key}?v=&download=1` | the videos the print's printer still has of it (Bambu): `recording` and `timelapse`, each with its `url`, and `layers` (`[layer, Unix seconds]`: when each layer began); the video itself, with byte ranges (whoever can see the print) |
 | `POST /api/prints/{id}/outcome`, `GET /api/outcome-reasons` | how an ended print came out: `{all: "good"\|"failed", reason, note}` or `{lines: [{line, good, failed, reason}]}`, every copy accounted for; prints the printer fails or stops are recorded failed automatically, finished ones stay unchecked unless the site setting `finished_outcome` is `good` |
 | `POST /api/prints/{id}/approve`, `POST /api/prints/{id}/reject` | decide a print that broke the print rules (admins, the group's managers) or whose G-code needs review (`safety_review`: admins only); `{ignore_mapping_problems, allow_specialty}` if a mapped tray changed or became specialty meanwhile; the requester may withdraw |
 | `GET/POST /api/projects`, `GET/PATCH/DELETE /api/projects/{id}` | projects (`?status=active\|open,...&client_ref=&external_ref=&q=`), each with `summary` and, singly, its `items` (progress: `good`, `failed`, `unchecked`, `printing`, `queued`, `missing`, `done`) and the job plates carrying them; create with `{name, group_id, client_ref, external_ref, due_at, priority, notes, items: [{name, quantity} \| {job_id, model \| part, quantity}]}` (200 with the existing project for a known `external_ref`) |

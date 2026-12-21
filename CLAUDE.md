@@ -363,9 +363,23 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   being written is left out and the indexes already read are kept for the
   next, longer version. Web: `components/PrintPlayer.tsx`, the Print
   page's one player: live camera (`CameraView`, mounted once and moved to
-  the corner by CSS, so it never reconnects) and recording on one
+  the corner by CSS, so it never reconnects; its zoom and snapshot buttons
+  only while it's the big picture) and recording on one
   `TimeBar.tsx`; where a click or key goes and clock ↔ video time are in
   `printVideos.ts` (pure, unit-tested). Plan: `plans/print-videos.md`
+- `src/db/layers.rs` — `print_layers`: when each layer of a print began
+  (`printing::follow_layer`, kept 90 days), returned as `layers` by
+  `/api/prints/{id}/videos`
+- Model against camera (the player's Compare, the preview's "Camera view"):
+  `web/src/printerCameras.ts` (pure) has where each printer model's camera
+  sits and how its lens bends, measured by hand; a model not in it has
+  neither button. The camera is fixed to the frame and the bed moves down,
+  so one pose, relative to the nozzle's height, fits every layer.
+  `components/PlayerCompare.tsx` (divider),
+  `preview/CameraRender.tsx` (flat render to a texture, then a mesh that
+  bends it), `preview/past.ts` (pure: which layer a moment of the recording
+  or timelapse shows; estimated without `layers`),
+  `preview/useLivePosition.ts`. How to measure one: `plans/print-videos.md`
 - `src/overlay.rs` — thumbnail label (inherited group setting
   `thumbnail_label`, `{key}`/`{group}` template) and per-group logos
   (`data/logos/<group>.png`); `resources/fonts/` — the label font (OFL)

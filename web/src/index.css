@@ -5489,28 +5489,38 @@ a.btn-sm {
   text-align: center;
 }
 
-.gp-readout {
+/* Over the view: the layer, "Camera view", a notice. What doesn't fit next
+   to the layer goes under it, clear of the layer slider. */
+.gp-top {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
+  right: 3.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.gp-top button {
+  pointer-events: auto;
+}
+
+.gp-readout {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  max-width: calc(100% - 7rem);
   padding: 0.3rem 0.6rem;
   border-radius: 6px;
   background: rgba(13, 17, 23, 0.8);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
 }
 
 .gp-notice,
 .gp-stats {
-  position: absolute;
-  top: 2.6rem;
-  left: 0.5rem;
-  max-width: calc(100% - 7rem);
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
   background: rgba(13, 17, 23, 0.8);
@@ -5520,8 +5530,10 @@ a.btn-sm {
 }
 
 .gp-stats {
-  top: auto;
+  position: absolute;
+  left: 0.5rem;
   bottom: 3.2rem;
+  max-width: calc(100% - 7rem);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -5597,6 +5609,7 @@ a.btn-sm {
 .print-player-stage {
   position: relative;
   aspect-ratio: 16 / 9;
+  container-type: size;
 }
 
 .print-player-full {
@@ -5632,6 +5645,102 @@ a.btn-sm {
   height: 100%;
   aspect-ratio: auto;
   border-radius: 0;
+}
+
+/* The sliced model over the picture, right of a divider to swipe. It covers
+   just the picture, whose shape isn't quite the stage's. */
+.compare {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.compare-model {
+  position: absolute;
+  inset: 0;
+}
+
+.compare-label,
+.compare-note {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  margin: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.8);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  margin-left: -22px;
+  outline: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.compare-divider::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+  content: "";
+}
+
+.compare-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+}
+
+.compare-grip::before,
+.compare-grip::after {
+  position: absolute;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border: solid #131823;
+  border-width: 0 0 2px 2px;
+  content: "";
+}
+
+.compare-grip::before {
+  left: 8px;
+  transform: rotate(45deg);
+}
+
+.compare-grip::after {
+  right: 8px;
+  transform: rotate(-135deg);
+}
+
+.compare-divider:focus-visible .compare-grip {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.print-player-buttons [aria-pressed="true"]:not(.live-mark),
+.gp-from-camera[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 /* Now, in the corner, while the recording plays. */

@@ -10,6 +10,9 @@ parts they watch. Asked for on 2026-12-18.
 Since 2026-12-19 (asked for): the live camera and the recording are one
 player. Going back in time keeps a small picture of now in the corner.
 
+Since 2026-12-20 (asked for): the model can be lined up with the camera's
+picture, and swiped against it, live and in the past.
+
 ## Environment / context
 
 - Bambu printers only for now: `Capabilities.recordings`. The seam is
@@ -31,6 +34,9 @@ player. Going back in time keeps a small picture of now in the corner.
   a printer would be a new page: not asked for.
 - One "Video" button and one player (2026-12-19), not a live view and a
   video side by side. "Now" stays visible while looking back.
+- The video is never touched: the model is bent to match the lens.
+- Printer models whose camera hasn't been measured get no button, rather
+  than a view that doesn't line up.
 
 ## How it works
 
@@ -55,6 +61,45 @@ player. Going back in time keeps a small picture of now in the corner.
 - Own controls, because the browser's can't show a bar that goes on to now.
   iPhones can't make anything but a `<video>` full screen: there, full
   screen has no corner view, and the live view has no full screen button.
+
+## The model against the camera
+
+- X1C and H2D: the camera sits front left on the frame, looking to the back
+  right, and the bed moves down. So the layer being printed is always at the
+  nozzle's height, and one camera pose relative to the nozzle fits all
+  heights (`web/src/printerCameras.ts`). A1/P1-style and other printers
+  whose bed moves in Y, or whose camera is elsewhere, need more than that.
+- Lens: a ray `a` radians off the axis lands `focal * a * (1 + curve * a^2)`
+  pixels from the lens centre. The live feed and the recording have the same
+  frame size (X1C 1760x1080, H2D 1680x1080).
+- Which layer: live, the preview's own live position. In the recording, the
+  layer starts the server noted (`print_layers`). Prints from before that
+  have none: the layers' times are stretched over the print, and the label
+  says "About layer N". The timelapse has one picture per layer.
+- **Measuring a printer**: take a frame of a print with sharp corners from
+  its recording, and the layer it was on. Note by hand where 10 or more
+  corners are in the picture and in the G-code (bed X/Y, height below the
+  nozzle), spread over the bed and at different heights, then fit position,
+  angles, focal length, curve and lens centre by least squares. Test the
+  result on a frame it wasn't fitted to, and put the points in
+  `web/test/printerCameras.test.ts`.
+- What went wrong while measuring: fitting outlines automatically falls into
+  wrong answers near the start; a part with a repeating pattern matches one
+  step off; a brim or chamfer makes the lowest corner a different one than
+  it looks. One flat print can't tell depth: the H2D needed a second one.
+- How well it fits: about 5 px (X1C) and 3 px (H2D) at the measured points.
+  Between two X1Cs the difference was 12-28 px of 1760, so the X1C values
+  are the middle of three units, each off by up to about 2% of the width. An
+  adjustment per printer would remove that; not built.
+
+## With the camera controls (2026-12-20)
+
+`master` had meanwhile given the Print page's camera zoom, snapshots, a
+larger size, and a pop-out. In the one player: zoom and snapshot sit on the
+live picture (not while comparing), Larger is the player's and also widens
+recordings, and full screen is the player's own. Once a print has ended, "Printer now"
+opens the camera window the printer cards use, since the player then shows
+the recording.
 
 ## Findings (real printers, 2026-12-18: two X1Cs, an H2D, read-only)
 
@@ -104,13 +149,17 @@ player. Going back in time keeps a small picture of now in the corner.
       2026-12-18, its quota was used up until about 2026-12-19 2 PM PST
 - [x] Push to master (maintainer's OK, 2026-12-18: push now, fix the wording
       later)
-- [ ] Deploy (needs the maintainer's OK)
+- [x] Deploy (maintainer's OK, 2026-12-20)
 - [x] One player, live and recorded (2026-12-19): headless Chrome against a
       stand-in server at 1280 and 360 px (live, back, keys, catching up, a
       piece saved meanwhile, the print ending, errors, AVI, no recordings)
-- [ ] Gemini 4 Neon review of the player's wording too
-- [ ] After deploying: the player on a print that is still running, and an
-      iPhone
+- [x] Compare with the model and Camera view (2026-12-20): real frames and
+      G-code from an X1C and an H2D through a stand-in server, headless
+      Chrome, live and recorded, 1280 and 390 px
+- [x] Gemini 4 Neon review of the player's and Compare's wording, and the
+      README and changelog about them (2026-12-20)
+- [ ] After deploying: the player and Compare on a print that is still
+      running, and an iPhone
 
 ## Open questions
 
