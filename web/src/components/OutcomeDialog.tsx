@@ -2,6 +2,8 @@ import { useState } from "react";
 import { apiJson } from "../auth";
 import { errorText, useJson } from "../api";
 import type { OutcomeReason, PrintRecord } from "../printers";
+import { InputField, NumberInput } from "./FormFields";
+import { CheckField, SelectField } from "./Choice";
 
 interface Props {
   print: PrintRecord;
@@ -120,30 +122,25 @@ export default function OutcomeDialog({ print, onClose, onSaved }: Props) {
                     {l.planned > 1 && <span className="hint"> ×{l.planned}</span>}
                   </td>
                   <td>
-                    <input
-                      type="number"
+                    <NumberInput
+                      ariaLabel={`${l.name}: good copies`}
+                      value={rows[i].good}
+                      onChange={(v) => v !== null && setRow(i, { good: v })}
                       min={0}
                       max={l.planned}
-                      value={rows[i].good}
-                      aria-label={`${l.name}: good copies`}
-                      onChange={(e) => setRow(i, { good: Math.max(0, Math.min(l.planned, Math.round(Number(e.target.value) || 0))) })}
+                      whole
                     />
                   </td>
                   <td className={failed > 0 ? "printer-error" : "hint"}>{failed}</td>
                   <td>
                     {failed > 0 && (
-                      <select
+                      <SelectField
+                        ariaLabel={`${l.name}: why they failed`}
                         value={rows[i].reason}
-                        aria-label={`${l.name}: why they failed`}
-                        onChange={(e) => setRow(i, { reason: e.target.value })}
-                      >
-                        <option value="">Choose…</option>
-                        {reasons.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => setRow(i, { reason: v })}
+                        placeholder="Choose…"
+                        options={reasons.map((r) => ({ id: r.id, label: r.label }))}
+                      />
                     )}
                   </td>
                 </tr>
@@ -151,15 +148,11 @@ export default function OutcomeDialog({ print, onClose, onSaved }: Props) {
             })}
           </tbody>
         </table>
-        <label>
-          Note (optional)
-          <textarea rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
-        </label>
+        <InputField label="Note (optional)" value={note} onChange={setNote} rows={2} maxLength={1000} />
         {print.printer_id && (
-          <label className="checkbox-label">
-            <input type="checkbox" checked={bedClear} onChange={(e) => setBedClear(e.target.checked)} />
+          <CheckField selected={bedClear} onChange={setBedClear}>
             The bed is clear: {print.printer_name} may take the next queued plate
-          </label>
+          </CheckField>
         )}
         {error && <p className="printer-error">{error}</p>}
         <div className="modal-actions">

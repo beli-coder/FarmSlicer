@@ -13,6 +13,7 @@ import { roleName, useRoles } from "../roles";
 import Icon from "../components/Icon";
 import { useTheme } from "../theme";
 import { modelContext } from "../webmcp";
+import { InputField } from "../components/FormFields";
 
 const webMcpAvailable = () => modelContext() !== undefined;
 
@@ -248,15 +249,7 @@ export default function AccountPage() {
         </tbody>
       </table>
       <form className="printer-form" onSubmit={addPasskey}>
-        <label>
-          New passkey name
-          <input
-            type="text"
-            value={newKeyName}
-            onChange={(e) => setNewKeyName(e.target.value)}
-            placeholder={defaultKeyName()}
-          />
-        </label>
+        <InputField label="New passkey name" value={newKeyName} onChange={setNewKeyName} placeholder={defaultKeyName()} />
         <button className="btn-primary" type="submit" disabled={passkeyBusy || !browserSupportsWebAuthn()}>
           {passkeyBusy ? "Waiting for your passkey…" : "Add a passkey on this device"}
         </button>
@@ -340,16 +333,13 @@ export default function AccountPage() {
             </tbody>
           </table>
           <form className="printer-form" onSubmit={createApiKey}>
-            <label>
-              New key name
-              <input
-                type="text"
-                value={apiKeyName}
-                onChange={(e) => setApiKeyName(e.target.value)}
-                placeholder="e.g. print-farm-script"
-                required
-              />
-            </label>
+            <InputField
+              label="New key name"
+              value={apiKeyName}
+              onChange={setApiKeyName}
+              placeholder="e.g. print-farm-script"
+              required
+            />
             <button className="btn-primary" type="submit">
               Create API key
             </button>

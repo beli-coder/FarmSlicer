@@ -13,6 +13,8 @@ import PageHeader, { EmptyState } from "../components/PageHeader";
 import { InfoTip, Tip, TipLines } from "../components/Tip";
 import { linesText, overdue, type QueueEntry, type QueueView } from "../projects";
 import type { PrintRecord } from "../printers";
+import { Choice, SelectField } from "../components/Choice";
+import { NumberBox } from "../components/Fields";
 
 type Show = "queued" | "sent" | "done";
 
@@ -119,16 +121,17 @@ export default function QueuePage() {
                   )}
                 </div>
                 {p.operates ? (
-                  <select
+                  <Choice
+                    ariaLabel={`How ${p.name} takes the queue`}
                     className="send-mode-select"
                     value={p.send_mode}
-                    aria-label={`How ${p.name} takes the queue`}
-                    onChange={(e) => setMode(p.printer_id, p.name, e.target.value)}
-                  >
-                    <option value="manual">Send by hand</option>
-                    <option value="confirm">Send when the bed is cleared</option>
-                    <option value="yolo">YOLO: send as soon as it's free</option>
-                  </select>
+                    onChange={(v) => setMode(p.printer_id, p.name, v)}
+                    options={[
+                      { id: "manual", label: "Send by hand" },
+                      { id: "confirm", label: "Send when the bed is cleared" },
+                      { id: "yolo", label: "YOLO: send as soon as it's free" },
+                    ]}
+                  />
                 ) : (
                   p.send_mode !== "manual" && <div className="hint">{p.send_mode === "yolo" ? "Sends by itself" : "Sends when the bed is cleared"}</div>
                 )}
@@ -226,23 +229,22 @@ export default function QueuePage() {
           ))}
         </div>
         {pools.length > 0 && (
-          <select value={pool} onChange={(e) => setPool(e.target.value)} aria-label="Pool">
-            <option value="">Every pool</option>
-            {pools.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <SelectField
+            ariaLabel="Pool"
+            value={pool}
+            onChange={setPool}
+            options={[{ id: "", label: "Every pool" }, ...pools.map((p) => ({ id: p.id, label: p.name }))]}
+          />
         )}
-        <select value={printer} onChange={(e) => setPrinter(e.target.value)} aria-label="Printer">
-          <option value="">Every printer</option>
-          {printers.map((p) => (
-            <option key={p.printer_id} value={p.printer_id}>
-              Fits {p.name}
-            </option>
-          ))}
-        </select>
+        <SelectField
+          ariaLabel="Printer"
+          value={printer}
+          onChange={setPrinter}
+          options={[
+            { id: "", label: "Every printer" },
+            ...printers.map((p) => ({ id: p.printer_id, label: `Fits ${p.name}` })),
+          ]}
+        />
       </div>
 
       {queue.error && <p className="login-error">{queue.error}</p>}
@@ -390,13 +392,13 @@ function EntryRow({
       <td data-label="Priority">
         {e.can_manage && show === "queued" ? (
           <span className="queue-priority">
-            <input
-              type="number"
+            <NumberBox
+              label="Priority"
+              value={e.priority}
+              onCommit={(priority) => priority !== e.priority && void patch({ priority })}
               min={-100}
               max={100}
-              defaultValue={e.priority}
-              aria-label="Priority"
-              onBlur={(ev) => Number(ev.target.value) !== e.priority && patch({ priority: Number(ev.target.value) })}
+              whole
             />
             {position > 1 && (
               <Tip text="Move to the top of the queue">
@@ -452,15 +454,13 @@ function EntryRow({
       <td className="cell-actions">
         {show === "queued" && free.length > 0 && !e.held && (
           <span className="print-controls">
-            <select value={target} onChange={(ev) => setTarget(ev.target.value)} aria-label="Send to">
-              <option value="">Send to…</option>
-              {free.map((f) => (
-                <option key={f.printer_id} value={f.printer_id}>
-                  {printerName(f.printer_id)}
-                  {f.problems.length ? " (change filament)" : ""}
-                </option>
-              ))}
-            </select>
+            <SelectField
+              ariaLabel="Send to"
+              value={target}
+              onChange={setTarget}
+              placeholder="Send to…"
+              options={free.map((f) => ({ id: f.printer_id, label: `${printerName(f.printer_id)}${f.problems.length ? " (change filament)" : ""}` }))}
+            />
             <button className="btn-sm btn-accent" disabled={!target || busy} onClick={() => onSend(target)}>
               <Icon name="send" /> Send
             </button>

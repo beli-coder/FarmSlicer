@@ -7,6 +7,8 @@ import { apiJson, useAuth } from "../auth";
 import { errorText, localDateTime, useJson } from "../api";
 import type { GroupSummary } from "../groups";
 import PageHeader from "../components/PageHeader";
+import { DateField, InputField } from "../components/FormFields";
+import { CheckField, SelectField } from "../components/Choice";
 
 interface IntegrationKey {
   id: string;
@@ -169,15 +171,9 @@ function KeysSection({ groups, managesIntegrations }: { groups: GroupSummary[]; 
                 <td data-label="Last used">{localDateTime(k.last_used)}</td>
                 <td data-label="From outside">
                   {managesIntegrations ? (
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={k.remote}
-                        aria-label={`Let ${k.name} in from outside the network`}
-                        onChange={() => setRemote(k, !k.remote)}
-                      />
+                    <CheckField selected={k.remote} onChange={() => setRemote(k, !k.remote)} ariaLabel={`Let ${k.name} in from outside the network`}>
                       {k.remote ? "Allowed" : "Local only"}
-                    </label>
+                    </CheckField>
                   ) : k.remote ? (
                     "Allowed"
                   ) : (
@@ -204,32 +200,34 @@ function KeysSection({ groups, managesIntegrations }: { groups: GroupSummary[]; 
         </div>
       )}
       <div className="printer-form integration-form">
-        <label>
-          Name
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Web shop" maxLength={100} />
-        </label>
-        <label>
-          Group
-          <select value={form.group_id} onChange={(e) => setForm({ ...form, group_id: e.target.value })}>
-            {managesIntegrations ? <option value="">Every group</option> : <option value="">Choose…</option>}
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.path}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Client reference (optional)
-          <input value={form.client_ref} onChange={(e) => setForm({ ...form, client_ref: e.target.value })} maxLength={200} />
-        </label>
+        <InputField
+          label="Name"
+          value={form.name}
+          onChange={(v) => setForm({ ...form, name: v })}
+          placeholder="Web shop"
+          maxLength={100}
+        />
+        <SelectField
+          label="Group"
+          value={form.group_id}
+          onChange={(v) => setForm({ ...form, group_id: v })}
+          options={[
+            ...(managesIntegrations ? [{ id: "", label: "Every group" }] : []),
+            ...groups.map((g) => ({ id: g.id, label: g.path })),
+          ]}
+        />
+        <InputField
+          label="Client reference (optional)"
+          value={form.client_ref}
+          onChange={(v) => setForm({ ...form, client_ref: v })}
+          maxLength={200}
+        />
         <fieldset>
           <legend>May</legend>
           {PERMISSIONS.map(([p, label]) => (
-            <label key={p} className="checkbox-label">
-              <input type="checkbox" checked={form.permissions.includes(p)} onChange={() => toggle(p)} />
+            <CheckField key={p} selected={form.permissions.includes(p)} onChange={() => toggle(p)}>
               {label}
-            </label>
+            </CheckField>
           ))}
         </fieldset>
         {error && <p className="login-error">{error}</p>}
@@ -335,34 +333,32 @@ function WebhooksSection({ groups }: { groups: GroupSummary[] }) {
         </div>
       ))}
       <div className="printer-form integration-form">
-        <label>
-          URL
-          <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://shop.example.com/farmslicer" />
-        </label>
+        <InputField
+          label="URL"
+          value={form.url}
+          onChange={(v) => setForm({ ...form, url: v })}
+          placeholder="https://shop.example.com/farmslicer"
+        />
         <fieldset>
           <legend>Events</legend>
           {["*", ...(data?.events ?? []).filter((e) => e !== "ping")].map((e) => (
-            <label key={e} className="checkbox-label">
-              <input type="checkbox" checked={form.events.includes(e)} onChange={() => toggleEvent(e)} />
+            <CheckField key={e} selected={form.events.includes(e)} onChange={() => toggleEvent(e)}>
               {e === "*" ? "Every event" : e}
-            </label>
+            </CheckField>
           ))}
         </fieldset>
-        <label>
-          Only one group's events (optional)
-          <select value={form.group_id} onChange={(e) => setForm({ ...form, group_id: e.target.value })}>
-            <option value="">Every group</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.path}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Description
-          <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={500} />
-        </label>
+        <SelectField
+          label="Only one group's events (optional)"
+          value={form.group_id}
+          onChange={(v) => setForm({ ...form, group_id: v })}
+          options={[{ id: "", label: "Every group" }, ...groups.map((g) => ({ id: g.id, label: g.path }))]}
+        />
+        <InputField
+          label="Description"
+          value={form.description}
+          onChange={(v) => setForm({ ...form, description: v })}
+          maxLength={500}
+        />
         <button className="btn-sm" disabled={!form.url.trim()} onClick={create}>
           Add webhook
         </button>
@@ -468,21 +464,18 @@ function UsageSection({ groups, managesIntegrations }: { groups: GroupSummary[];
         a failed print counts by how far it got. Billing tools read the same from <code>GET /api/usage/prints</code>.
       </p>
       <div className="filters">
-        <label className="inline-label">
-          From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label className="inline-label">
-          before <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
-        <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
-          {managesIntegrations && <option value="">Every group</option>}
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.path}
-            </option>
-          ))}
-        </select>
-        <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Client reference" aria-label="Client reference" />
+        <DateField label="From" className="inline-field" value={from} onChange={setFrom} />
+        <DateField label="before" className="inline-field" value={to} onChange={setTo} />
+        <SelectField
+          ariaLabel="Group"
+          value={group}
+          onChange={setGroup}
+          options={[
+            ...(managesIntegrations ? [{ id: "", label: "Every group" }] : []),
+            ...groups.map((g) => ({ id: g.id, label: g.path })),
+          ]}
+        />
+        <InputField ariaLabel="Client reference" value={client} onChange={setClient} placeholder="Client reference" />
       </div>
       {report.error && <p className="login-error">{report.error}</p>}
       {report.data && (

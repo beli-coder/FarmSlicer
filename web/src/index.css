@@ -205,6 +205,12 @@ pre,
   font-family: var(--font-mono);
 }
 
+/* A command to copy wraps rather than widening the page. */
+pre.hint {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
@@ -215,7 +221,7 @@ pre,
   outline-offset: 2px;
 }
 
-:where(input, select, textarea):focus-visible {
+:where(input, textarea):focus-visible {
   outline: none;
   border-color: var(--accent) !important;
   box-shadow: var(--ring);
@@ -223,11 +229,7 @@ pre,
 
 /* Form controls everywhere share one look. `:where` keeps this at zero
    specificity, so a component's own rules still win. */
-:where(
-    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
-    select,
-    textarea
-  ) {
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea) {
   background-color: var(--bg-inset);
   color: var(--text);
   border: 1px solid var(--border);
@@ -241,11 +243,11 @@ pre,
     background-color 0.12s;
 }
 
-:where(input, select, textarea):hover:not(:disabled, :focus) {
+:where(input, textarea):hover:not(:disabled, :focus) {
   border-color: var(--border-strong);
 }
 
-:where(input, select, textarea):disabled {
+:where(input, textarea):disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -254,23 +256,7 @@ pre,
   color: var(--text-faint);
 }
 
-/* A select draws its own chevron, the same on every browser and theme. */
-select:not([multiple], [size]) {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 2rem !important;
-  background-image: var(--chevron) !important;
-  background-repeat: no-repeat !important;
-  background-position: right 0.55rem center !important;
-  background-size: 14px !important;
-}
-
-select option {
-  background: var(--bg-elevated);
-  color: var(--text);
-}
-
-:where(input[type="checkbox"], input[type="radio"], input[type="range"], progress) {
+:where(progress) {
   accent-color: var(--accent);
 }
 
@@ -629,8 +615,7 @@ kbd {
   /* iOS zooms the page into any field whose text is under 16 px when it is
      focused, and doesn't zoom back. `!important` because many components
      set their own smaller sizes. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
-  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
   textarea {
     font-size: max(16px, 1em) !important;
   }
@@ -641,11 +626,6 @@ kbd {
     font-size: 0.875rem;
   }
 
-  input[type="checkbox"],
-  input[type="radio"] {
-    width: 1.15rem;
-    height: 1.15rem;
-  }
 }
 
 .page {
@@ -943,7 +923,7 @@ a.card:hover {
   }
 
   .data-table.cards td > .progress-bar,
-  .data-table.cards td > select {
+  .data-table.cards td > :is(.select-field, .combo-field) {
     flex: 1 1 8rem;
     min-width: 0;
     max-width: 100%;
@@ -962,7 +942,7 @@ a.card:hover {
     padding: 0;
   }
 
-  .data-table.cards td.cell-select input {
+  .data-table.cards td.cell-select .check-box {
     width: 1.4rem;
     height: 1.4rem;
   }
@@ -2108,18 +2088,6 @@ a.card:hover {
   margin-bottom: 0.25rem;
 }
 
-.settings-panel label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.settings-panel select {
-  font-size: 0.9rem;
-}
-
 /* Reports: how often a default is changed. */
 .share-bar {
   width: 120px;
@@ -2399,19 +2367,6 @@ a.card:hover {
 .card input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
   font-size: 0.9rem;
   width: 100%;
-}
-
-.card label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-  margin-bottom: 0.5rem;
-}
-
-.card select {
-  font-size: 0.9rem;
 }
 
 .printer-header {
@@ -2835,7 +2790,7 @@ a.card:hover {
   white-space: nowrap;
 }
 
-.tray-specialty-editor input[type="text"] {
+.tray-specialty-editor .text-field input {
   background: var(--bg-surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -3029,11 +2984,6 @@ a.card:hover {
   margin-top: 0.35rem;
 }
 
-.file-button {
-  cursor: pointer;
-  display: inline-block;
-}
-
 /* Printer areas, reports, pre-heat */
 .printer-area {
   margin-bottom: 1.5rem;
@@ -3048,7 +2998,7 @@ a.card:hover {
 }
 
 .preheat,
-.card label.preheat {
+.card .preheat {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -3057,29 +3007,10 @@ a.card:hover {
   color: #fb923c;
 }
 
-.preheat select {
-  flex: 1;
-  min-width: 0;
-}
-
-.preheat select,
-.speed-select,
-.report-form textarea {
-  font-size: 0.85rem;
-  padding-top: 0.32rem;
-  padding-bottom: 0.32rem;
-}
-
 .report-form {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-}
-
-.report-form textarea {
-  width: 100%;
-  resize: vertical;
-  font-family: inherit;
 }
 
 .printer-actions {
@@ -4038,77 +3969,6 @@ a.card:hover {
   gap: 0.75rem;
 }
 
-.printer-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.printer-form input,
-.printer-form select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
-}
-
-/* Searchable select */
-.search-select {
-  position: relative;
-}
-
-.search-select input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
-}
-
-.search-select-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  max-height: 240px;
-  overflow-y: auto;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-top: none;
-  border-radius: 0 0 4px 4px;
-  z-index: 10;
-}
-
-.search-select-group {
-  padding: 0.4rem 0.5rem 0.2rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.search-select-option {
-  padding: 0.4rem 0.5rem;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.search-select-option.highlighted {
-  background: var(--bg-card-hover);
-}
-
-.search-select-option.selected {
-  color: var(--accent);
-}
-
 .search-select-empty {
   padding: 0.5rem;
   color: var(--text-dim);
@@ -4236,15 +4096,6 @@ a.card:hover {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-}
-
-.login-card label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-  text-align: left;
 }
 
 .login-card input {
@@ -4529,26 +4380,11 @@ a.card:hover {
   margin-bottom: 1rem;
 }
 
-.browse-filters label {
+.browse-filters > .form-field,
+.browse-filters > .select-field {
   flex: 1;
   min-width: 180px;
   max-width: 280px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.browse-filters input,
-.browse-filters select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
 }
 
 /* Profile list (browse view) */
@@ -4630,17 +4466,6 @@ a.card:hover {
 .editor-settings {
   padding: 0.75rem;
   background: var(--bg-surface);
-}
-
-.editor-search {
-  width: 100%;
-  padding: 0.4rem 0.6rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
-  margin-bottom: 0.5rem;
 }
 
 .editor-categories {
@@ -4968,7 +4793,8 @@ a.btn-sm {
   max-width: 900px;
 }
 
-.inline-form label {
+.inline-form > .form-field,
+.inline-form > .choice-field {
   flex: 1 1 180px;
 }
 
@@ -4987,17 +4813,6 @@ a.btn-sm {
 .settings-form .btn-primary {
   width: auto;
   align-self: flex-start;
-}
-
-.printer-form .checkbox-label {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-}
-
-.printer-form .checkbox-label input {
-  width: auto;
 }
 
 .row-disabled td {
@@ -5023,17 +4838,7 @@ a.btn-sm {
   flex-wrap: wrap;
 }
 
-.quota-rule select,
-.quota-rule input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.35rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
-}
-
-.quota-rule input {
+.quota-rule .number-field {
   width: 6rem;
 }
 
@@ -5141,16 +4946,6 @@ a.btn-sm {
 
 .btn-primary.btn-inline {
   width: auto;
-}
-
-.data-table select {
-  max-width: 14rem;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.25rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
 }
 
 .join-option,
@@ -5289,52 +5084,6 @@ a.btn-sm {
   gap: 0.75rem;
 }
 
-.feedback-refs label,
-.feedback-message,
-.feedback-triage label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.feedback-refs label {
-  flex: 1;
-  min-width: 200px;
-}
-
-.feedback-refs select,
-.feedback-message textarea,
-.feedback-triage select,
-.feedback-triage textarea {
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.45rem 0.6rem;
-  font: inherit;
-  font-size: 0.9rem;
-}
-
-.feedback-message textarea,
-.feedback-triage textarea {
-  resize: vertical;
-  width: 100%;
-}
-
-.feedback-dialog .checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  color: var(--text);
-}
-
-.feedback-dialog .checkbox-label input {
-  margin-top: 0.15rem;
-}
-
 .feedback-preview summary,
 .feedback-block summary {
   cursor: pointer;
@@ -5374,16 +5123,6 @@ a.btn-sm {
 .feedback-intro {
   max-width: 60rem;
   margin: -0.75rem 0 1.25rem;
-}
-
-.feedback-filters select {
-  width: 100%;
-  margin-top: 0.3rem;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.4rem;
 }
 
 .feedback-list {
@@ -6478,8 +6217,13 @@ a.btn-sm {
   margin-top: 0.4rem;
 }
 
-.slice-history-limits input {
+.slice-history-limits .number-field {
+  display: inline-block;
   width: 4.5em;
+  vertical-align: middle;
+}
+
+.slice-history-limits input {
   padding: 0.1rem 0.3rem;
 }
 
@@ -6793,25 +6537,13 @@ a.btn-sm {
 .outcome-unchecked { border: 1px dashed var(--warning); color: var(--warning); }
 .outcome-none { color: var(--text-dim); }
 
-.page > .checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-.page > .checkbox-label input { width: auto; }
-
 .outcome-quick {
   display: flex;
   gap: 0.5rem;
 }
-.outcome-lines input[type="number"] {
+.outcome-lines .number-field {
   width: 5rem;
 }
-.outcome-dialog textarea {
-  width: 100%;
-}
-
 /* Projects (pages/Projects.tsx, pages/Project.tsx) */
 .page-header {
   display: flex;
@@ -6922,10 +6654,6 @@ a.btn-sm {
   flex-wrap: wrap;
   margin: 0.75rem 0;
 }
-.filters input[type="search"] {
-  flex: 1;
-  min-width: 12rem;
-}
 .project-bar {
   display: flex;
   height: 0.6rem;
@@ -6978,7 +6706,7 @@ a.btn-sm {
   flex-wrap: wrap;
   margin: 0.5rem 0;
 }
-.add-item input[type="number"] { width: 5rem; }
+.add-item .number-field { width: 5rem; }
 .job-projects ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
 
 /* The queue (pages/Queue.tsx) */
@@ -7068,54 +6796,14 @@ a.btn-sm {
 .queue-unchecked ul { margin: 0; padding-left: 1.25rem; }
 .queue-unchecked li { margin: 0.3rem 0; }
 .queue-priority { display: inline-flex; gap: 0.35rem; align-items: center; }
-.queue-priority input { width: 4.5rem; }
+.queue-priority .number-field { width: 4.5rem; }
 .queue-queued { background: var(--tone-neutral); color: var(--text-dim); }
 .queue-sent { background: var(--tone-accent); color: var(--accent); }
 .queue-printed { background: var(--tone-success); color: var(--success); }
 .queue-failed { background: var(--tone-error); color: var(--error); }
 .queue-cancelled { background: var(--tone-neutral); color: var(--text-dim); }
-.inline-label,
-.card label.inline-label {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.35rem;
-  max-width: 100%;
-  margin: 0;
-}
-.inline-label select { min-width: 0; }
-.inline-label input { width: 4.5rem; }
 .project-plate-text { flex: 1; }
 
-/* Fields on the farm pages (queue, projects, outcomes) */
-.data-table input,
-.filters select,
-.filters input,
-.add-item input,
-.add-item select,
-.outcome-dialog textarea,
-.project-form textarea,
-.job-projects select,
-.job-projects input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.3rem 0.45rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  font-family: inherit;
-}
-.project-form textarea { width: 100%; }
-@media (max-width: 800px), (pointer: coarse) {
-  .data-table input,
-  .filters select,
-  .filters input,
-  .add-item input,
-  .add-item select,
-  .outcome-dialog textarea {
-    font-size: 16px;
-  }
-}
 .project-job h4 a,
 .page > p.hint a { color: var(--accent); }
 
@@ -7140,6 +6828,7 @@ a.btn-sm {
   gap: 0.5rem;
 }
 .pool-form fieldset {
+  padding: 0.4rem 0.75rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   display: flex;
@@ -7157,6 +6846,7 @@ a.btn-sm {
   margin: 0.75rem 0 1rem;
 }
 .integration-form fieldset {
+  padding: 0.4rem 0.75rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   display: flex;
@@ -7184,7 +6874,6 @@ a.btn-sm {
   overflow-wrap: anywhere;
   font-size: 0.75rem;
 }
-.filters input[type="date"] { min-width: 9.5rem; }
 .send-mode-confirm {
   margin-left: 0.4rem;
   padding: 0.05rem 0.35rem;
@@ -7194,14 +6883,6 @@ a.btn-sm {
   font-size: 0.7rem;
   font-weight: 600;
 }
-.send-mode-select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.2rem 0.3rem;
-  font-size: 0.8rem;
-}
 .queue-bed {
   color: var(--warning);
   font-size: 0.85rem;
@@ -7210,9 +6891,6 @@ a.btn-sm {
   align-items: center;
   flex-wrap: wrap;
 }
-.outcome-dialog .checkbox-label { display: flex; gap: 0.5rem; align-items: center; }
-.outcome-dialog .checkbox-label input { width: auto; }
-
 /* Updates (appUpdate.ts, components/UpdateBanner.tsx) and What's new
    (components/WhatsNewDialog.tsx) */
 .update-banner {
@@ -7509,12 +7187,6 @@ a.btn-sm:hover {
 .btn-sm.btn-accent:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   border-color: var(--accent);
-}
-
-select.select-sm {
-  padding-top: 0.32rem;
-  padding-bottom: 0.32rem;
-  font-size: 0.82rem;
 }
 
 .list-toolbar {
@@ -7842,9 +7514,272 @@ select.select-sm {
 }
 
 .number-group input,
-.text-field input {
+.text-field input,
+.text-field textarea,
+.combo-group input {
   width: 100%;
   min-width: 0;
+}
+
+/* components/FormFields.tsx: a label above, a hint or a mistake below. */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.form-field .field-label {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.form-field textarea {
+  resize: vertical;
+}
+
+/* With a list's height, so they line up in a row. */
+.form-field input {
+  min-height: 2.25rem;
+}
+
+:is(.form-field, .choice-field)[data-invalid] :is(input, textarea, .date-group, .select-button) {
+  border-color: var(--error);
+}
+
+.field-error {
+  color: var(--error);
+  font-size: 0.8rem;
+}
+
+.feedback-refs > .select-field {
+  flex: 1 1 200px;
+}
+
+/* The label beside the control, in a line of other things. */
+.inline-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inline-field .field-label {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* A small list, for toolbars and tables. */
+:is(.select-sm, .speed-select, .send-mode-select, .data-table .select-field) .select-button {
+  min-height: 2rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.84rem;
+}
+
+.data-table .select-field {
+  max-width: 14rem;
+}
+
+.data-table .number-field {
+  width: 5.5rem;
+}
+
+.search-clear {
+  position: absolute;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.search-clear[data-hovered] {
+  color: var(--text);
+}
+
+/* Ours is the clear button. */
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Text with a list to pick from. */
+.combo-group {
+  position: relative;
+}
+
+.combo-group input {
+  padding-right: 2.2rem;
+}
+
+.combo-button,
+.date-button {
+  border: none;
+  background: var(--chevron) no-repeat center / 14px;
+  cursor: pointer;
+}
+
+.combo-button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2.2rem;
+}
+
+/* A day: its parts to type in, and a calendar. */
+.date-group {
+  display: flex;
+  align-items: stretch;
+  min-height: 2.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.date-group[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.date-group[data-focus-within] {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.date-input {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  padding: 0 0.6rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.date-segment {
+  padding: 0.1rem 0.12rem;
+  border-radius: 3px;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-segment[data-placeholder] {
+  color: var(--text-faint);
+}
+
+.date-segment[data-focused] {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.date-button {
+  width: 2.2rem;
+}
+
+.date-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  outline: none;
+}
+
+.date-popover {
+  min-width: 0;
+}
+
+.calendar-header .btn-ghost {
+  min-width: 2.4rem;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.calendar-heading {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.calendar-grid {
+  border-collapse: collapse;
+}
+
+.calendar-grid th {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.calendar-cell {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: var(--radius-sm);
+  outline: none;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.calendar-cell[data-outside-month] {
+  display: none;
+}
+
+.calendar-cell[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.calendar-cell[data-selected] {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.calendar-cell[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A few choices with a line each (RadioRows). */
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.radio-dot {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.1rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-inset);
+}
+
+.radio-row[data-selected] .radio-dot {
+  border: 0.35rem solid var(--accent);
+}
+
+.radio-row[data-focus-visible] .radio-dot {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.radio-row[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .count-field {
@@ -7897,15 +7832,13 @@ select.select-sm {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
-/* (.settings-panel stacks its labels.) */
-.settings-panel label.rac-check {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
+.page > .rac-check {
+  margin-bottom: 0.75rem;
 }
 
 .rac-check .check-box {
@@ -8183,6 +8116,13 @@ select.select-sm {
 @media (min-width: 801px) {
   .data-table td.cell-actions {
     text-align: right;
+  }
+
+  /* Too many buttons for one line. */
+  .data-table td.cell-wrap {
+    min-width: 13rem;
+    line-height: 2.4;
+    white-space: normal;
   }
 
   .data-table td.cell-actions details {
@@ -8491,13 +8431,9 @@ select.select-sm {
 .cap-option {
   align-items: flex-start;
 }
-.cap-option > span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-.cap-option.is-disabled {
-  opacity: 0.55;
+.cap-option .hint {
+  display: block;
+  margin-top: 0.1rem;
 }
 .role-editor-actions {
   display: flex;
@@ -8546,7 +8482,8 @@ select.select-sm {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
-.access-form-row > label {
+.access-form-row > .form-field,
+.access-form-row > .choice-field {
   flex: 1 1 200px;
 }
 .cert-card {
@@ -8609,44 +8546,26 @@ select.select-sm {
   position: relative;
   display: inline-block;
 }
-.label-picker > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.label-picker > summary::-webkit-details-marker {
-  display: none;
-}
 .label-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 240px;
-  max-width: min(320px, calc(100vw - 32px));
-  max-height: 320px;
-  overflow: auto;
-  padding: 0.5rem;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  font-weight: normal;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 32px));
+  padding: 0.5rem;
+  outline: none;
 }
-.label-menu-item {
+.label-menu-item > span:last-child {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  cursor: pointer;
 }
 .label-menu-new {
   display: flex;
   gap: 0.3rem;
   margin-top: 0.3rem;
 }
-.label-menu-new input {
+.label-menu-new .form-field {
   flex: 1;
   min-width: 0;
 }
@@ -8765,14 +8684,6 @@ tr[draggable="true"] {
 }
 .share-url code {
   font-size: 0.78rem;
-}
-.share-levels {
-  border: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
 }
 .shared-page {
   min-height: 100vh;

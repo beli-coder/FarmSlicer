@@ -11,6 +11,8 @@ import { GcodeChip } from "../components/GcodeCheck";
 import { InfoTip, Tip } from "../components/Tip";
 import { formatCost, packageVerdict, type Prices } from "../printers";
 import { parseWarnings, sortWarnings } from "../slicerWarnings";
+import { SearchField } from "../components/FormFields";
+import { CheckField, SelectField } from "../components/Choice";
 
 interface Job {
   id: string;
@@ -229,17 +231,13 @@ export default function JobsPage() {
         actions={
           <>
             {chargeable.length > 0 && (
-              <label className="inline-label hint">
-                Upload for
-                <select className="select-sm" value={uploadGroup} onChange={(e) => setUploadGroup(e.target.value)}>
-                  <option value="">Personal</option>
-                  {chargeable.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.path}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Upload for"
+                className="inline-field select-sm"
+                value={uploadGroup}
+                onChange={setUploadGroup}
+                options={[{ id: "", label: "Personal" }, ...chargeable.map((g) => ({ id: g.id, label: g.path }))]}
+              />
             )}
             <button className="btn-sm" disabled={uploading} onClick={() => fileInput.current?.click()}>
               <Icon name="upload" /> {uploading ? "Uploading…" : "Upload sliced file"}
@@ -262,16 +260,12 @@ export default function JobsPage() {
       </PageHeader>
       {jobs.length > 0 && (
         <div className="list-toolbar">
-          <label className="search-field">
-            <Icon name="search" />
-            <input
-              type="search"
+          <SearchField
+              label="Find a job"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={setFilter}
               placeholder="Find a job, person or group…"
-              aria-label="Find a job"
             />
-          </label>
           <LabelFilter value={labelFilter} onChange={setLabelFilter} />
           <div className="segmented" role="group" aria-label="Status">
             {STATUS_FILTERS.map(([key, label]) => (
@@ -377,11 +371,10 @@ export default function JobsPage() {
                 <tr key={job.id} className={selected.has(job.id) ? "selected" : undefined}>
                   <td className="cell-select">
                     {finished(job) && (
-                      <input
-                        type="checkbox"
-                        checked={selected.has(job.id)}
-                        onChange={(e) => toggle(job.id, e.target.checked)}
-                        aria-label={`Select ${job.model_name}`}
+                      <CheckField
+                        selected={selected.has(job.id)}
+                        onChange={(v) => toggle(job.id, v)}
+                        ariaLabel={`Select ${job.model_name}`}
                       />
                     )}
                   </td>
@@ -402,21 +395,16 @@ export default function JobsPage() {
                   <td data-label="By">{job.username ?? "—"}</td>
                   <td data-label="Group">
                     {job.user_id === user?.id ? (
-                      <select
+                      <SelectField
+                        ariaLabel="Move this job to one of your groups"
                         value={job.group_id ?? ""}
-                        onChange={(e) => moveJob(job.id, e.target.value)}
-                        aria-label="Move this job to one of your groups"
-                      >
-                        <option value="">Personal</option>
-                        {job.group_id && !chargeable.some((g) => g.id === job.group_id) && (
-                          <option value={job.group_id}>{job.group_name}</option>
-                        )}
-                        {chargeable.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.path}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => moveJob(job.id, v)}
+                        options={[
+                          { id: "", label: "Personal" },
+                          ...(job.group_id && !chargeable.some((g) => g.id === job.group_id) ? [{ id: job.group_id, label: job.group_name ?? "" }] : []),
+                          ...chargeable.map((g) => ({ id: g.id, label: g.path })),
+                        ]}
+                      />
                     ) : (
                       (job.group_name ?? "Personal")
                     )}

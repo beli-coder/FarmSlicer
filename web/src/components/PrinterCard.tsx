@@ -29,6 +29,8 @@ import {
   trayLeft,
   traySpecialtyLabel,
 } from "../printers";
+import { ActionMenu } from "./Choice";
+import { InputField } from "./FormFields";
 
 function temp(t: { current: number; target: number }): string {
   const current = Math.round(t.current);
@@ -207,12 +209,11 @@ function TraySpecialtyEditor({
         )}
       </div>
       {mode === "manual" && (
-        <input
-          type="text"
-          value={note}
-          maxLength={120}
+        <InputField
+          ariaLabel="Note" value={note}
+          onChange={setNote}
           placeholder="Optional note (e.g. Sam's spool, reserved for signs)"
-          onChange={(e) => setNote(e.target.value)}
+          maxLength={120}
         />
       )}
       {err && <p className="printer-error">{err}</p>}
@@ -258,7 +259,6 @@ export default function PrinterCard({
   const [reporting, setReporting] = useState(false);
   const [report, setReport] = useState("");
   const [note, setNote] = useState("");
-  const [heatSlot, setHeatSlot] = useState("");
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const canEditTrays = !!printer.can_set_equipment || !!managesPrinters;
   const editingTray =
@@ -321,7 +321,6 @@ export default function PrinterCard({
     } catch (e) {
       setNote(errorText(e));
     }
-    setHeatSlot("");
   };
 
   return (
@@ -593,27 +592,26 @@ export default function PrinterCard({
           !caps.filament_mapping ||
           status.nozzles.some((n) => n.target > 0) ||
           (status.bed?.target ?? 0) > 0) && (
-        <label className="preheat">
+        <span className="preheat">
           <Icon name="flame" size={15} />
-          <select value={heatSlot} onChange={(e) => heat(e.target.value)} aria-label="Pre-heat">
-            <option value="">Pre-heat for…</option>
-            {loadedTrays(status).map((t) => (
-                <option key={t.slot} value={t.slot}>
-                  {t.name ?? t.material} ({t.slot >= 254 ? "external" : `slot ${t.slot + 1}`})
-                  {t.remain_g != null || t.remain != null ? ` · ${trayLeft(t)}` : ""}
-                </option>
-              ))}
-            {!caps.filament_mapping &&
-              PREHEAT_MATERIALS.map((m) => (
-                <option key={m} value={`material:${m}`}>
-                  {m}
-                </option>
-              ))}
-            {(status.nozzles.some((n) => n.target > 0) || (status.bed?.target ?? 0) > 0) && (
-              <option value="off">Cool down</option>
-            )}
-          </select>
-        </label>
+          <ActionMenu
+            label="Pre-heat for…"
+            ariaLabel="Pre-heat"
+            onAction={(id) => void heat(id)}
+            options={[
+              ...loadedTrays(status).map((t) => ({
+                id: String(t.slot),
+                label: `${t.name ?? t.material} (${t.slot >= 254 ? "external" : `slot ${t.slot + 1}`})${
+                  t.remain_g != null || t.remain != null ? ` · ${trayLeft(t)}` : ""
+                }`,
+              })),
+              ...(caps.filament_mapping ? [] : PREHEAT_MATERIALS.map((m) => ({ id: `material:${m}`, label: m }))),
+              ...(status.nozzles.some((n) => n.target > 0) || (status.bed?.target ?? 0) > 0
+                ? [{ id: "off", label: "Cool down" }]
+                : []),
+            ]}
+          />
+        </span>
       )}
       {note && <p className="hint">{note}</p>}
       {managesPrinters && !!openReports && (
@@ -623,11 +621,11 @@ export default function PrinterCard({
       )}
       {reporting && (
         <div className="report-form">
-          <textarea
-            value={report}
-            onChange={(e) => setReport(e.target.value)}
-            placeholder="What's wrong? (clogged nozzle, plate missing, odd noise…)"
+          <InputField
+            ariaLabel="What\'s wrong" value={report}
+            onChange={setReport}
             rows={3}
+            placeholder="What's wrong? (clogged nozzle, plate missing, odd noise…)"
             maxLength={2000}
           />
           <span className="print-controls">

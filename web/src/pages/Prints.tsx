@@ -7,6 +7,7 @@ import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
 import { ACTIVE_PRINT, formatCost, outcomeText, type Prices, type Printer, type PrintRecord } from "../printers";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { CheckField } from "../components/Choice";
 
 const STATUS_LABELS: Record<PrintRecord["status"], string> = {
   pending_approval: "Waiting for approval",
@@ -72,10 +73,9 @@ export default function PrintsPage() {
         Jobs sent to printers. Send one from the Jobs page; prints of jobs you can't see show only
         their printer and status.
       </PageHeader>
-      <label className="checkbox-label">
-        <input type="checkbox" checked={uncheckedOnly} onChange={(e) => setUncheckedOnly(e.target.checked)} />
+      <CheckField selected={uncheckedOnly} onChange={setUncheckedOnly}>
         Only finished prints nobody has checked yet
-      </label>
+      </CheckField>
       {error && <p className="login-error">{error}</p>}
       {prints && prints.length === 0 && (
         <EmptyState icon={uncheckedOnly ? "check" : "prints"} title={uncheckedOnly ? "All checked" : "Nothing printed yet"}>

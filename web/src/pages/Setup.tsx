@@ -3,6 +3,7 @@ import { useAuth } from "../auth";
 import RecoveryCode from "../components/RecoveryCode";
 import SourceFooter from "../components/SourceFooter";
 import { browserSupportsWebAuthn, defaultKeyName, registerPasskey } from "../passkeys";
+import { InputField } from "../components/FormFields";
 
 /** First run: no accounts exist, so whoever gets here creates the owner with a passkey. */
 export default function SetupPage() {
@@ -55,17 +56,14 @@ export default function SetupPage() {
           <p className="login-error">This browser does not support passkeys.</p>
         )}
         <form onSubmit={submit}>
-          <label>
-            Username
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username webauthn"
-              autoFocus
-              required
-            />
-          </label>
+          <InputField
+            label="Username"
+            value={username}
+            onChange={setUsername}
+            required
+            autoFocus
+            autoComplete="username webauthn"
+          />
           <button className="btn-primary" type="submit" disabled={busy || !browserSupportsWebAuthn()}>
             {busy ? "Waiting for your passkey…" : "Create owner account with a passkey"}
           </button>

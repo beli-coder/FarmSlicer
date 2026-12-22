@@ -14,6 +14,8 @@ import {
   type FeedbackItem,
   type Status,
 } from "../feedback";
+import { InputField } from "../components/FormFields";
+import { Choice, SelectField } from "../components/Choice";
 
 type Tab = "manual" | "automatic";
 
@@ -77,29 +79,22 @@ export default function FeedbackPage() {
       </div>
 
       <div className="browse-filters feedback-filters">
-        <label>
-          Kind
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">All</option>
-            {KINDS.map((k) => (
-              <option key={k.value} value={k.value}>
-                {KIND_LABELS[k.value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">All</option>
-            <option value="open">Open (new or acknowledged)</option>
-            {STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Choice
+          label="Kind"
+          value={kind}
+          onChange={setKind}
+          options={[{ id: "", label: "All" }, ...KINDS.map((k) => ({ id: k.value, label: KIND_LABELS[k.value] }))]}
+        />
+        <SelectField
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { id: "", label: "All" },
+            { id: "open", label: "Open (new or acknowledged)" },
+            ...STATUSES.map((s) => ({ id: s.value, label: s.label })),
+          ]}
+        />
       </div>
 
       {list.error && <p className="printer-error">{list.error}</p>}
@@ -326,20 +321,20 @@ function Triage({ item, onChanged }: { item: FeedbackItem; onChanged: () => void
 
   return (
     <div className="feedback-triage">
-      <label>
-        Status
-        <select value={status} onChange={(e) => setStatus(e.target.value as Status)}>
-          {STATUSES.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="feedback-note">
-        Note (the reporter sees it)
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={5000} />
-      </label>
+      <Choice
+        label="Status"
+        value={status}
+        onChange={(v) => setStatus(v as Status)}
+        options={STATUSES.map((s) => ({ id: s.value, label: s.label }))}
+      />
+      <InputField
+        label="Note (the reporter sees it)"
+        className="feedback-note"
+        value={note}
+        onChange={setNote}
+        rows={2}
+        maxLength={5000}
+      />
       {item.automatic && (
         <p className="hint">A resolved error that happens again opens again by itself.</p>
       )}

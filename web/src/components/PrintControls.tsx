@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiJson } from "../auth";
 import { errorText } from "../api";
 import type { Capabilities, PrinterStatus, PrintRecord } from "../printers";
+import { Choice, SelectField } from "./Choice";
 
 /** Pause / resume / stop / speed for a print the viewer may control, as far
  * as the printer can do them. `url` defaults to the print's control endpoint;
@@ -78,39 +79,31 @@ export default function PrintControls({
         </button>
       )}
       {speedControl === "levels" && (
-        <label className="inline-label hint">
-          Speed
-          <select
-            className="speed-select"
-            value={speed ?? 2}
-            disabled={!!busy}
-            onChange={(e) => setSpeed({ level: Number(e.target.value) })}
-          >
-            <option value={1}>Silent</option>
-            <option value={2}>Standard</option>
-            <option value={3}>Sport</option>
-            <option value={4}>Ludicrous</option>
-          </select>
-        </label>
+        <Choice
+          label="Speed"
+          className="inline-field speed-select"
+          value={String(speed ?? 2)}
+          onChange={(v) => setSpeed({ level: Number(v) })}
+          options={[
+            { id: "1", label: "Silent" },
+            { id: "2", label: "Standard" },
+            { id: "3", label: "Sport" },
+            { id: "4", label: "Ludicrous" },
+          ]}
+          disabled={!!busy}
+        />
       )}
       {speedControl === "percent" && (
-        <label className="inline-label hint">
-          Speed
-          <select
-            className="speed-select"
-            value={percent}
-            disabled={!!busy}
-            onChange={(e) => setSpeed({ percent: Number(e.target.value) })}
-          >
-            {[...new Set([50, 75, 100, 125, 150, 200, percent])]
-              .sort((a, b) => a - b)
-              .map((p) => (
-                <option key={p} value={p}>
-                  {p}%
-                </option>
-              ))}
-          </select>
-        </label>
+        <SelectField
+          label="Speed"
+          className="inline-field speed-select"
+          value={String(percent)}
+          onChange={(v) => setSpeed({ percent: Number(v) })}
+          options={[...new Set([50, 75, 100, 125, 150, 200, percent])]
+            .sort((a, b) => a - b)
+            .map((p) => ({ id: String(p), label: `${p}%` }))}
+          disabled={!!busy}
+        />
       )}
       {error && <span className="printer-error">{error}</span>}
     </span>

@@ -5,6 +5,8 @@ import { apiJson } from "../auth";
 import { errorText, localDate, useJson } from "../api";
 import type { GroupSummary } from "../groups";
 import Icon from "./Icon";
+import { InputField, NumberInput } from "./FormFields";
+import { RadioRows, SelectField } from "./Choice";
 
 export type ShareKind = "job" | "project" | "folder" | "library";
 type Level = "view" | "use" | "edit";
@@ -80,7 +82,7 @@ function ShareDialog({
   const [withKind, setWithKind] = useState<"user" | "group" | "link">("user");
   const [who, setWho] = useState("");
   const [level, setLevel] = useState<Level>("view");
-  const [days, setDays] = useState("");
+  const [days, setDays] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -111,7 +113,7 @@ function ShareDialog({
         target_id: id,
         with: { kind: withKind, id: withKind === "link" ? "" : who },
         level: withKind === "link" ? "view" : level,
-        expires_days: days.trim() ? Number(days) : null,
+        expires_days: days,
       });
       setWho("");
     });
@@ -163,41 +165,36 @@ function ShareDialog({
 
         <form className="access-form" onSubmit={add}>
           <div className="access-form-row">
-            <label>
-              With
-              <select
-                value={withKind}
-                onChange={(e) => {
-                  setWithKind(e.target.value as typeof withKind);
-                  setWho("");
-                }}
-              >
-                <option value="user">A person</option>
-                <option value="group">A group (and its subgroups)</option>
-                {data.public_links && <option value="link">Anyone with a link</option>}
-              </select>
-              {!data.public_links && kind !== "library" && (
-                <span className="hint">Public links are off here (the group's settings, or the site's).</span>
-              )}
-            </label>
+            <SelectField
+              label="With"
+              value={withKind}
+              onChange={(v) => {
+                setWithKind(v as typeof withKind);
+                setWho("");
+              }}
+              options={[
+                { id: "user", label: "A person" },
+                { id: "group", label: "A group (and its subgroups)" },
+                ...(data.public_links ? [{ id: "link", label: "Anyone with a link" }] : []),
+              ]}
+              hint={
+                !data.public_links && kind !== "library"
+                  ? "Public links are off here (the group's settings, or the site's)."
+                  : undefined
+              }
+            />
             {withKind === "user" && (
-              <label>
-                Username
-                <input value={who} onChange={(e) => setWho(e.target.value)} required autoComplete="off" />
-              </label>
+              <InputField label="Username" value={who} onChange={setWho} required autoComplete="off" />
             )}
             {withKind === "group" && (
-              <label>
-                Group
-                <select value={who} onChange={(e) => setWho(e.target.value)} required>
-                  <option value="">Choose…</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.path}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Group"
+                value={who}
+                onChange={setWho}
+                placeholder="Choose…"
+                options={groups.map((g) => ({ id: g.id, label: g.path }))}
+                required
+              />
             )}
           </div>
           {withKind === "link" ? (
@@ -206,22 +203,21 @@ function ShareDialog({
               no files.
             </p>
           ) : (
-            <fieldset className="share-levels">
-              <legend>They may</legend>
-              {LEVELS.map(([l, label, help]) => (
-                <label key={l} className="checkbox-label">
-                  <input type="radio" name="level" checked={level === l} onChange={() => setLevel(l)} />
-                  <span>
-                    <strong>{label}</strong> <span className="hint">{help}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+            <RadioRows
+              label="They may"
+              value={level}
+              onChange={(v) => setLevel(v as typeof level)}
+              options={LEVELS.map(([id, label, detail]) => ({ id, label, detail }))}
+            />
           )}
-          <label>
-            For how long (days, empty = until you stop it)
-            <input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} />
-          </label>
+          <NumberInput
+            label="For how long (days, empty = until you stop it)"
+            value={days}
+            onChange={setDays}
+            min={1}
+            max={3650}
+            whole
+          />
           {error && <p className="printer-error">{error}</p>}
           <div className="modal-actions">
             <button className="btn-sm" type="button" onClick={onClose}>

@@ -7,6 +7,8 @@ import PageHeader, { EmptyState } from "../components/PageHeader";
 import { Tip } from "../components/Tip";
 import type { Label, LabelScope } from "../labels";
 import { createLabel, deleteLabel, updateLabel, useLabels } from "../labels";
+import { InputField } from "../components/FormFields";
+import { SelectField } from "../components/Choice";
 
 export default function LabelsPage() {
   const d = useLabels();
@@ -51,22 +53,17 @@ export default function LabelsPage() {
       >
         <h4>New label</h4>
         <div className="access-form-row">
-          <label>
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
-          </label>
-          <label>
-            Who sees it
-            <select value={where} onChange={(e) => setWhere(e.target.value)}>
-              <option value="user">Only me</option>
-              {d?.groups.map((g) => (
-                <option key={g.id} value={`group:${g.id}`}>
-                  {g.path}
-                </option>
-              ))}
-              {d?.can_make_site && <option value="site">Everyone</option>}
-            </select>
-          </label>
+          <InputField label="Name" value={name} onChange={setName} required maxLength={40} />
+          <SelectField
+            label="Who sees it"
+            value={where}
+            onChange={setWhere}
+            options={[
+              { id: "user", label: "Only me" },
+              ...(d?.groups.map((g) => ({ id: `group:${g.id}`, label: g.path })) ?? []),
+              ...(d?.can_make_site ? [{ id: "site", label: "Everyone" }] : []),
+            ]}
+          />
         </div>
         <ColorPicker colors={d?.colors ?? []} value={color} onChange={setColor} />
         <button className="btn-primary btn-inline" type="submit">
@@ -131,7 +128,7 @@ function LabelRow({ label, colors, run }: { label: Label; colors: string[]; run:
             });
           }}
         >
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required autoFocus />
+          <InputField ariaLabel="Name" value={name} onChange={setName} required autoFocus maxLength={40} />
           <ColorPicker colors={colors} value={color} onChange={setColor} />
           <span className="role-editor-actions">
             <button className="btn-sm btn-accent" type="submit">

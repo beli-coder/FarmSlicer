@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useJson } from "../api";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { Choice } from "../components/Choice";
 
 interface SettingStat {
   key: string;
@@ -41,13 +42,12 @@ export default function ReportsPage() {
         Settings changed often are worth a better default.
       </p>
       <div className="page-actions">
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
-          {PERIODS.map(([d, label]) => (
-            <option key={d} value={d}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <Choice
+          ariaLabel="Period"
+          value={String(days)}
+          onChange={(v) => setDays(Number(v))}
+          options={PERIODS.map(([d, label]) => ({ id: String(d), label }))}
+        />
         {data && <span className="hint">{data.jobs} jobs</span>}
       </div>
       {report.error && <p className="login-error">{report.error}</p>}

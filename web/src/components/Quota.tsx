@@ -1,5 +1,7 @@
 import { METRICS, PERIODS, formatAmount, metricLabel } from "../groups";
 import type { Metric, Period, QuotaLine, Rule } from "../groups";
+import { NumberInput } from "./FormFields";
+import { SelectField } from "./Choice";
 
 /** Edit a list of quota rules. Every rule is optional; an empty list = no limits. */
 export function QuotaRulesEditor({
@@ -18,40 +20,27 @@ export function QuotaRulesEditor({
       {rules.length === 0 && <p className="hint">No limits.</p>}
       {rules.map((r, i) => (
         <div className="quota-rule" key={i}>
-          <select
+          <SelectField
+            ariaLabel="Metric"
             value={r.metric}
-            onChange={(e) => update(i, { metric: e.target.value as Metric })}
+            onChange={(v) => update(i, { metric: v as Metric })}
+            options={METRICS.map((m) => ({ id: m.value, label: `${m.label}${m.unit ? ` (${m.unit})` : ""}` }))}
             disabled={disabled}
-            aria-label="Metric"
-          >
-            {METRICS.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-                {m.unit ? ` (${m.unit})` : ""}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={Number.isFinite(r.limit) ? r.limit : 0}
-            onChange={(e) => update(i, { limit: Number(e.target.value) })}
-            disabled={disabled}
-            aria-label="Limit"
           />
-          <select
+          <NumberInput
+            ariaLabel="Limit"
+            value={Number.isFinite(r.limit) ? r.limit : 0}
+            onChange={(v) => v !== null && update(i, { limit: v })}
+            min={0}
+            disabled={disabled}
+          />
+          <SelectField
+            ariaLabel="Period"
             value={r.metric === "storage_mb" ? "total" : r.period}
-            onChange={(e) => update(i, { period: e.target.value as Period })}
+            onChange={(v) => update(i, { period: v as Period })}
+            options={PERIODS.map((p) => ({ id: p.value, label: p.label }))}
             disabled={disabled || r.metric === "storage_mb"}
-            aria-label="Period"
-          >
-            {PERIODS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          />
           <button
             type="button"
             className="btn-sm btn-danger"

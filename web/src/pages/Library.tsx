@@ -17,6 +17,8 @@ import { Tip } from "../components/Tip";
 import { ItemLabels, LabelFilter } from "../components/Labels";
 import { useLabelFilter } from "../labels";
 import { STATUS_LABELS, type Project } from "../projects";
+import { SearchField } from "../components/FormFields";
+import { SelectField } from "../components/Choice";
 
 interface SliceRecord {
   id: string;
@@ -266,19 +268,16 @@ export default function LibraryPage() {
   const canFile = manages && paths.length > 0;
   const moveSelect = (item: Dragged) =>
     canFile && (
-      <select
+      <SelectField
+        ariaLabel="Move to folder"
         className="select-sm"
         value={folders?.items[item.kind]?.[item.id] ?? ""}
-        aria-label="Move to folder"
-        onChange={(e) => file(item, e.target.value || null)}
-      >
-        <option value="">{lib?.name ?? "Top"} (top)</option>
-        {paths.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.path}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => file(item, v || null)}
+        options={[
+          { id: "", label: `${lib?.name ?? "Top"} (top)` },
+          ...paths.map((p) => ({ id: p.id, label: p.path })),
+        ]}
+      />
     );
 
   const loading = folders === undefined || slices === undefined || (!flat && projects === undefined);
@@ -301,35 +300,41 @@ export default function LibraryPage() {
         (or use its Move to) to file it; folders belong to one library, so a group's work goes in the group's folders.
       </PageHeader>
       <div className="list-toolbar">
-        <label>
-          <select value={flat ? libKey : lib ? libraryKey(lib, user?.id) : "me"} onChange={(e) => go(e.target.value)} aria-label="Library">
-            {folders?.libraries
-              .filter((l) => !l.shared)
-              .map((l) => (
-                <option key={`${l.kind}:${l.id}`} value={libraryKey(l, user?.id)}>
-                  {l.name}
-                </option>
-              ))}
-            {folders?.libraries.some((l) => l.shared) && (
-              <optgroup label="Shared with you">
-                {folders.libraries
-                  .filter((l) => l.shared)
-                  .map((l) => (
-                    <option key={`${l.kind}:${l.id}`} value={libraryKey(l, user?.id)}>
-                      {l.name}
-                      {l.roots ? ` (${l.roots.length === 1 ? "a folder" : `${l.roots.length} folders`})` : ""}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-            <option value="shared">Shared with me</option>
-            <option value="all">Everything I can see</option>
-          </select>
-        </label>
-        <label className="search-field">
-          <Icon name="search" />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find in this library…" aria-label="Search the library" />
-        </label>
+        <SelectField
+          ariaLabel="Library"
+          value={flat ? libKey : lib ? libraryKey(lib, user?.id) : "me"}
+          onChange={go}
+          sections={[
+            {
+              title: "Libraries",
+              options: (folders?.libraries ?? [])
+                .filter((l) => !l.shared)
+                .map((l) => ({ id: libraryKey(l, user?.id), label: l.name })),
+            },
+            {
+              title: "Shared with you",
+              options: (folders?.libraries ?? [])
+                .filter((l) => l.shared)
+                .map((l) => ({
+                  id: libraryKey(l, user?.id),
+                  label: `${l.name}${l.roots ? ` (${l.roots.length === 1 ? "a folder" : `${l.roots.length} folders`})` : ""}`,
+                })),
+            },
+            {
+              title: "Across libraries",
+              options: [
+                { id: "shared", label: "Shared with me" },
+                { id: "all", label: "Everything I can see" },
+              ],
+            },
+          ].filter((s) => s.options.length > 0)}
+        />
+        <SearchField
+            label="Search the library"
+            value={search}
+            onChange={setSearch}
+            placeholder="Find in this library…"
+          />
         <LabelFilter value={labelFilter} onChange={setLabelFilter} />
         {lib?.kind === "group" && !lib.shared && (
           <>

@@ -12,6 +12,8 @@ import ProgressBar from "../components/ProgressBar";
 import { EmptyState } from "../components/PageHeader";
 import { Tip } from "../components/Tip";
 import { STATUS_LABELS, overdue, progressText, type Item, type ProjectDetail, type ProjectStatus } from "../projects";
+import { DateField, InputField, NumberInput } from "../components/FormFields";
+import { NumberBox } from "../components/Fields";
 
 /** What people can move a project to from each status. */
 const NEXT: Record<ProjectStatus, [ProjectStatus, string][]> = {
@@ -250,7 +252,6 @@ export default function ProjectPage() {
 }
 
 function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail; item: Item; onChange: () => void; onError: (e: string) => void }) {
-  const [quantity, setQuantity] = useState(item.quantity);
   const save = async (q: number) => {
     try {
       await apiJson(`/api/projects/${project.id}/items/${item.id}`, "PATCH", { quantity: q });
@@ -301,14 +302,13 @@ function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail;
       </td>
       <td data-label="Wanted">
         {project.can_edit ? (
-          <input
-            type="number"
+          <NumberBox
             className="item-quantity"
+            label={`${item.name}: how many`}
+            value={item.quantity}
+            onCommit={(n) => n !== item.quantity && void save(n)}
             min={1}
-            value={quantity}
-            aria-label={`${item.name}: how many`}
-            onChange={(e) => setQuantity(Math.max(1, Math.round(Number(e.target.value) || 1)))}
-            onBlur={() => quantity !== item.quantity && save(quantity)}
+            whole
           />
         ) : (
           item.quantity
@@ -362,8 +362,21 @@ function AddItem({ projectId, onAdded }: { projectId: string; onAdded: () => voi
   };
   return (
     <form className="add-item" onSubmit={add}>
-      <input placeholder="A part not sliced yet…" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} aria-label="Part name" />
-      <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))} aria-label="How many" />
+      <InputField
+        ariaLabel="Part name"
+        value={name}
+        onChange={setName}
+        placeholder="A part not sliced yet…"
+        required
+        maxLength={200}
+      />
+      <NumberInput
+        ariaLabel="How many"
+        value={quantity}
+        onChange={(v) => v !== null && setQuantity(Math.max(1, v))}
+        min={1}
+        whole
+      />
       <button className="btn-sm" type="submit">
         Add part
       </button>
@@ -400,30 +413,29 @@ function EditProject({ project, onSaved, onDelete }: { project: ProjectDetail; o
   };
   return (
     <form className="printer-form project-form" onSubmit={save}>
-      <label>
-        Name
-        <input value={form.name} onChange={(e) => set("name", e.target.value)} required maxLength={200} />
-      </label>
-      <label>
-        Client reference
-        <input value={form.client_ref} onChange={(e) => set("client_ref", e.target.value)} maxLength={200} />
-      </label>
-      <label>
-        Order number
-        <input value={form.external_ref} onChange={(e) => set("external_ref", e.target.value)} maxLength={200} />
-      </label>
-      <label>
-        Due
-        <input type="date" value={form.due_at} onChange={(e) => set("due_at", e.target.value)} />
-      </label>
-      <label>
-        Priority
-        <input type="number" min={-100} max={100} value={form.priority} onChange={(e) => set("priority", Number(e.target.value))} />
-      </label>
-      <label>
-        Notes
-        <textarea rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-      </label>
+      <InputField label="Name" value={form.name} onChange={(v) => set("name", v)} required maxLength={200} />
+      <InputField
+        label="Client reference"
+        value={form.client_ref}
+        onChange={(v) => set("client_ref", v)}
+        maxLength={200}
+      />
+      <InputField
+        label="Order number"
+        value={form.external_ref}
+        onChange={(v) => set("external_ref", v)}
+        maxLength={200}
+      />
+      <DateField label="Due" value={form.due_at} onChange={(v) => set("due_at", v)} />
+      <NumberInput
+        label="Priority"
+        value={form.priority}
+        onChange={(v) => v !== null && set("priority", v)}
+        min={-100}
+        max={100}
+        whole
+      />
+      <InputField label="Notes" value={form.notes} onChange={(v) => set("notes", v)} rows={3} />
       {error && <p className="login-error">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="btn-sm btn-danger" onClick={onDelete}>

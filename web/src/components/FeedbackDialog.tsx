@@ -5,6 +5,8 @@ import { errorText, localDateTime, useJson } from "../api";
 import { BUILD_VERSION, diagnostics } from "../errorReporting";
 import { feedbackChanged, KINDS, type FeedbackItem, type FeedbackPrefill, type Kind } from "../feedback";
 import type { Printer } from "../printers";
+import { CheckField, SelectField } from "./Choice";
+import { InputField } from "./FormFields";
 
 interface JobSummary {
   id: string;
@@ -116,61 +118,43 @@ export default function FeedbackDialog({ prefill, onClose }: { prefill: Feedback
             {(askPrinter || askJob) && (
               <div className="feedback-refs">
                 {askPrinter && (
-                  <label>
-                    Printer
-                    <select value={printerId} onChange={(e) => setPrinterId(e.target.value)}>
-                      <option value="">(none)</option>
-                      {printers.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SelectField
+                    label="Printer"
+                    value={printerId}
+                    onChange={setPrinterId}
+                    options={[{ id: "", label: "(none)" }, ...printers.map((p) => ({ id: p.id, label: p.name }))]}
+                  />
                 )}
                 {askJob && (
-                  <label>
-                    Job
-                    <select value={jobId} onChange={(e) => setJobId(e.target.value)}>
-                      <option value="">(none)</option>
-                      {prefilledJobMissing && <option value={jobId}>This page's job</option>}
-                      {jobs.map((j) => (
-                        <option key={j.id} value={j.id}>
-                          {j.model_name} · {localDateTime(j.created_at)} · {j.status}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SelectField
+                    label="Job"
+                    value={jobId}
+                    onChange={setJobId}
+                    options={[
+                      { id: "", label: "(none)" },
+                      ...(prefilledJobMissing ? [{ id: jobId, label: "This page's job" }] : []),
+                      ...jobs.map((j) => ({ id: j.id, label: `${j.model_name} · ${localDateTime(j.created_at)} · ${j.status}` })),
+                    ]}
+                  />
                 )}
               </div>
             )}
 
-            <label className="feedback-message">
-              What happened? What did you expect?
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                rows={6}
-                maxLength={MAX_MESSAGE}
-                required
-                autoFocus
-                placeholder="The more detail, the easier it is to act on."
-              />
-              {message.length > MAX_MESSAGE - 500 && (
-                <span className="hint">
-                  {message.length} / {MAX_MESSAGE}
-                </span>
-              )}
-            </label>
+            <InputField
+              label="What happened? What did you expect?"
+              value={message}
+              onChange={setMessage}
+              rows={6}
+              maxLength={MAX_MESSAGE}
+              required
+              autoFocus
+              placeholder="The more detail, the easier it is to act on."
+              hint={message.length > MAX_MESSAGE - 500 ? `${message.length} / ${MAX_MESSAGE}` : undefined}
+            />
 
-            <label className="checkbox-label feedback-diagnostics">
-              <input
-                type="checkbox"
-                checked={includeDiagnostics}
-                onChange={(e) => setIncludeDiagnostics(e.target.checked)}
-              />
+            <CheckField selected={includeDiagnostics} onChange={setIncludeDiagnostics}>
               Include diagnostics: recent console messages, the page address, app version and window size
-            </label>
+            </CheckField>
             {includeDiagnostics && (
               <details className="feedback-preview">
                 <summary>What's included</summary>

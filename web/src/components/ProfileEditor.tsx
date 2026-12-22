@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import SettingInput from "./SettingInput";
 import type { SettingDef } from "./SettingInput";
 import settingsSchema from "../data/settings-schema.json";
+import { InputField, SearchField } from "./FormFields";
 
 const schema = settingsSchema as SettingDef[];
 
@@ -135,13 +136,7 @@ export default function ProfileEditor({
 
       {tab === "settings" && (
         <div className="editor-settings">
-          <input
-            type="text"
-            className="editor-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search settings..."
-          />
+          <SearchField label="Search settings" value={search} onChange={setSearch} placeholder="Search settings…" />
 
           {!search.trim() && (
             <div className="editor-categories">
@@ -227,16 +222,9 @@ export default function ProfileEditor({
 
       {tab === "json" && (
         <div className="editor-json">
-          <textarea
-            className="json-editor"
-            value={jsonText}
-            onChange={(e) => {
-              setDraft({ of: overrides, text: e.target.value, error: "" });
-            }}
-            rows={16}
-            readOnly={readOnly}
-            spellCheck={false}
-          />
+          <InputField ariaLabel="Overrides as JSON" className="json-editor" value={jsonText} onChange={(v) => {
+              setDraft({ of: overrides, text: v, error: "" });
+            }} rows={16} readOnly={readOnly} spellCheck={false} />
           {jsonError && (
             <p style={{ color: "var(--error)", fontSize: "0.85rem" }}>
               {jsonError}

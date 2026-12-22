@@ -1,10 +1,11 @@
 // The app's choice controls, on React Aria (no native form controls):
 // `Chips` for a few short options, `SelectField` for a longer list (with
 // sections), `Choice` to pick between them, `CheckField` for on or off,
-// `ActionMenu` for a list of things to do, and `ColorButton`, a swatch that
-// opens a colour picker. Numbers, text, and sliders are in Fields.tsx.
+// `RadioRows` for a few choices that need explaining, `ActionMenu` for a list
+// of things to do, and `ColorButton`, a swatch that opens a colour picker.
+// Numbers, text, and sliders are in Fields.tsx, form fields in FormFields.tsx.
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   Button,
   Checkbox,
@@ -18,6 +19,7 @@ import {
   ColorThumb,
   Dialog,
   DialogTrigger,
+  FieldError,
   Header,
   Input,
   Label,
@@ -37,8 +39,10 @@ import {
   Text,
   parseColor,
 } from "react-aria-components";
+import { noteEdit } from "../appUpdate";
 
 export interface ChoiceOption {
+  /** "" is an option too ("Every printer"). */
   id: string;
   label: string;
   /** A second line in the list (not shown on chips). */
@@ -53,6 +57,11 @@ export interface ChoiceSection {
   options: ChoiceOption[];
 }
 
+/** React Aria takes an empty key for no key at all. */
+const EMPTY = "__empty__";
+const toKey = (id: string) => id || EMPTY;
+const fromKey = (key: string) => (key === EMPTY ? "" : key);
+
 interface FieldProps {
   /** Shown above the control; omit it and give `ariaLabel` instead. */
   label?: ReactNode;
@@ -61,15 +70,24 @@ interface FieldProps {
   onChange: (id: string) => void;
   disabled?: boolean;
   className?: string;
+  /** A line under the control. */
+  hint?: ReactNode;
 }
 
+const Hint = ({ children }: { children?: ReactNode }) =>
+  children ? (
+    <Text slot="description" className="hint">
+      {children}
+    </Text>
+  ) : null;
+
 /** One of a few short options, all visible (a radio group drawn as chips). */
-export function Chips({ label, ariaLabel, value, onChange, options, disabled, className }: FieldProps & { options: ChoiceOption[] }) {
+export function Chips({ label, ariaLabel, value, onChange, options, disabled, className, hint }: FieldProps & { options: ChoiceOption[] }) {
   return (
     <RadioGroup
       className={`choice-field${className ? ` ${className}` : ""}`}
-      value={value}
-      onChange={onChange}
+      value={toKey(value)}
+      onChange={(key) => onChange(fromKey(key))}
       isDisabled={disabled}
       orientation="horizontal"
       aria-label={label ? undefined : ariaLabel}
@@ -77,11 +95,36 @@ export function Chips({ label, ariaLabel, value, onChange, options, disabled, cl
       {label && <Label className="field-label">{label}</Label>}
       <div className="segmented chips">
         {options.map((o) => (
-          <Radio key={o.id} value={o.id} isDisabled={o.disabled} className="chip">
+          <Radio key={o.id} value={toKey(o.id)} isDisabled={o.disabled} className="chip">
             {o.label}
           </Radio>
         ))}
       </div>
+      <Hint>{hint}</Hint>
+    </RadioGroup>
+  );
+}
+
+/** One of a few choices, a line each with what it means (`detail`). */
+export function RadioRows({ label, ariaLabel, value, onChange, options, disabled, className, hint }: FieldProps & { options: ChoiceOption[] }) {
+  return (
+    <RadioGroup
+      className={`choice-field radio-rows${className ? ` ${className}` : ""}`}
+      value={toKey(value)}
+      onChange={(key) => onChange(fromKey(key))}
+      isDisabled={disabled}
+      aria-label={label ? undefined : ariaLabel}
+    >
+      {label && <Label className="field-label">{label}</Label>}
+      {options.map((o) => (
+        <Radio key={o.id} value={toKey(o.id)} isDisabled={o.disabled} className="radio-row">
+          <span className="radio-dot" aria-hidden="true" />
+          <span>
+            <strong>{o.label}</strong> {o.detail && <span className="hint">{o.detail}</span>}
+          </span>
+        </Radio>
+      ))}
+      <Hint>{hint}</Hint>
     </RadioGroup>
   );
 }
@@ -91,7 +134,7 @@ const popoverClass = (dark?: boolean) => `select-popover${dark ? " dark-popover"
 
 function Item({ o }: { o: ChoiceOption }) {
   return (
-    <ListBoxItem id={o.id} textValue={o.label} isDisabled={o.disabled} className="select-option">
+    <ListBoxItem id={toKey(o.id)} textValue={o.label} isDisabled={o.disabled} className="select-option">
       <Text slot="label" className="select-option-label">
         {o.color && <span className="filament-swatch" style={{ background: o.color }} aria-hidden="true" />}
         {o.label}
@@ -117,23 +160,35 @@ export function SelectField({
   className,
   placeholder,
   invalid,
+  required,
   dark,
+  hint,
 }: FieldProps & {
   options?: ChoiceOption[];
   sections?: ChoiceSection[];
   /** Shown while nothing is chosen (or the value isn't in the list). */
   placeholder?: string;
   invalid?: boolean;
+  /** The form can't be sent until something is chosen. */
+  required?: boolean;
   /** Opened from the 3D view. */
   dark?: boolean;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const all = sections ? sections.flatMap((s) => s.options) : (options ?? []);
   return (
     <Select
+      ref={ref}
       className={`choice-field select-field${className ? ` ${className}` : ""}`}
-      value={value || null}
-      onChange={(key) => key !== null && onChange(String(key))}
+      value={value || all.some((o) => o.id === "") ? toKey(value) : null}
+      onChange={(key) => {
+        if (key === null) return;
+        noteEdit(ref.current);
+        onChange(fromKey(String(key)));
+      }}
       isDisabled={disabled}
       isInvalid={invalid}
+      isRequired={required}
       placeholder={placeholder}
       aria-label={label ? undefined : ariaLabel}
     >
@@ -144,6 +199,8 @@ export function SelectField({
           {({ isPlaceholder, selectedText }) => (isPlaceholder ? (placeholder ?? "Choose…") : selectedText)}
         </SelectValue>
       </Button>
+      <Hint>{hint}</Hint>
+      <FieldError className="field-error" />
       <Popover className={popoverClass(dark)} placement="bottom start">
         <ListBox className="select-list">
           {sections
@@ -224,6 +281,7 @@ export function CheckField({
   onChange,
   disabled,
   ariaLabel,
+  className,
   children,
 }: {
   selected: boolean;
@@ -231,16 +289,18 @@ export function CheckField({
   disabled?: boolean;
   /** When the label alone doesn't say what it's for ("On"). */
   ariaLabel?: string;
-  children: ReactNode;
+  className?: string;
+  /** Without one, give `ariaLabel` (a row's checkbox). */
+  children?: ReactNode;
 }) {
   return (
-    <Checkbox className="rac-check" isSelected={selected} onChange={onChange} isDisabled={disabled} aria-label={ariaLabel}>
+    <Checkbox className={`rac-check${className ? ` ${className}` : ""}`} isSelected={selected} onChange={onChange} isDisabled={disabled} aria-label={ariaLabel}>
       <span className="check-box" aria-hidden="true">
         <svg viewBox="0 0 24 24">
           <path d="M5 12.5l4.5 4.5L19 7" />
         </svg>
       </span>
-      <span>{children}</span>
+      {children && <span>{children}</span>}
     </Checkbox>
   );
 }

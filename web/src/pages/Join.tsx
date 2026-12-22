@@ -5,6 +5,7 @@ import { errorText } from "../api";
 import RecoveryCode from "../components/RecoveryCode";
 import { browserSupportsWebAuthn, defaultKeyName, registerPasskey, signInWithPasskey } from "../passkeys";
 import SourceFooter from "../components/SourceFooter";
+import { InputField } from "../components/FormFields";
 
 interface Step {
   group?: string;
@@ -236,10 +237,7 @@ export default function JoinPage() {
             pushStep({ key: keyInput });
           }}
         >
-          <label>
-            {r.next.label || "Identifier"}
-            <input value={keyInput} onChange={(e) => setKeyInput(e.target.value)} autoFocus required />
-          </label>
+          <InputField label={r.next.label || "Identifier"} value={keyInput} onChange={setKeyInput} required autoFocus />
           <button className="btn-primary" type="submit">
             Continue
           </button>
@@ -289,15 +287,13 @@ export default function JoinPage() {
           {!r.signed_in && (
             <>
               {(r.allow_registration || r.allow_guests) && (
-                <label>
-                  Pick a username
-                  <input
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    autoComplete="username"
-                    placeholder="2-32 letters, digits, . _ -"
-                  />
-                </label>
+                <InputField
+                  label="Pick a username"
+                  value={username}
+                  onChange={setUsername}
+                  placeholder="2-32 letters, digits, . _ -"
+                  autoComplete="username"
+                />
               )}
               {r.allow_registration && (
                 <button

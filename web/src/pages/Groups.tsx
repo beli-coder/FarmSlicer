@@ -5,6 +5,7 @@ import { errorText, useJson } from "../api";
 import type { GroupSummary } from "../groups";
 import GroupTable from "../components/GroupTable";
 import PageHeader from "../components/PageHeader";
+import { InputField } from "../components/FormFields";
 
 /** /groups — the caller's groups (admins: every group), joining, creating top-level groups. */
 export default function GroupsPage() {
@@ -79,10 +80,12 @@ export default function GroupsPage() {
         </ul>
       )}
       <form className="printer-form inline-form" onSubmit={openLink}>
-        <label>
-          Got a join link? Paste it here
-          <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…/join/…" />
-        </label>
+        <InputField
+          label="Got a join link? Paste it here"
+          value={link}
+          onChange={setLink}
+          placeholder="https://…/join/…"
+        />
         <button className="btn-primary" type="submit" disabled={!link.trim()}>
           Open
         </button>
@@ -92,14 +95,8 @@ export default function GroupsPage() {
         <>
           <h3>New top-level group</h3>
           <form className="printer-form inline-form" onSubmit={create}>
-            <label>
-              Name
-              <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-            </label>
-            <label>
-              Description
-              <input value={description} onChange={(e) => setDescription(e.target.value)} />
-            </label>
+            <InputField label="Name" value={name} onChange={setName} required maxLength={80} />
+            <InputField label="Description" value={description} onChange={setDescription} />
             <button className="btn-primary" type="submit">
               Create
             </button>

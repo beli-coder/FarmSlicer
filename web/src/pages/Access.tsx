@@ -9,6 +9,8 @@ import { Tip } from "../components/Tip";
 import type { GroupSummary } from "../groups";
 import type { AccessEffect } from "../printers";
 import { useRoles } from "../roles";
+import { InputField, NumberInput } from "../components/FormFields";
+import { Choice, SelectField } from "../components/Choice";
 
 interface Principal {
   kind: "everyone" | "user" | "group" | "role" | "certified";
@@ -257,118 +259,80 @@ function RuleForm({ overview, onSaved, onError }: { overview: Overview; onSaved:
     <form className="card access-form" onSubmit={save}>
       <h4>Add a rule</h4>
       <div className="access-form-row">
-        <label>
-          For
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as TargetKind);
+        <SelectField label="For" value={kind} onChange={(v) => {
+              setKind(v as TargetKind);
               setTarget("");
-            }}
-          >
-            {KIND_ORDER.map((k) => (
-              <option key={k} value={k}>
-                {KIND_TITLE[k]}
-              </option>
-            ))}
-          </select>
-        </label>
+            }} options={KIND_ORDER.map((k) => ({ id: k, label: KIND_TITLE[k] }))} />
         {kind !== "site" && (
-          <label>
-            {KIND_TITLE[kind]}
-            <select value={target} onChange={(e) => setTarget(e.target.value)} required>
-              <option value="">Choose…</option>
-              {targetOptions.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label={KIND_TITLE[kind]}
+            value={target}
+            onChange={setTarget}
+            placeholder="Choose…"
+            options={targetOptions.map(([id, name]) => ({ id, label: name }))}
+            required
+          />
         )}
       </div>
       <div className="access-form-row">
-        <label>
-          Who
-          <select
-            value={whoKind}
-            onChange={(e) => {
-              setWhoKind(e.target.value as Principal["kind"]);
+        <Choice label="Who" value={whoKind} onChange={(v) => {
+              setWhoKind(v as Principal["kind"]);
               setWhoId("");
-            }}
-          >
-            <option value="everyone">Everyone</option>
-            <option value="user">A person</option>
-            <option value="group">Members of a group</option>
-            <option value="role">Accounts with a role</option>
-            <option value="certified">Holders of a certification</option>
-          </select>
-        </label>
+            }} options={[{ id: "everyone", label: "Everyone" }, { id: "user", label: "A person" }, { id: "group", label: "Members of a group" }, { id: "role", label: "Accounts with a role" }, { id: "certified", label: "Holders of a certification" }]} />
         {whoKind === "user" && (
-          <label>
-            Username
-            <input value={whoId} onChange={(e) => setWhoId(e.target.value)} required autoComplete="off" />
-          </label>
+          <InputField label="Username" value={whoId} onChange={setWhoId} required autoComplete="off" />
         )}
         {whoKind === "group" && (
-          <label>
-            Group (with its subgroups)
-            <select value={whoId} onChange={(e) => setWhoId(e.target.value)} required>
-              <option value="">Choose…</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.path}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Group (with its subgroups)"
+            value={whoId}
+            onChange={setWhoId}
+            placeholder="Choose…"
+            options={groups.map((g) => ({ id: g.id, label: g.path }))}
+            required
+          />
         )}
         {whoKind === "role" && (
-          <label>
-            Site role
-            <select value={whoId} onChange={(e) => setWhoId(e.target.value)} required>
-              <option value="">Choose…</option>
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Site role"
+            value={whoId}
+            onChange={setWhoId}
+            placeholder="Choose…"
+            options={roles.map((r) => ({ id: r.id, label: r.name }))}
+            required
+          />
         )}
         {whoKind === "certified" && (
-          <label>
-            Certification
-            <select value={whoId} onChange={(e) => setWhoId(e.target.value)} required>
-              <option value="">Choose…</option>
-              {overview.certifications.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Certification"
+            value={whoId}
+            onChange={setWhoId}
+            placeholder="Choose…"
+            options={overview.certifications.map((c) => ({ id: c.id, label: c.name }))}
+            required
+          />
         )}
-        <label>
-          May
-          <select value={effect} onChange={(e) => setEffect(e.target.value as AccessEffect)}>
-            <option value="allow">print</option>
-            <option value="approve">ask for approval</option>
-            <option value="deny">not print</option>
-          </select>
-        </label>
+        <Choice
+          label="May"
+          value={effect}
+          onChange={(v) => setEffect(v as AccessEffect)}
+          options={[
+            { id: "allow", label: "print" },
+            { id: "approve", label: "ask for approval" },
+            { id: "deny", label: "not print" },
+          ]}
+        />
       </div>
       <div className="access-form-row">
         {effect === "approve" && (
-          <label>
-            Also approved by (username, optional)
-            <input value={approver} onChange={(e) => setApprover(e.target.value)} autoComplete="off" />
-          </label>
+          <InputField
+            label="Also approved by (username, optional)"
+            value={approver}
+            onChange={setApprover}
+            autoComplete="off"
+          />
         )}
-        <label>
-          Note (shown to people it stops)
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-        </label>
+        <InputField label="Note (shown to people it stops)" value={note} onChange={setNote} maxLength={300} />
       </div>
       <button className="btn-primary btn-inline" type="submit" disabled={busy}>
         Add rule
@@ -452,8 +416,8 @@ function CertCard({
             });
           }}
         >
-          <input placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
-          <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+          <InputField ariaLabel="Username" value={username} onChange={setUsername} placeholder="Username" required />
+          <InputField ariaLabel="Note" value={note} onChange={setNote} placeholder="Note (optional)" maxLength={300} />
           <button className="btn-sm btn-accent" type="submit">
             Sign off
           </button>
@@ -466,7 +430,7 @@ function CertCard({
 function CertForm({ onSaved, onError }: { onSaved: () => void; onError: (e: string) => void }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [days, setDays] = useState("");
+  const [days, setDays] = useState<number | null>(null);
   return (
     <form
       className="card access-form"
@@ -477,11 +441,11 @@ function CertForm({ onSaved, onError }: { onSaved: () => void; onError: (e: stri
           await apiJson("/api/certifications", "POST", {
             name,
             description,
-            valid_days: days.trim() ? Number(days) : null,
+            valid_days: days,
           });
           setName("");
           setDescription("");
-          setDays("");
+          setDays(null);
           onSaved();
         } catch (err) {
           onError(errorText(err));
@@ -490,19 +454,17 @@ function CertForm({ onSaved, onError }: { onSaved: () => void; onError: (e: stri
     >
       <h4>New certification</h4>
       <div className="access-form-row">
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required placeholder="H2D trained" />
-        </label>
-        <label>
-          Valid for (days, empty = until taken back)
-          <input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} />
-        </label>
+        <InputField label="Name" value={name} onChange={setName} placeholder="H2D trained" required maxLength={60} />
+        <NumberInput
+          label="Valid for (days, empty = until taken back)"
+          value={days}
+          onChange={setDays}
+          min={1}
+          max={3650}
+          whole
+        />
       </div>
-      <label>
-        Description
-        <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
-      </label>
+      <InputField label="Description" value={description} onChange={setDescription} maxLength={300} />
       <button className="btn-primary btn-inline" type="submit">
         Create certification
       </button>

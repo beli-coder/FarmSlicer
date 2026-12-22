@@ -9,6 +9,7 @@ import { clearSlices, deleteSlice, getLimits, setLimits } from "../sliceCache";
 import { changeSummary, inputsDiff, type SliceEntry } from "../sliceHistory";
 import { sliceTime } from "../useSliceHistory";
 import { Tip, TipLines } from "./Tip";
+import { NumberBox } from "./Fields";
 
 const GB = 1024 ** 3;
 
@@ -108,28 +109,21 @@ export default function SliceHistory({ entries, current, comparing, onShow, onCo
       </ul>
       <p className="hint slice-history-limits">
         Keep the last{" "}
-        <input
-          type="number"
+        <NumberBox
+          label="Slices to keep"
+          value={limits.count}
+          onCommit={(count) => changeLimits({ ...limits, count })}
           min={1}
           max={100}
-          value={limits.count}
-          onChange={(ev) => {
-            const count = Math.max(1, Math.min(100, Math.round(Number(ev.target.value)) || 1));
-            changeLimits({ ...limits, count });
-          }}
-          aria-label="Slices to keep"
+          whole
         />{" "}
         slices, up to{" "}
-        <input
-          type="number"
+        <NumberBox
+          label="G-code to keep, GB"
+          value={+(limits.bytes / GB).toFixed(1)}
+          onCommit={(gb) => changeLimits({ ...limits, bytes: Math.round(gb * GB) })}
           min={0.1}
           step={0.5}
-          value={+(limits.bytes / GB).toFixed(1)}
-          onChange={(ev) => {
-            const gb = Math.max(0.1, Number(ev.target.value) || 0.1);
-            changeLimits({ ...limits, bytes: Math.round(gb * GB) });
-          }}
-          aria-label="G-code to keep, GB"
         />{" "}
         GB of G-code ({megabytes(bytes)} now).{" "}
         <button className="btn-sm" onClick={() => void clearSlices()}>
