@@ -1,4 +1,4 @@
-# The 3D view's and the G-code preview's own controls
+# The app's own controls: the 3D view, the G-code preview, then every page
 
 ## Goal
 
@@ -6,6 +6,9 @@ No native `<input>` or `<select>` in the Slice page's 3D view and the G-code
 preview (asked for 2026-12-21): the app's React Aria controls, as 66ce940 did
 for Quick Settings, Supports, and the Print dialog
 (`plans/slice-print-flow.md`, step 5). Hidden file inputs stay.
+
+Widened the same day ("finish the updates"): no native fields on any page or
+in any component. That part is under "Every other page" below.
 
 Files: `web/src/components/ModelViewer.tsx`,
 `viewer/{CutTool,ObjectPanel,PaintTool}.tsx`,
@@ -75,12 +78,42 @@ Files: `web/src/components/ModelViewer.tsx`,
 - [x] CLAUDE.md, changelog
 - [x] Pushed as 1dd6828, 2026-12-21; CI passed on 91132c6, which has it
 
-## Still native elsewhere (not part of this)
+## Every other page
 
-- Pages: Access, Account, Feedback, Group, Groups, Integrations, Jobs, Join,
-  Labels, Library, Login, Printers, Prints, Profiles, Project, Projects,
-  Queue, Recover, Reports, Roles, Settings, Setup, Users.
-- Components: CommandPalette, FeedbackDialog, JobProjects, Labels,
-  NotificationSettings, OutcomeDialog, PoolsEditor, PrintControls,
-  PrintRulesEditor, PrinterCard, ProfileEditor, Quota, SearchSelect, Share,
-  SliceHistory (its two size limits).
+23 pages and 14 components, 2026-12-21. Controls: `components/FormFields.tsx`
+(new) and `Choice.tsx`; see CLAUDE.md. Only hidden file inputs are native now
+(ModelViewer, Jobs; the group logo uses `FileTrigger`).
+
+Decisions:
+
+- `SearchSelect.tsx` was unused: deleted. `<datalist>`s became `ComboField`.
+- Preheat on a printer card was a select used as a menu: `ActionMenu`.
+- Dates use `@internationalized/date` directly (it came with React Aria).
+- Hand-made chips on real radio buttons stay (FeedbackDialog, PrinterCard,
+  PrintPlayer, TrayPicker, Account, Labels): accessible already, and drawn
+  by the app.
+
+Findings:
+
+- Browsers compile `pattern` with the `v` flag, where `[a-z0-9-]` is a syntax
+  error, and a broken pattern is ignored: join-link codes took anything.
+- `CheckField` wraps its children in a span, so `.x > span` rules written for
+  a native checkbox's label miss (Roles: name and description ran together).
+- `SelectField`'s popover is at least as wide as its field; the calendar's
+  must not be (`.date-popover`).
+- The label picker was a `<details>` inside the table and got cut off by it
+  in short lists: a popover now.
+- A `ComboField` whose options load after it was typed in opens at the next
+  key, as `<datalist>` did.
+- React Aria's date field has a hidden, nameless `<input>`: not a finding.
+
+Progress:
+
+- [x] All converted; old per-page field styles removed
+- [x] tsc, lint, unit tests, production build; headless Chrome at 1400 and
+  360 px: about 30 views (no errors, nothing wider than the screen), and
+  forms filled in by mouse and keys; in the production build, an edited list
+  or date holds back an update reload
+- [ ] Neon review
+- [x] CLAUDE.md, What's new
+- [ ] Pushed (ask first)

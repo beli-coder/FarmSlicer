@@ -284,8 +284,20 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   (a button with a list of things to do), `ColorButton` (swatch →
   ColorPicker). `dark` on a list opened from the 3D view: its popover is in
   `<body>` and would take the page's theme.
-  Use these, not native selects, colour inputs or `title=` tooltips;
+  `RadioRows`: a few choices with a line of explanation each. "" is a
+  valid option id. Use these, not native selects, colour inputs or `title=`
+  tooltips;
   `rac-check` styles a React Aria Checkbox, `number-group` a NumberField
+- `web/src/components/FormFields.tsx` — the fields of forms and lists, on
+  React Aria: `InputField` (text, password, `rows` for several lines),
+  `SearchField`, `NumberInput` (`number | null`), `DateField` ("YYYY-MM-DD"
+  or "", with a calendar), `ComboField` (free text with suggestions, what
+  `<datalist>` was). Label, hint, and error belong to the field. No page has
+  a native `<input>`, `<select>`, or `<textarea>`; hidden file inputs are the
+  exception. A control that changes without an input event (a list, a date)
+  calls `noteEdit` (appUpdate.ts), so an update doesn't reload over it. A
+  `pattern` runs under the regex `v` flag: escape a literal `-` in a class,
+  or the browser silently ignores it
 - `web/src/components/Fields.tsx` — `NumberBox` (commits once per change:
   Enter, leaving it, or letting go of an arrow key, so undo gets one step;
   Escape puts the old number back; shown by `web/src/fieldNumber.ts`,
