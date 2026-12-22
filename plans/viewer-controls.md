@@ -124,4 +124,4 @@ Progress:
   these controls); a clear button on combo boxes; a tick in lists (the bar
   marks the keyboard's place); bigger label colours.
 - [x] CLAUDE.md, What's new
-- [ ] Pushed (ask first)
+- [x] Pushed, 2026-12-21 (approved)
