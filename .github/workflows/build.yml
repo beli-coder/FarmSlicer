@@ -66,6 +66,17 @@ jobs:
         working-directory: web
         run: bun run lint --format github
 
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Not committed; the web build ships it and checks the bundle against it.
+      # Fails on a licence new to the repo, which somebody has to look at.
+      - name: Third-party notices
+        run: node scripts/third-party-notices.mjs
+
       - name: Frontend typecheck + build
         working-directory: web
         run: bun run build
@@ -73,8 +84,6 @@ jobs:
       - name: Frontend unit tests
         working-directory: web
         run: bun test
-
-      - uses: dtolnay/rust-toolchain@stable
 
       - name: Rust typecheck
         run: cargo check --locked
@@ -85,13 +94,6 @@ jobs:
         run: cargo test --locked
         env:
           FARMSLICER_SKIP_CXX: "1"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Third-party notices up to date
-        run: node scripts/third-party-notices.mjs --check
 
       - name: API end-to-end tests (stub slicer)
         run: tests/run-e2e.sh

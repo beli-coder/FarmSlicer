@@ -2,12 +2,16 @@
 // Writes THIRD-PARTY-NOTICES.txt: the notices of everything FarmSlicer
 // distributes that others wrote.
 //
-//   node scripts/third-party-notices.mjs            regenerate it
-//   node scripts/third-party-notices.mjs --check    exit 1 if it is out of date
+//   node scripts/third-party-notices.mjs            write it
 //   node scripts/third-party-notices.mjs --fetch-licenses
 //                                                   also download missing standard
 //                                                   licence texts (SPDX) into
 //                                                   scripts/third-party-notices/licenses
+//
+// The file is build output, not committed: the Dockerfile's `notices` stage and
+// CI write it from the lockfiles, so a dependency change can't leave it stale.
+// It fails on a licence whose standard text isn't in the repo yet: look at the
+// licence, then add the text with --fetch-licenses and commit that.
 //
 // Sources:
 // - Rust crates linked into the server: `cargo metadata` for the Linux target
@@ -38,7 +42,6 @@ const SPDX_DATA = "https://raw.githubusercontent.com/spdx/license-list-data/v3.2
 const TARGET = "x86_64-unknown-linux-gnu";
 
 const args = new Set(process.argv.slice(2));
-const check = args.has("--check");
 const fetchLicenses = args.has("--fetch-licenses");
 
 // Section titles; web/vite.config.ts finds the JavaScript list by its title.
@@ -361,14 +364,7 @@ function wrap(text, width) {
   return lines;
 }
 
-if (check) {
-  const current = existsSync(outFile) ? clean(readFileSync(outFile, "utf8")) : "";
-  if (current !== result) {
-    console.error("THIRD-PARTY-NOTICES.txt is out of date: run node scripts/third-party-notices.mjs");
-    process.exit(1);
-  }
-  console.error(`THIRD-PARTY-NOTICES.txt is up to date (${rust.length} crates, ${npm.length} npm packages, ${native.length} native components)`);
-} else {
-  writeFileSync(outFile, result);
-  console.error(`wrote THIRD-PARTY-NOTICES.txt: ${rust.length} crates, ${npm.length} npm packages, ${native.length} native components, ${texts.length} texts, ${allIds.size} licences`);
-}
+writeFileSync(outFile, result);
+console.error(
+  `wrote THIRD-PARTY-NOTICES.txt: ${rust.length} crates, ${npm.length} npm packages, ${native.length} native components, ${texts.length} texts, ${allIds.size} licences`,
+);

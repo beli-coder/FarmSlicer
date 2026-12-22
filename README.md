@@ -245,10 +245,9 @@ License: FarmSlicer's own code is AGPL-3.0-or-later. Builds that include
 libslic3r (the server, the Docker image, the browser engine) are AGPL-3.0,
 since OrcaSlicer licenses libslic3r under version 3 without "or later". See
 `NOTICE` for the details, `LICENSE` for the licence text and
-`THIRD-PARTY-NOTICES.txt` for the software FarmSlicer includes (served by
-the app at `/THIRD-PARTY-NOTICES.txt`; regenerate it with
-`node scripts/third-party-notices.mjs` after a dependency change, which CI
-checks). The name and logo aren't covered by the licence: `TRADEMARKS.md`
+`/THIRD-PARTY-NOTICES.txt` in the app (and `/app` in the image) for the
+software FarmSlicer includes; every build generates it with
+`node scripts/third-party-notices.mjs`. The name and logo aren't covered by the licence: `TRADEMARKS.md`
 says what you can do with them (forks get their own name).
 
 ## Printers
@@ -596,6 +595,7 @@ Frontend only:
 ```bash
 cd web && bun install && bun run dev      # Vite dev server, proxies /api and /wasm to :9337
 FARMSLICER_DEV_API=http://localhost:9338 bun run dev   # …or to another server (a dev container, say)
+node scripts/third-party-notices.mjs            # the notices the web build ships (needs web/node_modules)
 cd web && bun run build                    # tsc + vite → dist/web
 cd web && bun test                         # unit tests (the G-code parser, support materials, slicer warnings)
 cd web && bun run lint                     # oxlint

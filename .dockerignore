@@ -9,6 +9,7 @@ dist
 data
 web/node_modules
 web/dist
+THIRD-PARTY-NOTICES.txt
 plans
 issues
 *.md
