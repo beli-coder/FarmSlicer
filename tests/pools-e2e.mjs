@@ -125,7 +125,8 @@ check(r.status === 200 && r.json.can_control, "opal sees and controls a print on
 await until(op.client, `/api/prints/${owners}`, (x) => x?.status === "printing" && x.started_at);
 r = await op.client.post(`/api/prints/${owners}/control`, { action: "stop" });
 check(r.status === 200, "she stops it", json(r));
-p = await until(op.client, `/api/prints/${owners}`, (x) => x?.status === "cancelled");
+// The outcome is recorded just after the status.
+p = await until(op.client, `/api/prints/${owners}`, (x) => x?.status === "cancelled" && x.outcome);
 check(p.outcome === "failed", "the printer's record says failed", JSON.stringify(p));
 
 // ---- changing and deleting pools ----------------------------------------------------------------
