@@ -207,6 +207,9 @@ can run in the user's browser.
   The printer keeps a recording in many files; it's served as one MP4 with
   byte ranges, read from the printer as it's watched and not stored on the
   server (nothing is fetched until someone asks).
+- **Video and layers together:** a print's page shows its video, the layer
+  view that follows the printer, or both side by side. A printer's camera
+  window has the same switch while it prints.
 - **Compare with the model:** on the X1 Carbon and H2D, you can overlay the
   sliced model on the camera picture, matched to the camera's position and
   lens. Drag the divider to slide between them. It works live, in the

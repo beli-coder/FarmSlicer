@@ -1,23 +1,40 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { CAMERA_MODAL_LARGE_KEY, readBoolPref, writeBoolPref } from "../camera";
-import { describeState, formatMinutes, isBusy, type PrinterStatus } from "../printers";
+import { printPath, type WatchView } from "../links";
+import { describeState, formatMinutes, isBusy, type PrinterStatus, type PrintRecord } from "../printers";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
+import GcodePreview from "./preview/GcodePreview";
+import { usePrintLayers } from "./preview/usePrintLayers";
+import WatchSwitch from "./WatchSwitch";
 
 export default function CameraModal({
   printerId,
   printerName,
   status,
+  print,
+  machineProfile,
   initialLarge,
   onClose,
 }: {
   printerId: string;
   printerName: string;
   status?: PrinterStatus;
+  /** The print it's on: its layers can be shown too, and its page opened. */
+  print?: PrintRecord;
+  machineProfile?: string | null;
   initialLarge?: boolean;
   onClose: () => void;
 }) {
-  const [large, setLarge] = useState(() => initialLarge ?? readBoolPref(CAMERA_MODAL_LARGE_KEY, false));
+  const [preferLarge, setLarge] = useState(() => initialLarge ?? readBoolPref(CAMERA_MODAL_LARGE_KEY, false));
+  // Always opens on the video: the layers' file can be large.
+  const [chosen, setChosen] = useState<WatchView>("video");
+  const watchable = print?.job_id && print.name ? print : null;
+  const layers = usePrintLayers(watchable, machineProfile, status, chosen !== "video");
+  const view: WatchView = layers ? chosen : "video";
+  // The layers need the room; back on the video it's the viewer's own size.
+  const large = preferLarge || view !== "video";
 
   const toggleLarge = () => {
     setLarge((prev) => {
@@ -34,6 +51,7 @@ export default function CameraModal({
         e.preventDefault();
         onClose();
       } else if (
+        view === "video" &&
         (e.key === "l" || e.key === "L") &&
         !e.ctrlKey &&
         !e.metaKey &&
@@ -50,7 +68,7 @@ export default function CameraModal({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, view]);
 
   const { label, tone } = describeState(status);
   const busy = isBusy(status);
@@ -93,19 +111,16 @@ export default function CameraModal({
               </span>
             )}
           </div>
+          {layers && <WatchSwitch value={view} onChange={setChosen} />}
           <div className="camera-modal-actions">
+            {watchable && (
+              <Link className="btn-sm" to={printPath(watchable.id, view === "layers" ? "layers" : "both")}>
+                Open print
+              </Link>
+            )}
             <button
               type="button"
-              className={`btn-sm btn-ghost${large ? " camera-size-active" : ""}`}
-              onClick={toggleLarge}
-              aria-pressed={large}
-            >
-              <Icon name={large ? "shrink" : "expand"} />
-              <span>{large ? "Smaller" : "Larger"}</span>
-            </button>
-            <button
-              type="button"
-              className="btn-sm btn-ghost btn-icon"
+              className="btn-sm btn-ghost btn-icon camera-modal-close"
               onClick={onClose}
               aria-label="Close"
             >
@@ -113,14 +128,30 @@ export default function CameraModal({
             </button>
           </div>
         </div>
-        <CameraView
-          printerId={printerId}
-          mode="live"
-          controls
-          expanded={large}
-          onToggleExpand={toggleLarge}
-          title={printerName}
-        />
+        <div className={`camera-modal-views${view === "both" ? " camera-modal-both" : ""}`}>
+          {view !== "layers" && (
+            <CameraView
+              printerId={printerId}
+              mode="live"
+              controls
+              expanded={large}
+              onToggleExpand={view === "video" ? toggleLarge : undefined}
+              title={printerName}
+            />
+          )}
+          {layers && view !== "video" && (
+            <GcodePreview
+              key="layers"
+              source={layers.source}
+              cacheKey={layers.cacheKey}
+              bed={layers.bed}
+              filamentColors={layers.filamentColors}
+              live={layers.live}
+              printerCamera={layers.view}
+              folded
+            />
+          )}
+        </div>
       </div>
     </div>
   );

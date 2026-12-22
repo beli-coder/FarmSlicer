@@ -1,27 +1,19 @@
 // One print: its plate's G-code preview following the printer while it
 // prints (components/preview/live.ts says how close that can be per
-// printer), with the printer's status and controls beside it, and one player
-// for the live camera and what the printer recorded.
+// printer), one player for the live camera and what the printer recorded, or
+// both (components/PrintWatch.tsx), under the printer's status and controls.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { formatDuration, localDateTime, useJson } from "../api";
 import CameraModal from "../components/CameraModal";
 import Icon from "../components/Icon";
 import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
-import PrintPlayer from "../components/PrintPlayer";
-import GcodePreview, { type PrintProgress } from "../components/preview/GcodePreview";
-import { bedFromConfig, jobColors, packagePlates, parseObject, printColors, type ColoredJob } from "../jobConfig";
+import PrintWatch from "../components/PrintWatch";
+import { usePrintLayers } from "../components/preview/usePrintLayers";
 import { previewPath } from "../links";
-import { printerCamera } from "../printerCameras";
 import { ACTIVE_PRINT, outcomeText, usePrinterStatuses, type Printer, type PrintRecord } from "../printers";
-
-interface PrintJob extends ColoredJob {
-  id: string;
-  model_name: string;
-  package_json: string | null;
-}
 
 const STATUS_LABELS: Record<PrintRecord["status"], string> = {
   pending_approval: "Waiting for approval",
@@ -39,7 +31,6 @@ export default function PrintPage() {
   const { id = "" } = useParams();
   const [rev, setRev] = useState(0);
   const [recording, setRecording] = useState(false);
-  const [watching, setWatching] = useState(false);
   const [cameraModal, setCameraModal] = useState(false);
   const { data: print, error, status: httpStatus } = useJson<PrintRecord>(`/api/prints/${id}`, rev);
   const active = !!print && (ACTIVE_PRINT.includes(print.status) || print.status === "pending_approval");
@@ -49,46 +40,13 @@ export default function PrintPage() {
     return () => clearInterval(t);
   }, [active]);
 
-  const job = useJson<PrintJob>(print?.job_id && print.name ? `/api/jobs/${print.job_id}` : null).data;
   const printers = useJson<Printer[]>("/api/printers").data;
   const printer = printers?.find((p) => p.id === print?.printer_id) ?? null;
   const statuses = usePrinterStatuses();
   const status = print?.printer_id ? statuses[print.printer_id] : undefined;
 
-  const plates = useMemo(() => packagePlates(job?.package_json), [job?.package_json]);
-  const plate = plates.find((p) => p.index === print?.plate) ?? null;
-  const bed = useMemo(() => bedFromConfig(parseObject(job?.config_json)), [job?.config_json]);
-  const filamentColors = useMemo(
-    () => printColors(print?.filament_colors, job ? jobColors(job, plate) : []),
-    [print?.filament_colors, job, plate],
-  );
-  const jobId = print?.job_id ?? null;
-  const plateIndex = print?.plate ?? 1;
-  const source = useMemo(() => (jobId ? { url: `/api/jobs/${jobId}/gcode?plate=${plateIndex}` } : null), [jobId, plateIndex]);
-
-  // What the preview follows: the printer while this print runs on it, where
-  // it stopped once it has ended.
+  const layers = usePrintLayers(print, printer?.machine_profile, status);
   const printing = print?.status === "printing" || print?.status === "paused";
-  const live: PrintProgress | null = (() => {
-    if (!print) return null;
-    if (print.status === "finished") return { done: true };
-    if (printing && status?.online) {
-      if (status.layer == null && status.percent == null && status.file_position == null) return null;
-      return {
-        filePosition: status.file_position,
-        layer: status.layer,
-        totalLayers: status.total_layers,
-        percent: status.percent,
-        speedPercent: status.speed_percent,
-        paused: print.status === "paused",
-      };
-    }
-    if ((print.status === "failed" || print.status === "cancelled") && print.started_at && print.progress > 0) {
-      return { percent: print.progress, ended: true };
-    }
-    if (printing) return { percent: print.progress };
-    return null;
-  })();
 
   if (!print) {
     return (
@@ -111,8 +69,6 @@ export default function PrintPage() {
   const remaining = printing ? status?.remaining_minutes : null;
   const camera = !!printer?.capabilities?.camera && printer.configured && ACTIVE_PRINT.includes(print.status);
   const recordings = !!printer?.capabilities?.recordings && !!print.started_at;
-  const view = printerCamera(printer?.machine_profile);
-  const cacheKey = `${jobId}:${plateIndex}`;
 
   return (
     <div className="page job-page">
@@ -133,11 +89,6 @@ export default function PrintPage() {
           {print.can_record_outcome && (
             <button className="btn-sm" onClick={() => setRecording(true)}>
               {print.outcome ? "Change outcome" : "How did it go?"}
-            </button>
-          )}
-          {(camera || recordings || watching) && (
-            <button className="btn-sm" onClick={() => setWatching((w) => !w)} aria-expanded={watching}>
-              <Icon name="play" /> Video
             </button>
           )}
           {!camera && printer?.capabilities?.camera && printer.configured && status?.online && (
@@ -201,29 +152,7 @@ export default function PrintPage() {
 
       {print.error && <p className="login-error">{print.error}</p>}
 
-      {watching && (
-        <PrintPlayer
-          print={print}
-          camera={camera}
-          recordings={recordings}
-          compare={view && source ? { view, source, cacheKey, bed, filamentColors, live } : null}
-        />
-      )}
-
-      {source ? (
-        <div className="job-preview">
-          <GcodePreview
-            source={source}
-            cacheKey={cacheKey}
-            bed={bed}
-            filamentColors={filamentColors}
-            live={live}
-            printerCamera={view}
-          />
-        </div>
-      ) : (
-        <p className="hint">{print.name ? "This print has no G-code to show." : "You can't see this print's G-code."}</p>
-      )}
+      <PrintWatch key={print.id} print={print} camera={camera} recordings={recordings} layers={layers} />
 
       {cameraModal && print.printer_id && (
         <CameraModal

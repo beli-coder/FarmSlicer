@@ -123,6 +123,9 @@ export default function PrintPlayer({
   camera,
   recordings,
   compare,
+  comparing,
+  onComparing,
+  beside,
 }: {
   print: PrintRecord;
   /** There's a live view: the printer has a camera and is on this print. */
@@ -132,6 +135,11 @@ export default function PrintPlayer({
   /** The sliced model to compare the picture with, where the printer's
    *  camera is known (printerCameras.ts). */
   compare: CompareWith | null;
+  /** The model is over the picture. */
+  comparing: boolean;
+  onComparing: (comparing: boolean) => void;
+  /** The layers are next to it: it takes the room it's given. */
+  beside: boolean;
 }) {
   const { list, error, load } = useVideoList(recordings ? print.id : null, camera);
   const now = useNow(camera);
@@ -308,7 +316,6 @@ export default function PrintPlayer({
   };
 
   // The model over the picture: of the moment the bar is at.
-  const [comparing, setComparing] = useState(false);
   const span = shown && spanOf(shown.video, duration);
   const moment: Moment = !shown || !span ? "live" : clocked ? { at: position } : { part: (position - span.from) / (span.to - span.from) };
   const course = useMemo(
@@ -325,7 +332,7 @@ export default function PrintPlayer({
   const young = !!print.started_at && now - time(print.started_at) < FIRST_PIECE_SECONDS;
 
   return (
-    <section className={`print-videos${wide ? " print-videos-wide" : ""}`} aria-label="Video">
+    <section className={`print-videos${wide && !beside ? " print-videos-wide" : ""}`} aria-label="Video">
       {!camera && playable.length > 1 && (
         <div className="segmented" role="radiogroup" aria-label="Which video">
           {playable.map((v) => (
@@ -441,7 +448,7 @@ export default function PrintPlayer({
                 {shown && <span className="print-player-time">{label(position)}</span>}
                 <span className="print-player-gap" />
                 {compare && (
-                  <button className="btn-sm btn-ghost" onClick={() => setComparing((c) => !c)} aria-pressed={comparing}>
+                  <button className="btn-sm btn-ghost" onClick={() => onComparing(!comparing)} aria-pressed={comparing}>
                     <Icon name="compare" /> Compare
                   </button>
                 )}
@@ -450,7 +457,7 @@ export default function PrintPlayer({
                     {speed}×
                   </button>
                 )}
-                {!full && (
+                {!full && !beside && (
                   <button className="btn-sm btn-ghost btn-icon print-player-wider" onClick={toggleWide} aria-label="Larger" aria-pressed={wide}>
                     <Icon name={wide ? "shrink" : "expand"} />
                   </button>

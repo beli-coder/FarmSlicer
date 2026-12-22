@@ -12,9 +12,20 @@ export function previewPath(jobId: string, plate?: number | null, layer?: number
   return `/jobs/${encodeURIComponent(jobId)}${s ? `?${s}` : ""}`;
 }
 
-/** A print's page: its plate's preview, following the printer while it prints. */
-export function printPath(printId: string): string {
-  return `/prints/${encodeURIComponent(printId)}`;
+/** What of a print is on screen: its video, its layers (the G-code preview), or both. */
+export type WatchView = "video" | "both" | "layers";
+
+/**
+ * A print's page: its plate's preview, following the printer while it prints;
+ * `view`: what it opens on, instead of what the page would pick.
+ */
+export function printPath(printId: string, view?: WatchView): string {
+  return `/prints/${encodeURIComponent(printId)}${view ? `?view=${view}` : ""}`;
+}
+
+/** A view named in a link or remembered, else null. */
+export function watchView(raw: string | null): WatchView | null {
+  return raw === "video" || raw === "both" || raw === "layers" ? raw : null;
 }
 
 /** A positive whole number from a query parameter, else null. */

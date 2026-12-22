@@ -21,6 +21,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-21e",
+    date: "2026-12-21",
+    title: "Watch video and layers together",
+    highlights: [
+      "The print page has one switch: Video, Both, or Layers. Both puts the live video next to the layer view as it follows the print, or above it on a phone. Turning on Compare hides the separate layer view and switches to Video.",
+      "A printer's camera window has the same switch while printing, and Open print takes you to the print page.",
+    ],
+    fixes: "In Both, and in the camera window, the layer view's colours and options are behind the Legend button.",
+  },
+  {
     id: "2026-12-21d",
     date: "2026-12-21",
     title: "The same form fields on every page",

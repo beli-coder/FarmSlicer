@@ -402,6 +402,12 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   only while it's the big picture) and recording on one
   `TimeBar.tsx`; where a click or key goes and clock ↔ video time are in
   `printVideos.ts` (pure, unit-tested). Plan: `plans/print-videos.md`
+- `web/src/components/PrintWatch.tsx` — the print page's video and layers:
+  Video, Both, or Layers (`WatchSwitch.tsx`, also in `CameraModal.tsx`;
+  `?view=` in `printPath`). Comparing hides the separate preview, so the
+  model is never drawn twice. `preview/usePrintLayers.ts` is what the
+  preview of a print needs, for both; `GcodePreview`'s `folded` puts its
+  side panel behind a Legend button. Plan: `plans/watch-print.md`
 - `src/db/layers.rs` — `print_layers`: when each layer of a print began
   (`printing::follow_layer`, kept 90 days), returned as `layers` by
   `/api/prints/{id}/videos`

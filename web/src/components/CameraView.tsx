@@ -503,7 +503,7 @@ export default function CameraView({
               {onToggleExpand && !fullscreen && (
                 <button
                   type="button"
-                  className={`camera-ctrl-btn${expanded ? " active" : ""}`}
+                  className={`camera-ctrl-btn camera-ctrl-size${expanded ? " active" : ""}`}
                   onClick={onToggleExpand}
                   aria-label={expanded ? "Standard size" : "Make video larger"}
                   aria-pressed={expanded}

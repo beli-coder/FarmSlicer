@@ -3159,6 +3159,36 @@ a.card:hover {
   max-height: none;
 }
 
+.camera-modal-views {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.camera-modal-views > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.modal.camera-modal .camera-modal-both .camera-view {
+  flex: 1 1 0;
+  width: 0;
+}
+
+/* The video above the layers where the window is taller than it's wide. */
+@media (max-aspect-ratio: 1/1) {
+  .camera-modal-both {
+    flex-direction: column;
+  }
+
+  .modal.camera-modal.camera-modal-large .camera-modal-both .camera-view {
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+}
+
 .camera-modal-header {
   gap: 0.75rem;
   flex-wrap: wrap;
@@ -3196,10 +3226,6 @@ a.card:hover {
   align-items: center;
   gap: 0.35rem;
   margin-left: auto;
-}
-
-.camera-size-active {
-  color: var(--accent);
 }
 
 .camera-view {
@@ -3395,6 +3421,26 @@ a.card:hover {
 @media (max-width: 640px) {
   .camera-ctrl-label {
     display: none;
+  }
+
+  /* The window is as wide as the screen already; Close stays in its corner. */
+  .camera-modal .camera-ctrl-size {
+    display: none;
+  }
+
+  .camera-modal-header {
+    position: relative;
+  }
+
+  .camera-modal-title {
+    flex: 1 0 100%;
+    padding-right: 2.75rem;
+  }
+
+  .camera-modal-close {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
 
   .modal.camera-modal.camera-modal-large {
@@ -5398,7 +5444,7 @@ a.btn-sm {
 /* Following a print: a badge (or "Follow the printer") over the view. */
 .gp-live {
   position: absolute;
-  bottom: 3.4rem;
+  bottom: 4.6rem;
   left: 0.5rem;
   display: flex;
   flex-wrap: wrap;
@@ -6119,6 +6165,160 @@ a.btn-sm {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(420px, 70vh) auto;
     height: auto;
+  }
+}
+
+/* Little room (GcodePreview's `folded`): the view fills its box, and the
+   side panel opens over it. */
+.gcode-preview.gp-folded {
+  position: relative;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.gp-folded .gp-top {
+  right: 7rem;
+  justify-content: flex-start;
+}
+
+.gp-folded .gp-top button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* One card down to the view's edge, scrolling inside, clear of the layer
+   slider's labels. */
+.gp-folded .gp-side {
+  position: absolute;
+  top: 3.2rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  gap: 0;
+  width: min(270px, calc(100% - 7.25rem));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+}
+
+/* The buttons are on a second row here. */
+@container (max-width: 480px) {
+  .gp-folded .gp-top {
+    right: 5.5rem;
+  }
+
+  .gp-folded .gp-side {
+    top: 5.6rem;
+  }
+}
+
+.gp-folded .gp-side > section {
+  border: 0;
+  border-radius: 0;
+}
+
+.gp-folded .gp-side > section + section {
+  border-top: 1px solid var(--border);
+}
+
+.gp-side[hidden] {
+  display: none;
+}
+
+/* In a printer card's camera window the card's label margins would apply. */
+.watch-switch .chip {
+  margin: 0;
+}
+
+/* A print's video and layers (components/PrintWatch.tsx). */
+.print-watch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  container-type: inline-size;
+}
+
+.print-watch-views {
+  width: 100%;
+}
+
+.print-watch-views > .job-preview[hidden] {
+  display: none;
+}
+
+/* Side by side, the layers as tall as the player; its notes and downloads go
+   under it. No wider than fits the screen under the header. */
+.print-watch-both {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem 1rem;
+  max-width: max(1100px, (100dvh - 14rem) * 32 / 9);
+}
+
+.print-watch-both .gp-viewport {
+  border: 1px solid var(--border);
+}
+
+.print-watch-both > .print-videos {
+  display: contents;
+}
+
+.print-watch-both > .print-videos > * {
+  grid-column: 1;
+}
+
+.print-watch-both > .print-videos > .print-player,
+.print-watch-both > .job-preview {
+  grid-row: 1;
+}
+
+.print-watch-both > .job-preview {
+  position: relative;
+  grid-column: 2;
+  align-self: stretch;
+  height: auto;
+  min-height: 340px;
+  margin-bottom: 0;
+}
+
+/* Out of the flow: the player alone sets the row's height. */
+.print-watch-both > .job-preview > .gcode-preview.gp-folded {
+  position: absolute;
+  inset: 0;
+}
+
+/* The choice of videos has a row of its own above. */
+.print-watch-both > .print-videos > .segmented {
+  grid-row: 1;
+  justify-self: start;
+}
+
+.print-watch-both > .print-videos > .segmented ~ .print-player,
+.print-watch-both:has(> .print-videos > .segmented) > .job-preview {
+  grid-row: 2;
+}
+
+@container (max-width: 760px) {
+  .print-watch-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .print-watch-both > .job-preview {
+    grid-row: 2;
+    grid-column: 1;
+    height: clamp(300px, 48dvh, 520px);
+    min-height: 0;
+  }
+
+  .print-watch-both:has(> .print-videos > .segmented) > .job-preview {
+    grid-row: 3;
   }
 }
 

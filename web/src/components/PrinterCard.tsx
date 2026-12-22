@@ -658,6 +658,8 @@ export default function PrinterCard({
           printerId={printer.id}
           printerName={printer.name}
           status={status}
+          print={print}
+          machineProfile={printer.machine_profile}
           onClose={() => setCamera(false)}
         />
       )}

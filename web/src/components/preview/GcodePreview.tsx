@@ -77,6 +77,9 @@ export interface GcodePreviewProps {
   live?: PrintProgress | null;
   /** The printer's own camera: offers the view from there. */
   printerCamera?: PrinterCamera | null;
+  /** Little room (next to a video): the side panel opens over the view, from
+   *  a Legend button, and the view fills the box it's in. */
+  folded?: boolean;
 }
 
 export default function GcodePreview({
@@ -92,6 +95,7 @@ export default function GcodePreview({
   onLayer,
   live,
   printerCamera,
+  folded,
 }: GcodePreviewProps) {
   // Taking over from the live view (SliceView): start at its camera, and
   // say when drawn.
@@ -123,12 +127,13 @@ export default function GcodePreview({
         onLayer={onLayer}
         live={live}
         printerCamera={printerCamera}
+        folded={folded}
         initialCamera={initialCamera}
         onReady={onReady}
       />
     );
   }
-  return <GcodeLoading load={load} className={className} />;
+  return <GcodeLoading load={load} className={folded ? `gp-folded ${className ?? ""}` : className} />;
 }
 
 /** What shows while a file loads, or why it can't. */
@@ -176,11 +181,12 @@ interface ViewProps {
   onLayer?: (layer: number) => void;
   live?: PrintProgress | null;
   printerCamera?: PrinterCamera | null;
+  folded?: boolean;
   initialCamera?: RefObject<CameraPose | null> | null;
   onReady?: () => void;
 }
 
-function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, printerCamera, initialCamera, onReady }: ViewProps) {
+function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, printerCamera, folded, initialCamera, onReady }: ViewProps) {
   const { info, layers, extrusions } = parsed;
   const last = Math.max(0, layers.count - 1);
   const [ownRange, setRange] = useState(() => ({
@@ -208,6 +214,8 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const [forceLines, setForceLines] = useState(false);
   /** Seen from the printer's camera, until the viewer turns the view. */
   const [fromCamera, setFromCamera] = useState(false);
+  /** Folded: the side panel is open over the view. */
+  const [panel, setPanel] = useState(false);
 
   // While following a print, the layers and the move shown are the print's;
   // moving either hands them back to the viewer, from where the print was.
@@ -278,7 +286,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const zLabel = (l: number) => `${layers.z[l]?.toFixed(2) ?? "?"} mm`;
 
   return (
-    <div className={`gcode-preview ${className ?? ""}`}>
+    <div className={`gcode-preview ${folded ? "gp-folded " : ""}${className ?? ""}`}>
       <div className="gp-viewport" tabIndex={0} onKeyDown={key} aria-label="G-code preview: arrow keys change the layer and the move">
         <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: FOV, near: 0.5, far: 5000 }} dpr={[1, 2]}>
           <PreviewScene
@@ -325,10 +333,15 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
               Layer {range.top + 1} / {layers.count}
             </strong>
             <span>Z {zLabel(range.top)}</span>
-            <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>
-            <span>{formatSeconds(layers.time[range.top])}</span>
+            {!folded && <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>}
+            {!folded && <span>{formatSeconds(layers.time[range.top])}</span>}
             {range.bottom > 0 && <span className="hint">from layer {range.bottom + 1}</span>}
           </div>
+          {folded && (
+            <button className="btn-sm" aria-expanded={panel} onClick={() => setPanel((v) => !v)}>
+              <Icon name="layers" /> Legend
+            </button>
+          )}
           {printerCamera && (
             <button className="btn-sm gp-from-camera" aria-pressed={fromCamera} onClick={() => setFromCamera((v) => !v)}>
               <Icon name="camera" /> Camera view
@@ -373,7 +386,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
         )}
       </div>
 
-      <aside className="gp-side">
+      <aside className="gp-side" hidden={folded && !panel}>
         <Legend
           parsed={parsed}
           colorMode={colorMode}
