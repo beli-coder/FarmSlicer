@@ -37,4 +37,5 @@ ones from needing a hand.
 - [x] A database written by master's build (rusqlite 0.41) read by this one
 - [x] Slice page (load, supports painting) and G-code preview in headless
       Chromium, master beside this: same, no console errors
-- [ ] PR merged, Renovate's PRs closed, master's image build green
+- [x] PR #41 merged (`ffc919d`), Renovate's PRs closed, master's image build
+      green (libslic3r with OpenSSL 4.1), its accounts e2e passed. Not deployed
