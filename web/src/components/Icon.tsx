@@ -6,6 +6,7 @@ import { useId } from "react";
 
 const PATHS = {
   printer: "M6 3h12v5H6zM4 8h16a1 1 0 0 1 1 1v8h-4M7 17H3V9a1 1 0 0 1 1-1M7 14h10v7H7zM17 11h.01",
+  calendar: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4",
   slice: "M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5L12 21l9-4.5",
   jobs: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   queue: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",

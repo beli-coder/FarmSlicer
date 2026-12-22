@@ -114,6 +114,14 @@ Progress:
   360 px: about 30 views (no errors, nothing wider than the screen), and
   forms filled in by mouse and keys; in the production build, an edited list
   or date holds back an update reload
-- [ ] Neon review
+- [x] Neon review, 2026-12-21. Taken: the outcome dialog's parts are cards on
+  a phone (the reason was cut off); empty boxes and dots have a 3:1 outline
+  (`--border-control`); a box goes with the first line of its label; lists
+  and dates are as tall as text fields on phones; a calendar icon on dates,
+  bigger month arrows; taller label picker rows; Join links in even columns;
+  What's new wording. Not taken: a white fill and darker outline for every
+  light-theme field, and new label weights and spacing (app-wide look, not
+  these controls); a clear button on combo boxes; a tick in lists (the bar
+  marks the keyboard's place); bigger label colours.
 - [x] CLAUDE.md, What's new
 - [ ] Pushed (ask first)

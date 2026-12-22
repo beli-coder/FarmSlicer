@@ -244,7 +244,9 @@ export function DateField({
           {label && <Label className="field-label">{label}</Label>}
           <Group className="date-group">
             <DateInput className="date-input">{(s) => <DateSegment segment={s} className="date-segment" />}</DateInput>
-            <Button className="date-button" />
+            <Button className="date-button">
+              <Icon name="calendar" size={16} />
+            </Button>
           </Group>
           <FieldNotes hint={hint} />
           <Popover className="select-popover date-popover" placement="bottom start">

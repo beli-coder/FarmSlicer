@@ -103,7 +103,7 @@ export default function OutcomeDialog({ print, onClose, onSaved }: Props) {
             All failed
           </button>
         </div>
-        <table className="data-table outcome-lines">
+        <table className="data-table cards outcome-lines">
           <thead>
             <tr>
               <th>Part</th>
@@ -117,11 +117,11 @@ export default function OutcomeDialog({ print, onClose, onSaved }: Props) {
               const failed = l.planned - rows[i].good;
               return (
                 <tr key={l.line}>
-                  <td>
+                  <td className="cell-title">
                     {l.name}
                     {l.planned > 1 && <span className="hint"> ×{l.planned}</span>}
                   </td>
-                  <td>
+                  <td data-label="Good">
                     <NumberInput
                       ariaLabel={`${l.name}: good copies`}
                       value={rows[i].good}
@@ -131,8 +131,8 @@ export default function OutcomeDialog({ print, onClose, onSaved }: Props) {
                       whole
                     />
                   </td>
-                  <td className={failed > 0 ? "printer-error" : "hint"}>{failed}</td>
-                  <td>
+                  <td data-label="Failed" className={failed > 0 ? "printer-error" : "hint"}>{failed}</td>
+                  <td data-label={failed > 0 ? "Why" : undefined}>
                     {failed > 0 && (
                       <SelectField
                         ariaLabel={`${l.name}: why they failed`}

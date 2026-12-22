@@ -23,12 +23,12 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-21d",
     date: "2026-12-21",
-    title: "The same fields and lists on every page",
+    title: "The same form fields on every page",
     highlights: [
       "Pick a due date or an expiry date from a calendar, or type it.",
       "When something is missing or wrong in a form, the field says so right below it.",
     ],
-    fixes: "The label picker is no longer cut off in short lists, a join link's code can only have characters that work in a link, and the Account page fits a phone.",
+    fixes: "The label picker is no longer cut off in short lists, a join link's code only allows characters that work in a web address, and the Account page fits on a phone.",
   },
   {
     id: "2026-12-21c",
