@@ -9,7 +9,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent};
+use mdns_sd::{ResolvedService, ServiceDaemon, ServiceEvent, instance_name_unescaped};
 
 use super::{DiscoveredPrinter, DiscoveryMap, found};
 
@@ -21,11 +21,6 @@ const SERVICES: &[(&str, &str)] = &[
 /// mDNS answers are cached for long; forget a service after this.
 const TTL: Duration = Duration::from_secs(15 * 60);
 const REBROWSE: Duration = Duration::from_secs(5 * 60);
-
-/// The instance part of `Name._service._tcp.local.`.
-fn instance(fullname: &str, service: &str) -> String {
-    fullname.strip_suffix(service).unwrap_or(fullname).trim_end_matches('.').to_string()
-}
 
 /// A Prusa printer's model from its default hostname.
 fn prusa_model(hostname: &str) -> &'static str {
@@ -57,8 +52,8 @@ fn best_ip(info: &ResolvedService) -> Option<IpAddr> {
     v4.into_iter().next()
 }
 
-pub fn describe(info: &ResolvedService, service: &str, protocol: &'static str) -> Option<DiscoveredPrinter> {
-    let name = instance(info.get_fullname(), service);
+pub fn describe(info: &ResolvedService, protocol: &'static str) -> Option<DiscoveredPrinter> {
+    let name = instance_name_unescaped(info.get_fullname());
     // Prusa-Link on a Raspberry Pi advertises OctoPrint's service too.
     if protocol == "octoprint" && name.starts_with("PrusaLink") {
         return None;
@@ -109,18 +104,18 @@ pub async fn run(discovered: Arc<DiscoveryMap>) {
         let mut browsers = Vec::new();
         for (service, protocol) in SERVICES {
             match daemon.browse(service) {
-                Ok(rx) => browsers.push((*service, *protocol, rx)),
+                Ok(rx) => browsers.push((*protocol, rx)),
                 Err(e) => eprintln!("Discovery: can't browse {service}: {e}"),
             }
         }
         let until = tokio::time::Instant::now() + REBROWSE;
         let mut tasks = Vec::new();
-        for (service, protocol, rx) in browsers {
+        for (protocol, rx) in browsers {
             let discovered = discovered.clone();
             tasks.push(tokio::spawn(async move {
                 while let Ok(event) = rx.recv_async().await {
                     if let ServiceEvent::ServiceResolved(info) = event {
-                        if let Some(p) = describe(&info, service, protocol) {
+                        if let Some(p) = describe(&info, protocol) {
                             found(&discovered, p);
                         }
                     }
@@ -142,8 +137,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_and_models() {
-        assert_eq!(instance("OctoPrint instance on octopi._octoprint._tcp.local.", "_octoprint._tcp.local."), "OctoPrint instance on octopi");
+    fn models_from_hostnames() {
         assert_eq!(prusa_model("prusa-core-one.local."), "Prusa CORE One");
         assert_eq!(prusa_model("bay3-mk4.local."), "");
     }
@@ -152,16 +146,18 @@ mod tests {
     fn services_become_printers() {
         let props = [("path", "/octoprint"), ("uuid", "eea05568"), ("model", "MK3S")];
         let info = mdns_sd::ServiceInfo::new("_octoprint._tcp.local.", "Bench", "octopi.local.", "192.168.1.60", 80, &props[..]).unwrap().as_resolved_service();
-        let p = describe(&info, "_octoprint._tcp.local.", "octoprint").unwrap();
+        let p = describe(&info, "octoprint").unwrap();
+        assert_eq!(p.name, "Bench");
         assert_eq!((p.id.as_str(), p.address.as_str(), p.model_name.as_str()), ("eea05568", "http://192.168.1.60:80/octoprint", "MK3S"));
 
         let none: [(&str, &str); 0] = [];
         let info = mdns_sd::ServiceInfo::new("_prusalink._tcp.local.", "prusa-mk4", "prusa-mk4.local.", "192.168.1.70", 80, &none[..]).unwrap().as_resolved_service();
-        let p = describe(&info, "_prusalink._tcp.local.", "prusalink").unwrap();
+        let p = describe(&info, "prusalink").unwrap();
         assert_eq!((p.address.as_str(), p.machine_profile.as_str()), ("192.168.1.70", "Prusa MK4"));
 
-        let info = mdns_sd::ServiceInfo::new("_moonraker._tcp.local.", "voron @ voron", "voron.local.", "192.168.1.80", 7125, &none[..]).unwrap().as_resolved_service();
-        let p = describe(&info, "_moonraker._tcp.local.", "moonraker").unwrap();
-        assert_eq!((p.protocol, p.address.as_str()), ("moonraker", "192.168.1.80"));
+        let info = mdns_sd::ServiceInfo::new("_moonraker._tcp.local.", "Voron 2.4 @ voron", "voron.local.", "192.168.1.80", 7125, &none[..]).unwrap().as_resolved_service();
+        let p = describe(&info, "moonraker").unwrap();
+        // The full name escapes the dot (`Voron 2\.4`); people see it without.
+        assert_eq!((p.protocol, p.name.as_str(), p.address.as_str()), ("moonraker", "Voron 2.4 @ voron", "192.168.1.80"));
     }
 }
