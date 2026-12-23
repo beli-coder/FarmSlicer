@@ -35,6 +35,32 @@ export function settingValue(s: NumberSetting, current: string, n: number): stri
   return s.type === "percent" ? `${within}%` : String(within);
 }
 
+/** A config value as text: a list's first ("" when there's none). */
+export function firstValue(raw: unknown): string {
+  if (raw === undefined || raw === null) return "";
+  if (Array.isArray(raw)) return String(raw[0] ?? "");
+  if (typeof raw !== "string") return String(raw);
+  if (raw.startsWith("[")) {
+    try {
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? String(arr[0] ?? "") : raw;
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+/** What a setting is without an override. A filament's own retraction (and
+ *  the like) can be "nil": the printer's then applies, under the same key
+ *  without `filament_`. */
+export function inheritedValue(config: Record<string, unknown> | null, key: string): string {
+  const own = firstValue(config?.[key]);
+  if (own !== "nil") return own;
+  const printers = firstValue(config?.[key.replace(/^filament_/, "")]);
+  return printers === "nil" ? "" : printers;
+}
+
 const decimals = (n: number) => (String(n).split(".")[1] ?? "").length;
 
 /** The step for the arrow keys: the setting's own while the value is on it,

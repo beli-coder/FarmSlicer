@@ -1,4 +1,4 @@
-import { isShare, sameValue, settingNumber, settingUnit, settingValue } from "../settingValue";
+import { firstValue, isShare, sameValue, settingNumber, settingUnit, settingValue } from "../settingValue";
 import { CheckField, SelectField } from "./Choice";
 import { NumberBox } from "./Fields";
 import { Tip } from "./Tip";
@@ -12,6 +12,12 @@ interface SettingDef {
   max?: number;
   step?: number;
   options?: string[];
+  /** A size that can be a share of another instead ("105%"). */
+  share?: boolean;
+  /** What else people call it (other slicers' names), for the search. */
+  aliases?: string[];
+  /** libslic3r's own, for a config that doesn't say ("nil": the printer's). */
+  default: string;
   category: string;
   common: boolean;
 }
@@ -21,23 +27,8 @@ interface Props {
   defaultValue: unknown;
   value: string | undefined;
   onChange: (key: string, value: string | undefined) => void;
-}
-
-function parseOrcaValue(raw: unknown): string {
-  if (raw === undefined || raw === null) return "";
-  if (typeof raw !== "string") {
-    if (Array.isArray(raw)) return String(raw[0] ?? "");
-    return String(raw);
-  }
-  if (raw.startsWith("[")) {
-    try {
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? String(arr[0] ?? "") : raw;
-    } catch {
-      return raw;
-    }
-  }
-  return raw;
+  /** Only say what it's set to. */
+  readOnly?: boolean;
 }
 
 /** One setting's control: a box, a list, or a number. */
@@ -96,14 +87,28 @@ export function SettingControl({
   );
 }
 
-export default function SettingInput({ setting, defaultValue, value, onChange }: Props) {
-  const profileValue = parseOrcaValue(defaultValue);
+export default function SettingInput({ setting, defaultValue, value, onChange, readOnly }: Props) {
+  const profileValue = firstValue(defaultValue);
   const resolved = value ?? profileValue;
   const isOverridden = value !== undefined;
   const unit = settingUnit(setting, resolved);
 
   const handleChange = (next: string) => onChange(setting.key, sameValue(next, profileValue) ? undefined : next);
   const reset = () => onChange(setting.key, undefined);
+
+  if (readOnly) {
+    const on = resolved === "1" || resolved === "true";
+    const text = setting.type === "bool" && resolved ? (on ? "On" : "Off") : resolved.replace("%", "");
+    return (
+      <div className="override-row">
+        <span className="setting-label">{setting.label}</span>
+        <span className="setting-value">
+          {text || <span className="hint">Not set</span>}
+          {text && unit && <span className="setting-unit"> {unit}</span>}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className={`override-row${isOverridden ? " setting-modified" : ""}`}>

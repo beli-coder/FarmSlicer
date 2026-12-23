@@ -21,6 +21,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23",
+    date: "2026-12-23",
+    title: "Search every print setting",
+    highlights: [
+      "On the Slice page, open More settings and type what you want to change: brim, retraction, or ironing. Names from other slicers work too, such as perimeters or vase mode.",
+      "Filter by Common, All, or Changed. The profile editor has the same search.",
+    ],
+    fixes: "Archimedean chords and octagram spiral infill, all-surface ironing, and the grid support pattern now apply instead of falling back to the default. Line widths can be set as a percentage. Combine infill layers is now an on/off choice.",
+  },
+  {
     id: "2026-12-22",
     date: "2026-12-22",
     title: "More accurate nozzle tracking",

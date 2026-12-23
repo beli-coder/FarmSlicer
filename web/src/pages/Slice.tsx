@@ -338,7 +338,7 @@ const getProfiles = async (kind: "processes" | "filaments", machine: string): Pr
   return r.json();
 };
 
-/** Overrides the Supports section owns (Quick Settings leaves them out). */
+/** Overrides the Supports section owns (More settings leaves them out). */
 const SUPPORT_KEYS = [
   "enable_support",
   "support_type",
@@ -963,7 +963,7 @@ export default function SlicePage() {
     () => slotColors.map((c, i) => c || FALLBACK_COLORS[i % FALLBACK_COLORS.length]),
     [slotColors],
   );
-  // The overrides the job goes out with: Quick Settings plus Supports.
+  // The overrides the job goes out with: More settings plus Supports.
   const jobOverrides = useMemo(() => {
     const o: Record<string, string> = { ...overrides, enable_support: supports.enabled ? "1" : "0" };
     if (supports.type) o.support_type = supports.type;
@@ -1555,7 +1555,7 @@ export default function SlicePage() {
     compute === "server" ? "Server slicing" : compute === "browser" ? "Browser slicing" : "",
     compute !== "server" && browserAvailable && keepLocal ? "Kept on this device" : "",
   ].filter(Boolean);
-  const moreAbout = "Quick Settings, changes by height, project, and where it slices";
+  const moreAbout = "Search all print settings, plus changes by height, project, and where it slices";
   // Where it slices is a choice only when this browser can slice too.
   const computeChoice = browserAvailable || compute !== "auto";
 
@@ -1853,7 +1853,7 @@ export default function SlicePage() {
                 disabled={!resolvedMachine}
                 processName={process}
                 filamentName={filament}
-                hiddenKeys={SUPPORT_KEYS}
+                supportKeys={SUPPORT_KEYS}
               />
 
               <div className="filament-slots height-changes" aria-label="Changes by height">

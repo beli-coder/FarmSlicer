@@ -317,7 +317,16 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   several lines. No tips on links: their words say where they go. Never
   `title=`: the linter refuses it on elements and links (`forbid-dom-props`,
   `forbid-component-props`); on our own components it's a heading.
-  `SettingInput.tsx` (Quick Settings, the profile editor; its
+- `web/src/components/SettingsBrowser.tsx` — the slicing settings as a list
+  to search and filter (Common | All | Changed), for the Slice page
+  (`OverridesPanel.tsx`) and the profile editor. Matching:
+  `web/src/settingsSearch.ts` (pure, unit-tested), over the names, keys,
+  categories, options, and `aliases` (other slicers' names) in
+  `data/settings-schema.json`. Its options and types must be libslic3r's own
+  (`PrintConfig.cpp`): an unknown value silently becomes the default.
+  `default` is libslic3r's, shown on the Slice page for what the profiles
+  leave out; `share`: a size that takes "105%" too (`src/config_policy.rs`). Plan:
+  `plans/settings-search.md`. Its rows are `SettingInput.tsx` (its
   `SettingControl` alone for a model's own settings in the 3D view) +
   `web/src/settingValue.ts` (unit-tested): typed numbers aren't rounded to
   the setting's step, and "105%" stays a share

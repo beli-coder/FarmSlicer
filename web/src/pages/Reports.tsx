@@ -38,7 +38,7 @@ export default function ReportsPage() {
       <h3>Defaults people change</h3>
       <p className="hint">
         For jobs made on the Slice page: what the page proposed (profiles, plate, supports, support materials) against
-        what the job was sliced with. Quick Settings count every job: each one set is a change from the profile.
+        what the job was sliced with. Print settings under More settings count every job: each one set is a change from the profile.
         Settings changed often are worth a better default.
       </p>
       <div className="page-actions">

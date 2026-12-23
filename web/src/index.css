@@ -1999,6 +1999,8 @@ a.card:hover {
 }
 
 .settings-panel {
+  /* Holds React Aria's hidden inputs: they'd make the page itself scroll. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -2045,7 +2047,7 @@ a.card:hover {
 }
 
 /* Items keep their natural height so the panel scrolls. Shrinking them
-   squashed Quick Settings (overflow: hidden lets it shrink to nothing) and
+   squashed the settings (overflow: hidden lets it shrink to nothing) and
    cut off the settings below the fold. */
 .settings-panel > * {
   flex-shrink: 0;
@@ -4186,31 +4188,6 @@ a.card:hover {
 }
 
 /* Overrides panel */
-.overrides-panel {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.overrides-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.6rem 0.75rem;
-  background: var(--bg-card);
-  border: none;
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  cursor: pointer;
-  text-align: left;
-}
-
-.overrides-toggle:hover {
-  color: var(--text);
-  background: var(--bg-card-hover);
-}
-
 .override-badge {
   background: var(--accent);
   color: white;
@@ -4220,20 +4197,79 @@ a.card:hover {
   font-weight: 600;
 }
 
-.chevron {
-  margin-left: auto;
-  transition: transform 0.15s;
-  font-size: 0.7rem;
+/* components/SettingsBrowser.tsx */
+.settings-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
-.chevron.open {
-  transform: rotate(180deg);
+/* In a column, its width isn't a height. */
+.settings-browser .search-field {
+  flex: none;
+  max-width: none;
 }
 
-.overrides-body {
-  padding: 0.5rem 0.75rem 0.75rem;
+.settings-browser > .hint {
+  margin: 0;
+}
+
+/* Still there for screen readers to hear a change, without a gap. */
+.settings-browser > .settings-status:empty {
+  margin-bottom: -0.6rem;
+}
+
+.settings-empty {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-group + .settings-group {
   border-top: 1px solid var(--border);
-  background: var(--bg-surface);
+}
+
+.page .settings-group-heading {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.settings-group .more-settings-trigger {
+  align-items: center;
+  padding-inline: 0.2rem;
+}
+
+.settings-group .more-settings-chevron {
+  margin-top: 0;
+}
+
+.settings-group[data-expanded] .more-settings-chevron {
+  transform: none;
+}
+
+.settings-group[data-expanded] .settings-group-panel {
+  padding-bottom: 0.5rem;
+}
+
+.setting-value {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.setting-other-key {
+  overflow-wrap: anywhere;
+}
+
+/* It can be a page of G-code. */
+.setting-other-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: "Consolas", "Monaco", monospace;
+  font-size: 0.8rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .overrides-category {
@@ -4557,7 +4593,8 @@ a.card:hover {
   background: var(--bg-card-hover);
 }
 
-.editor-settings-list {
+.editor-settings .settings-list {
+  position: relative;
   max-height: 400px;
   overflow-y: auto;
   padding-right: 0.25rem;
@@ -4566,31 +4603,6 @@ a.card:hover {
 .editor-json {
   padding: 0.75rem;
   background: var(--bg-surface);
-}
-
-.editor-diff {
-  margin-top: 0.75rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
-}
-
-.diff-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.2rem 0;
-  font-size: 0.8rem;
-}
-
-.diff-key {
-  flex: 1;
-  color: var(--accent);
-}
-
-.diff-val {
-  color: var(--text);
-  font-family: "Consolas", "Monaco", monospace;
-  font-size: 0.8rem;
 }
 
 /* Compute location (Slice page) and job source (Jobs page) */
@@ -8298,7 +8310,7 @@ a.btn-sm:hover {
   transition: transform 0.15s;
 }
 
-.more-settings[data-expanded] .more-settings-chevron {
+.more-settings[data-expanded] > .more-settings-heading .more-settings-chevron {
   transform: none;
 }
 

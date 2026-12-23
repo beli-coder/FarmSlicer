@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect } from "react";
-import SettingInput from "./SettingInput";
+import { useState, useEffect } from "react";
+import SettingsBrowser from "./SettingsBrowser";
 import type { SettingDef } from "./SettingInput";
 import settingsSchema from "../data/settings-schema.json";
-import { InputField, SearchField } from "./FormFields";
+import { InputField } from "./FormFields";
 
 const schema = settingsSchema as SettingDef[];
 
@@ -23,8 +23,6 @@ export default function ProfileEditor({
   readOnly,
 }: Props) {
   const [tab, setTab] = useState<Tab>("settings");
-  const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("");
   const [baseConfig, setBaseConfig] = useState<Record<string, string> | null>(
     null,
   );
@@ -46,55 +44,7 @@ export default function ProfileEditor({
       .catch(() => setBaseConfig(null));
   }, [baseProfile]);
 
-  const categories = useMemo(() => {
-    const cats: string[] = [];
-    for (const s of schema) {
-      if (!cats.includes(s.category)) cats.push(s.category);
-    }
-    return cats;
-  }, []);
-
-  const category = activeCategory || categories[0] || "";
-
-  const filteredSettings = useMemo(() => {
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return schema.filter(
-        (s) =>
-          s.label.toLowerCase().includes(q) ||
-          s.key.toLowerCase().includes(q),
-      );
-    }
-    return schema.filter((s) => s.category === category);
-  }, [search, category]);
-
-  const groupedFiltered = useMemo(() => {
-    if (!search.trim()) return null;
-    const groups = new Map<string, SettingDef[]>();
-    for (const s of filteredSettings) {
-      const list = groups.get(s.category) ?? [];
-      list.push(s);
-      groups.set(s.category, list);
-    }
-    return groups;
-  }, [search, filteredSettings]);
-
   const overrideCount = Object.keys(overrides).length;
-  const changedKeys = useMemo(
-    () => new Set(Object.keys(overrides)),
-    [overrides],
-  );
-
-  const handleSettingChange = (key: string, value: string | undefined) => {
-    if (readOnly) return;
-    const next = { ...overrides };
-    if (value === undefined) {
-      delete next[key];
-    } else {
-      next[key] = value;
-    }
-    onChange(next);
-  };
 
   const handleJsonSave = () => {
     try {
@@ -136,85 +86,20 @@ export default function ProfileEditor({
 
       {tab === "settings" && (
         <div className="editor-settings">
-          <SearchField label="Search settings" value={search} onChange={setSearch} placeholder="Search settings…" />
-
-          {!search.trim() && (
-            <div className="editor-categories">
-              {categories.map((cat) => {
-                const catOverrides = schema.filter(
-                  (s) => s.category === cat && changedKeys.has(s.key),
-                ).length;
-                return (
-                  <button
-                    key={cat}
-                    className={`editor-cat-btn ${category === cat ? "active" : ""}`}
-                    onClick={() => setActiveCategory(cat)}
-                  >
-                    {cat}
-                    {catOverrides > 0 && (
-                      <span className="override-badge">{catOverrides}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="editor-settings-list">
-            {groupedFiltered
-              ? [...groupedFiltered.entries()].map(([cat, settings]) => (
-                  <div key={cat} className="overrides-category">
-                    <div className="overrides-category-label">{cat}</div>
-                    {settings.map((s) => (
-                      <SettingInput
-                        key={s.key}
-                        setting={s}
-                        defaultValue={baseConfig?.[s.key]}
-                        value={overrides[s.key]}
-                        onChange={handleSettingChange}
-                      />
-                    ))}
-                  </div>
-                ))
-              : filteredSettings.map((s) => (
-                  <SettingInput
-                    key={s.key}
-                    setting={s}
-                    defaultValue={baseConfig?.[s.key]}
-                    value={overrides[s.key]}
-                    onChange={handleSettingChange}
-                  />
-                ))}
-            {filteredSettings.length === 0 && (
-              <p className="hint" style={{ padding: "0.5rem 0" }}>
-                No matching settings.
-              </p>
-            )}
-          </div>
-
+          <SettingsBrowser
+            settings={schema}
+            defaults={baseConfig}
+            overrides={overrides}
+            onChange={onChange}
+            searchLabel="Search the profile's settings"
+            layout="tabs"
+            readOnly={readOnly}
+          />
           {overrideCount > 0 && !readOnly && (
-            <div className="editor-diff">
-              <div className="overrides-category-label">
-                Modified ({overrideCount})
-              </div>
-              {Object.entries(overrides).map(([key, val]) => {
-                const def = schema.find((s) => s.key === key);
-                return (
-                  <div key={key} className="diff-row">
-                    <span className="diff-key">
-                      {def?.label ?? key}
-                    </span>
-                    <span className="diff-val">{val}</span>
-                    <button
-                      className="btn-reset"
-                      onClick={() => handleSettingChange(key, undefined)}
-                      aria-label="Remove override"
-                    >
-                      &times;
-                    </button>
-                  </div>
-                );
-              })}
+            <div className="overrides-actions">
+              <button type="button" className="btn-sm" onClick={() => onChange({})}>
+                Reset changes
+              </button>
             </div>
           )}
         </div>

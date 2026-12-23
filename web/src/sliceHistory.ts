@@ -133,7 +133,7 @@ export function settingLabel(key: string): string {
   return SCHEMA.get(key)?.label ?? PROFILE_LABELS[key] ?? key;
 }
 
-/** Is the key one of the Quick Settings (the schema)? */
+/** Is the key one of the Slice page's settings (the schema)? */
 export function knownSetting(key: string): boolean {
   return SCHEMA.has(key);
 }

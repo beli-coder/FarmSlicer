@@ -17,6 +17,49 @@ component built on the app's React Aria controls (`web/src/components/Choice.tsx
 and `react-aria-components`), with no native `<select>` elements, no `title=`
 tooltips, and no new npm dependencies.
 
+## Status (2026-12-23)
+
+Cameron: "We need to get moving on this." Built with the recommendations in
+section 7, except the per-model settings, which wait for PR #34. Sections 1-6
+are the investigation as written against e79428f; where they differ, this
+section is right.
+
+- [x] Phase 1: search (`web/src/settingsSearch.ts`), aliases in the schema
+- [x] Phase 2: already on master (the viewer controls and tooltips work);
+  only `readOnly` was left
+- [x] Phase 3: `SettingsBrowser` on the Slice page and in the profile editor
+- [ ] Pushed and deployed
+- [ ] Phase 4: `ObjectPanel` on `SettingsBrowser`, with PR #34: tell
+  beli-coder once this is on master (Cameron approves the comment first).
+  It needs `dark` controls and an undo label per change; the settings go
+  through `onEdit`
+
+Different from the plan:
+
+- No `footer` or `showUnknownOverrides` props: overrides without a control
+  are always listed, under "Other".
+- "arachne" and "snug" aren't aliases: those are other settings here.
+- Words of one or two letters must start a word, and an exact alias ranks
+  first ("pa" finds pressure advance, not "compensation").
+
+Findings:
+
+- The schema had values libslic3r doesn't know. slice_core reads configs with
+  `ForwardCompatibilitySubstitutionRule::EnableSilent`, so they became the
+  default with only a logged warning: `archimedeanChords`, `octagramSpiral`
+  (libslic3r's are lower case), `all solid layer` (`solid`),
+  `rectilinear_grid` (`rectilinear-grid`), and `infill_combination` as a
+  number (it's on/off). Checked against v2.4.2's `PrintConfig.cpp`; do it
+  again when OrcaSlicer is bumped. Re-slicing an old job that has one of these
+  is now refused, naming the setting, until it's changed.
+- Line widths and bridge acceleration can be "105%", and vendor profiles use
+  it, but `config_policy.rs` refused it ("isn't a number"): `share`.
+- A filament's `nil` means the printer's own value (`z_hop` for
+  `filament_z_hop`): `inheritedValue`. What no profile sets shows libslic3r's
+  default (`default`), or "Off" would be shown for settings that are on.
+- React Aria's hidden inputs are absolutely positioned: a scrolling container
+  without `position: relative` lets them stretch the whole page.
+
 ---
 
 ## 1. What exists today

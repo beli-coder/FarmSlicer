@@ -126,17 +126,30 @@ export function SearchField({
   value,
   onChange,
   placeholder,
+  hideKeyboardOnEnter,
 }: {
   /** For screen readers. */
   label: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  /** On touch, Enter puts the keyboard away: it covers what was found. */
+  hideKeyboardOnEnter?: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const submit = () => {
+    if (window.matchMedia("(pointer: coarse)").matches) input.current?.blur();
+  };
   return (
-    <AriaSearchField className="search-field" aria-label={label} value={value} onChange={onChange}>
+    <AriaSearchField
+      className="search-field"
+      aria-label={label}
+      value={value}
+      onChange={onChange}
+      onSubmit={hideKeyboardOnEnter ? submit : undefined}
+    >
       <Icon name="search" />
-      <Input placeholder={placeholder} />
+      <Input ref={input} placeholder={placeholder} enterKeyHint="search" />
       {value && (
         <Button className="search-clear" aria-label="Clear">
           <Icon name="x" size={14} />
