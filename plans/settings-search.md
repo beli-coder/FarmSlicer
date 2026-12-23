@@ -28,7 +28,9 @@ section is right.
 - [x] Phase 2: already on master (the viewer controls and tooltips work);
   only `readOnly` was left
 - [x] Phase 3: `SettingsBrowser` on the Slice page and in the profile editor
-- [ ] Pushed and deployed
+- [x] Pushed 2026-12-23 (Cameron's OK), in one push with two other threads'
+  docs commits
+- [ ] Deployed: the ops pin, together with the nozzle fix `ce41a9e`
 - [ ] Phase 4: `ObjectPanel` on `SettingsBrowser`, with PR #34: tell
   beli-coder once this is on master (Cameron approves the comment first).
   It needs `dark` controls and an undo label per change; the settings go
