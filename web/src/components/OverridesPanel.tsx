@@ -4,6 +4,7 @@ import { Chips } from "./Choice";
 import SettingsBrowser from "./SettingsBrowser";
 import type { SettingDef } from "./SettingInput";
 import settingsSchema from "../data/settings-schema.json";
+import { SLICER_DEFAULTS } from "../slicerDefaults";
 
 interface Props {
   resolvedConfig: Record<string, string> | null;
@@ -17,8 +18,6 @@ interface Props {
 }
 
 const schema = settingsSchema as SettingDef[];
-/** What the slicer uses for settings the profiles leave out. */
-const SLICER_DEFAULTS = Object.fromEntries(schema.map((s) => [s.key, s.default]));
 
 /** The form opens at the end of the panel, often off screen. */
 const showForm = (form: HTMLElement | null) => form?.scrollIntoView({ block: "nearest" });

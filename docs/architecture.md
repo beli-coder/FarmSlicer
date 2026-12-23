@@ -643,7 +643,8 @@ moves or removes a module updates its entry here in the same commit.
   `Gizmo.tsx` (move arrows, rotate rings, lay on face, for the selected part).
   `ModelViewer.tsx` holds every plate's parts (`Part.plate`), shows one plate
   at a time (a model = `PartShape` built from a `ModelObject`; a copy = `Part`
-  with rotation and scale; `history.ts` undo/redo; `ObjectPanel.tsx`;
+  with rotation and scale; `history.ts` undo/redo; `ObjectPanel.tsx`,
+  rendered into the Slice page's Objects tab;
   `PaintTool.tsx` (BVH raycasts, settings through a ref: the canvas is a React
   root of its own and gets props a frame late); `CutTool.tsx` (the plane's
   arrow and tilt rings); `MeasureTool.tsx` + `measure.ts`; a multiple

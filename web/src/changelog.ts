@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23c",
+    date: "2026-12-23",
+    title: "Search a model's own settings",
+    highlights: [
+      "On the Slice page, the settings panel now has an Objects tab. Select a model or a modifier there to search its settings, see the values it starts with, and change only what should differ.",
+    ],
+    fixes: "The Objects panel no longer covers the plate.",
+  },
+  {
     id: "2026-12-23b",
     date: "2026-12-23",
     title: "Jump to layers printed over air",

@@ -37,8 +37,7 @@ Rules and traps for the frontend. What each file is:
   tables.
 - Touch rules go under `(max-width: 800px), (pointer: coarse)` or
   `(hover: none)`. Fields stay >= 16 px: iOS zooms into smaller ones.
-- A viewer panel's last row is `placement-foot`: on phones it stays in view,
-  clear of the folded Objects panel.
+- A viewer panel's last row is `placement-foot`: on phones it stays in view.
 - Check a new page at 360 px wide.
 
 ## 3D view and preview

@@ -9,6 +9,7 @@ import NozzlePlanView from "../components/NozzlePlanView";
 import SliceResult from "../components/SliceResult";
 import { useLocalLiveSlice } from "../components/preview/useLiveSlice";
 import OverridesPanel from "../components/OverridesPanel";
+import { SLICER_DEFAULTS } from "../slicerDefaults";
 import {
   BrowserEngine,
   browserSupportsEngine,
@@ -410,6 +411,9 @@ export default function SlicePage() {
   // The spools picked for the last slice on its printer (SendDialog `preferTrays`).
   const [slicedTrays, setSlicedTrays] = useState<(number | null)[] | undefined>(undefined);
   const [view, setView] = useState<"prepare" | "preview">("prepare");
+  // The settings panel's tabs; the 3D view fills in the Objects one.
+  const [settingsTab, setSettingsTab] = useState<"print" | "objects">("print");
+  const [objectPanel, setObjectPanel] = useState<HTMLElement | null>(null);
   // The slices this browser remembers (sliceCache.ts), and the one the
   // slice on screen is compared with.
   const sliceEntries = useSliceHistory();
@@ -971,6 +975,11 @@ export default function SlicePage() {
     if (supports.enabled) Object.assign(o, supportPlan.overrides);
     return o;
   }, [overrides, supports, supportPlan]);
+  /** Every setting the job slices with, for the models to differ from. */
+  const printSettings = useMemo(
+    () => (resolvedConfig ? { ...SLICER_DEFAULTS, ...resolvedConfig, ...jobOverrides } : null),
+    [resolvedConfig, jobOverrides],
+  );
 
   // Heights snap to the layers: the first layer, then layer_height each.
   const layerStep = Number(jobOverrides.layer_height ?? resolvedConfig?.layer_height ?? 0.2) || 0.2;
@@ -1556,6 +1565,7 @@ export default function SlicePage() {
     compute !== "server" && browserAvailable && keepLocal ? "Kept on this device" : "",
   ].filter(Boolean);
   const moreAbout = "Search all print settings, plus changes by height, project, and where it slices";
+  const tab = modelFiles.length > 0 ? settingsTab : "print";
   // Where it slices is a choice only when this browser can slice too.
   const computeChoice = browserAvailable || compute !== "auto";
 
@@ -1590,6 +1600,8 @@ export default function SlicePage() {
               colors={displayColors}
               filamentCount={slotNames.length}
               onPalette={handlePalette}
+              objectPanel={objectPanel}
+              printSettings={printSettings}
               heightMarks={heightChanges.map((h) => ({
                 z: h.z,
                 plate: h.plate,
@@ -1640,397 +1652,412 @@ export default function SlicePage() {
             </p>
           )}
 
-          <div className="target-field">
-            <span className="field-label" id="print-on-label">
-              Print on
-            </span>
-            <TargetPicker
-              printers={printers}
-              statuses={statuses ?? []}
-              target={target}
-              onChange={handleTargetChange}
-              model={model}
-              nozzle={nozzle}
-              disabled={slicing}
-              labelId="print-on-label"
+          {modelFiles.length > 0 && (
+            <Chips
+              className="settings-tabs"
+              ariaLabel="What the settings are for"
+              value={tab}
+              onChange={(t) => setSettingsTab(t as "print" | "objects")}
+              options={[
+                { id: "print", label: "Whole print" },
+                { id: "objects", label: `Objects (${modelFiles.length})` },
+              ]}
             />
-            {target.kind === "none" && printers.length > 0 && (
-              <p className="hint">
-                Choosing one matches the slice to its nozzle, plate, and filament.
-              </p>
-            )}
-            {access.error && (
-              <p className="hint bad">Couldn't check which printers are open to you: {access.error}</p>
-            )}
-          </div>
-
-          <div className="machine-row">
-            {target.kind === "none" && (
-              <SelectField
-                label="Model"
-                value={model}
-                onChange={(m) => {
-                  setModelChoice(m);
-                  setNozzleChoice("");
-                }}
-                sections={[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => ({
-                  title: vendor,
-                  options: offeredModels
-                    .filter((m) => m.vendor_display === vendor)
-                    .map((m) => ({ id: m.name, label: m.name })),
-                }))}
-              />
-            )}
-            {/* Any of a model: the nozzle is part of the choice. A printer: its own. */}
-            {target.kind !== "type" && (
-              <Choice
-                label="Nozzle"
-                value={nozzle}
-                disabled={
-                  selectedPrinter
-                    ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
-                    : nozzleOptions.length < 2
-                }
-                onChange={(n) =>
-                  selectedPrinter ? void saveEquipment({ nozzle_diameter: n }) : setNozzleChoice(n)
-                }
-                options={[...(nozzle && !nozzleOptions.includes(nozzle) ? [nozzle] : []), ...nozzleOptions].map((n) => ({
-                  id: n,
-                  label: `${n}\u00A0mm`,
-                }))}
-                placeholder="—"
-              />
-            )}
-          </div>
-          <SelectField
-            label="Build plate"
-            value={plate}
-            disabled={!!selectedPrinter?.plate_type && !selectedPrinter.can_set_equipment}
-            onChange={(p) =>
-              selectedPrinter?.can_set_equipment ? void saveEquipment({ plate_type: p }) : setPlateChoice(p)
-            }
-            options={BED_TYPES.map(([id, label]) => ({ id, label }))}
-          />
-          {selectedPrinter && (
-            <p className="hint">
-              {selectedPrinter.can_set_equipment
-                ? `Swapped the plate${selectedPrinter.nozzle_reported ? "" : " or nozzle"}? Change it here: it's saved on ${selectedPrinter.name} for everyone.`
-                : `Model, nozzle and plate come from ${selectedPrinter.name}; its operators change them when they're swapped.`}
-              {selectedPrinter.nozzle_reported && " The nozzle is read from the printer."}
-            </p>
           )}
-          {equipmentError && <p className="hint bad">{equipmentError}</p>}
-
-          <div className="filament-field">
-            <span className="field-label">{slotNames.length > 1 ? "Filaments" : "Filament"}</span>
-            <div className="filament-slots" aria-label="The model's filaments">
-              {slotNames.map((name, i) => {
-                const n = i + 1;
-                const used = (layout?.filaments ?? 1) >= n;
-                const spool = i === 0 ? firstSpool : slots[i - 1].spool;
-                return (
-                  <div className="filament-slot" key={i}>
-                    <span className="filament-slot-number">{n}</span>
-                    <ColorButton
-                      label={`Filament ${n}'s colour`}
-                      value={displayColors[i]}
-                      onChange={(c) => {
-                        if (i === 0) setFirstColor(c);
-                        else setSlots((all) => all.map((x, j) => (j === i - 1 ? { ...x, color: c } : x)));
-                      }}
-                      disabled={!resolvedMachine}
-                    />
-                    <FilamentPicker
-                      label={`Filament ${n}`}
-                      value={name}
-                      detail={slotDetail(name, spool ?? null)}
-                      filaments={filaments}
-                      maker={maker}
-                      spools={targetLoaded}
-                      loadedTitle={loadedTitle}
-                      loadedNote={loadedNote}
-                      onPick={(pick) => pickFilament(i, pick)}
-                      disabled={!resolvedMachine}
-                    />
-                    {i > 0 && (
-                      <button
-                        type="button"
-                        className="btn-sm btn-ghost"
-                        disabled={used || i !== slots.length}
-                        onClick={() => setSlots((all) => all.slice(0, -1))}
-                        aria-label={`Remove filament ${n}`}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-              {supportPlan.filaments.slice(supportPlan.slots).map((name, i) => (
-                <div className="filament-slot filament-slot-support" key={`support-${i}`}>
-                  <span className="filament-slot-number">{supportPlan.slots + i + 1}</span>
-                  <span className="filament-pick-main">
-                    <span className="filament-pick-name">{filamentDisplayName(name)}</span>
-                    <span className="hint">For supports (set under Supports)</span>
-                  </span>
-                </div>
-              ))}
-              <button
-                type="button"
-                className="btn-sm"
-                disabled={!filament}
-                onClick={() => setSlots((all) => [...all, { name: filament, color: "" }])}
-              >
-                + Add filament
-              </button>
-            </div>
-            {filamentNoteList.map((note, i) => (
-              <p className="hint warn" key={i}>
-                {noteText(note)}
-                {note.kind === "elsewhere" && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="btn-sm btn-inline"
-                      onClick={() => handleTargetChange({ kind: "printer", id: note.others[0].id })}
-                    >
-                      Switch to {note.others[0].name}
-                    </button>
-                  </>
-                )}
-              </p>
-            ))}
-          </div>
-
-          <Choice
-            label="Quality"
-            value={process}
-            onChange={setProcess}
-            disabled={!resolvedMachine || processes.length === 0}
-            options={qualityOptions(processes)}
-            placeholder={resolvedMachine ? "Loading…" : printers.length === 0 ? "Add a printer first" : "Choose a printer first"}
-          />
-
-          <SupportsPanel
-            settings={supports}
-            onSettings={setSupports}
-            materials={supportMaterials}
-            onMaterials={(value) => setMaterialsChoice({ part: filament, value })}
-            part={partFilament}
-            filaments={filaments}
-            profileType={profileValue("support_type")}
-            profileBuildPlateOnly={profileValue("support_on_build_plate_only") === "1"}
-            loaded={loadedMaterials}
-            multiMaterial={multiMaterial}
-            check={supportCheck}
-            disabled={!resolvedMachine || slicing}
-          />
-
-          {nozzlePlan && <NozzlePlanView plan={nozzlePlan} filaments={supportPlan.filaments} />}
-
-          {groupOutside && groupField}
-
-          <Disclosure className="more-settings" isExpanded={moreOpen} onExpandedChange={setMoreOpen}>
-            <Heading className="more-settings-heading">
-              <Button slot="trigger" className="more-settings-trigger">
-                <span className="more-settings-chevron" aria-hidden="true" />
-                <span className="more-settings-title">
-                  More settings
-                  {!moreOpen && (
-                    <span className={`hint${moreSet.length ? " more-settings-set" : ""}`}>
-                      {moreSet.length ? moreSet.join(" · ") : moreAbout}
-                    </span>
-                  )}
-                </span>
-              </Button>
-            </Heading>
-            <DisclosurePanel className="more-settings-panel">
-              <OverridesPanel
-                resolvedConfig={resolvedConfig}
-                overrides={overrides}
-                onChange={setOverrides}
-                disabled={!resolvedMachine}
-                processName={process}
-                filamentName={filament}
-                supportKeys={SUPPORT_KEYS}
+          <div ref={setObjectPanel} hidden={tab !== "objects"} />
+          <div className="print-settings" hidden={tab !== "print"}>
+            <div className="target-field">
+              <span className="field-label" id="print-on-label">
+                Print on
+              </span>
+              <TargetPicker
+                printers={printers}
+                statuses={statuses ?? []}
+                target={target}
+                onChange={handleTargetChange}
+                model={model}
+                nozzle={nozzle}
+                disabled={slicing}
+                labelId="print-on-label"
               />
+              {target.kind === "none" && printers.length > 0 && (
+                <p className="hint">
+                  Choosing one matches the slice to its nozzle, plate, and filament.
+                </p>
+              )}
+              {access.error && (
+                <p className="hint bad">Couldn't check which printers are open to you: {access.error}</p>
+              )}
+            </div>
 
-              <div className="filament-slots height-changes" aria-label="Changes by height">
-                <span className="field-label">Changes by height</span>
-                <span className="hint">
-                  Switch filament, pause, or swap the spool from the first layer at or above a height.
-                </span>
-                {heightChanges.map((h, i) => (
-                  <div className="filament-slot height-change" key={i}>
-                    <NumberField
-                      className="number-field height-change-z"
-                      aria-label="Height (mm)"
-                      minValue={0}
-                      value={h.z}
-                      formatOptions={{ maximumFractionDigits: 2 }}
-                      onChange={(v) => {
-                        const z = snapToLayer(v);
-                        if (z > 0) setHeightChanges((all) => all.map((x, j) => (j === i ? { ...x, z } : x)).sort((a, b) => a.z - b.z));
-                      }}
-                    >
-                      <Group className="number-group">
-                        <Input />
-                        <span className="placement-unit">mm</span>
-                      </Group>
-                    </NumberField>
-                    <SelectField
-                      ariaLabel="What happens there"
-                      value={h.kind === "filament" ? `f${h.filament ?? 1}` : h.kind}
-                      onChange={(v) => {
-                        const next: HeightChange =
-                          v === "pause" || v === "swap"
-                            ? { z: h.z, kind: v, ...(h.plate ? { plate: h.plate } : {}) }
-                            : { z: h.z, kind: "filament", filament: Number(v.slice(1)), ...(h.plate ? { plate: h.plate } : {}) };
-                        setHeightChanges((all) => all.map((x, j) => (j === i ? next : x)));
-                      }}
-                      options={[
-                        ...slotNames.map((_, f) => ({ id: `f${f + 1}`, label: `Filament ${f + 1}` })),
-                        { id: "pause", label: "Pause" },
-                        { id: "swap", label: "Swap spool" },
-                      ]}
-                    />
-                    {(plateCount > 1 || h.plate) && (
-                      <SelectField
-                        ariaLabel="On which plate"
-                        value={String(h.plate ?? 0)}
-                        invalid={Boolean(h.plate && h.plate > plateCount)}
-                        onChange={(v) => {
-                          const plate = Number(v);
-                          setHeightChanges((all) =>
-                            all.map((x, j) => {
-                              if (j !== i) return x;
-                              const { plate: _, ...rest } = x;
-                              void _;
-                              return plate ? { ...rest, plate } : rest;
-                            }),
-                          );
+            <div className="machine-row">
+              {target.kind === "none" && (
+                <SelectField
+                  label="Model"
+                  value={model}
+                  onChange={(m) => {
+                    setModelChoice(m);
+                    setNozzleChoice("");
+                  }}
+                  sections={[...new Set(offeredModels.map((m) => m.vendor_display))].map((vendor) => ({
+                    title: vendor,
+                    options: offeredModels
+                      .filter((m) => m.vendor_display === vendor)
+                      .map((m) => ({ id: m.name, label: m.name })),
+                  }))}
+                />
+              )}
+              {/* Any of a model: the nozzle is part of the choice. A printer: its own. */}
+              {target.kind !== "type" && (
+                <Choice
+                  label="Nozzle"
+                  value={nozzle}
+                  disabled={
+                    selectedPrinter
+                      ? selectedPrinter.nozzle_reported || !selectedPrinter.can_set_equipment
+                      : nozzleOptions.length < 2
+                  }
+                  onChange={(n) =>
+                    selectedPrinter ? void saveEquipment({ nozzle_diameter: n }) : setNozzleChoice(n)
+                  }
+                  options={[...(nozzle && !nozzleOptions.includes(nozzle) ? [nozzle] : []), ...nozzleOptions].map((n) => ({
+                    id: n,
+                    label: `${n}\u00A0mm`,
+                  }))}
+                  placeholder="—"
+                />
+              )}
+            </div>
+            <SelectField
+              label="Build plate"
+              value={plate}
+              disabled={!!selectedPrinter?.plate_type && !selectedPrinter.can_set_equipment}
+              onChange={(p) =>
+                selectedPrinter?.can_set_equipment ? void saveEquipment({ plate_type: p }) : setPlateChoice(p)
+              }
+              options={BED_TYPES.map(([id, label]) => ({ id, label }))}
+            />
+            {selectedPrinter && (
+              <p className="hint">
+                {selectedPrinter.can_set_equipment
+                  ? `Swapped the plate${selectedPrinter.nozzle_reported ? "" : " or nozzle"}? Change it here: it's saved on ${selectedPrinter.name} for everyone.`
+                  : `Model, nozzle and plate come from ${selectedPrinter.name}; its operators change them when they're swapped.`}
+                {selectedPrinter.nozzle_reported && " The nozzle is read from the printer."}
+              </p>
+            )}
+            {equipmentError && <p className="hint bad">{equipmentError}</p>}
+
+            <div className="filament-field">
+              <span className="field-label">{slotNames.length > 1 ? "Filaments" : "Filament"}</span>
+              <div className="filament-slots" aria-label="The model's filaments">
+                {slotNames.map((name, i) => {
+                  const n = i + 1;
+                  const used = (layout?.filaments ?? 1) >= n;
+                  const spool = i === 0 ? firstSpool : slots[i - 1].spool;
+                  return (
+                    <div className="filament-slot" key={i}>
+                      <span className="filament-slot-number">{n}</span>
+                      <ColorButton
+                        label={`Filament ${n}'s colour`}
+                        value={displayColors[i]}
+                        onChange={(c) => {
+                          if (i === 0) setFirstColor(c);
+                          else setSlots((all) => all.map((x, j) => (j === i - 1 ? { ...x, color: c } : x)));
                         }}
-                        options={[
-                          { id: "0", label: "Every plate" },
-                          ...Array.from({ length: Math.max(plateCount, h.plate ?? 0) }, (_, p) => ({
-                            id: String(p + 1),
-                            label: `Plate ${p + 1}${p + 1 > plateCount ? " (removed: pick another)" : ""}`,
-                          })),
-                        ]}
+                        disabled={!resolvedMachine}
                       />
-                    )}
-                    <button
-                      type="button"
-                      className="btn-sm btn-ghost"
-                      onClick={() => setHeightChanges((all) => all.filter((_, j) => j !== i))}
-                      aria-label={`Remove the change at ${h.z} mm`}
-                    >
-                      Remove
-                    </button>
+                      <FilamentPicker
+                        label={`Filament ${n}`}
+                        value={name}
+                        detail={slotDetail(name, spool ?? null)}
+                        filaments={filaments}
+                        maker={maker}
+                        spools={targetLoaded}
+                        loadedTitle={loadedTitle}
+                        loadedNote={loadedNote}
+                        onPick={(pick) => pickFilament(i, pick)}
+                        disabled={!resolvedMachine}
+                      />
+                      {i > 0 && (
+                        <button
+                          type="button"
+                          className="btn-sm btn-ghost"
+                          disabled={used || i !== slots.length}
+                          onClick={() => setSlots((all) => all.slice(0, -1))}
+                          aria-label={`Remove filament ${n}`}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {supportPlan.filaments.slice(supportPlan.slots).map((name, i) => (
+                  <div className="filament-slot filament-slot-support" key={`support-${i}`}>
+                    <span className="filament-slot-number">{supportPlan.slots + i + 1}</span>
+                    <span className="filament-pick-main">
+                      <span className="filament-pick-name">{filamentDisplayName(name)}</span>
+                      <span className="hint">For supports (set under Supports)</span>
+                    </span>
                   </div>
                 ))}
                 <button
                   type="button"
                   className="btn-sm"
                   disabled={!filament}
-                  onClick={() =>
-                    setHeightChanges((all) =>
-                      [
-                        ...all,
-                        slotNames.length > 1
-                          ? { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "filament" as const, filament: 2 }
-                          : { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "swap" as const },
-                      ].sort((a, b) => a.z - b.z),
-                    )
-                  }
+                  onClick={() => setSlots((all) => [...all, { name: filament, color: "" }])}
                 >
-                  + Change by height
+                  + Add filament
                 </button>
               </div>
-
-              <div className="choice-field">
-                <SelectField
-                  label="Project"
-                  value={projectChoice || "none"}
-                  onChange={(v) => setProjectChoice(v === "none" ? "" : v)}
-                  disabled={slicing}
-                  options={[
-                    { id: "none", label: "None" },
-                    { id: "new", label: "New project…" },
-                    ...(projects ?? []).map((p) => ({ id: p.id, label: p.name })),
-                    ...(projectChoice && projectChoice !== "new" && projects && !projects.some((p) => p.id === projectChoice)
-                      ? [{ id: projectChoice, label: "(a project you can't add to)" }]
-                      : []),
-                  ]}
-                />
-                {projectChoice === "new" && (
-                  <TextField
-                    className="text-field"
-                    aria-label="New project's name"
-                    value={newProjectName}
-                    onChange={setNewProjectName}
-                    maxLength={200}
-                    isDisabled={slicing}
-                  >
-                    <Input placeholder="Project name" />
-                  </TextField>
-                )}
-                {projectChoice && (
-                  <span className="hint">Each model becomes one of the project's parts, as many as are on the plates.</span>
-                )}
-              </div>
-
-              {!groupOutside && chargeable.length > 0 && groupField}
-
-              {computeChoice && (
-                <Chips
-                  label="Slice on"
-                  value={compute}
-                  onChange={(v) => setCompute(v as ComputeMode)}
-                  disabled={slicing}
-                  options={[
-                    { id: "auto", label: "Auto" },
-                    { id: "server", label: "Server" },
-                    { id: "browser", label: "This browser", disabled: !browserAvailable },
-                  ]}
-                />
-              )}
-              <p className="hint compute-status">
-                {compute === "auto" && browserAvailable && "Auto slices in this browser when the server is busy. "}
-                {engineStatusText}
-                {serverStatus && (
-                  <>
-                    {" "}
-                    {serverStatus.server_active_jobs === 0
-                      ? "The server is idle."
-                      : `The server has ${serverStatus.server_active_jobs} job${serverStatus.server_active_jobs === 1 ? "" : "s"} going.`}
-                    {compute === "auto" && browserAvailable && (
-                      <> → will slice {chooseTarget() === "browser" ? "in this browser" : "on the server"}.</>
-                    )}
-                  </>
-                )}
-              </p>
-              {compute !== "server" && browserAvailable && (
-                <CheckField
-                  selected={keepLocal}
-                  disabled={slicing}
-                  onChange={(on) => {
-                    setKeepLocal(on);
-                    localStorage.setItem(KEEP_LOCAL_KEY, on ? "1" : "0");
-                  }}
-                >
-                  Keep the model on this device only
-                </CheckField>
-              )}
-              {compute !== "server" && browserAvailable && keepLocal && (
-                <p className="hint">
-                  Browser slices keep the model in this browser; the job is tagged local and can be
-                  sliced again only here. Server slices always upload it.
+              {filamentNoteList.map((note, i) => (
+                <p className="hint warn" key={i}>
+                  {noteText(note)}
+                  {note.kind === "elsewhere" && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="btn-sm btn-inline"
+                        onClick={() => handleTargetChange({ kind: "printer", id: note.others[0].id })}
+                      >
+                        Switch to {note.others[0].name}
+                      </button>
+                    </>
+                  )}
                 </p>
-              )}
-            </DisclosurePanel>
-          </Disclosure>
+              ))}
+            </div>
+
+            <Choice
+              label="Quality"
+              value={process}
+              onChange={setProcess}
+              disabled={!resolvedMachine || processes.length === 0}
+              options={qualityOptions(processes)}
+              placeholder={resolvedMachine ? "Loading…" : printers.length === 0 ? "Add a printer first" : "Choose a printer first"}
+            />
+
+            <SupportsPanel
+              settings={supports}
+              onSettings={setSupports}
+              materials={supportMaterials}
+              onMaterials={(value) => setMaterialsChoice({ part: filament, value })}
+              part={partFilament}
+              filaments={filaments}
+              profileType={profileValue("support_type")}
+              profileBuildPlateOnly={profileValue("support_on_build_plate_only") === "1"}
+              loaded={loadedMaterials}
+              multiMaterial={multiMaterial}
+              check={supportCheck}
+              disabled={!resolvedMachine || slicing}
+            />
+
+            {nozzlePlan && <NozzlePlanView plan={nozzlePlan} filaments={supportPlan.filaments} />}
+
+            {groupOutside && groupField}
+
+            <Disclosure className="more-settings" isExpanded={moreOpen} onExpandedChange={setMoreOpen}>
+              <Heading className="more-settings-heading">
+                <Button slot="trigger" className="more-settings-trigger">
+                  <span className="more-settings-chevron" aria-hidden="true" />
+                  <span className="more-settings-title">
+                    More settings
+                    {!moreOpen && (
+                      <span className={`hint${moreSet.length ? " more-settings-set" : ""}`}>
+                        {moreSet.length ? moreSet.join(" · ") : moreAbout}
+                      </span>
+                    )}
+                  </span>
+                </Button>
+              </Heading>
+              <DisclosurePanel className="more-settings-panel">
+                <OverridesPanel
+                  resolvedConfig={resolvedConfig}
+                  overrides={overrides}
+                  onChange={setOverrides}
+                  disabled={!resolvedMachine}
+                  processName={process}
+                  filamentName={filament}
+                  supportKeys={SUPPORT_KEYS}
+                />
+
+                <div className="filament-slots height-changes" aria-label="Changes by height">
+                  <span className="field-label">Changes by height</span>
+                  <span className="hint">
+                    Switch filament, pause, or swap the spool from the first layer at or above a height.
+                  </span>
+                  {heightChanges.map((h, i) => (
+                    <div className="filament-slot height-change" key={i}>
+                      <NumberField
+                        className="number-field height-change-z"
+                        aria-label="Height (mm)"
+                        minValue={0}
+                        value={h.z}
+                        formatOptions={{ maximumFractionDigits: 2 }}
+                        onChange={(v) => {
+                          const z = snapToLayer(v);
+                          if (z > 0) setHeightChanges((all) => all.map((x, j) => (j === i ? { ...x, z } : x)).sort((a, b) => a.z - b.z));
+                        }}
+                      >
+                        <Group className="number-group">
+                          <Input />
+                          <span className="placement-unit">mm</span>
+                        </Group>
+                      </NumberField>
+                      <SelectField
+                        ariaLabel="What happens there"
+                        value={h.kind === "filament" ? `f${h.filament ?? 1}` : h.kind}
+                        onChange={(v) => {
+                          const next: HeightChange =
+                            v === "pause" || v === "swap"
+                              ? { z: h.z, kind: v, ...(h.plate ? { plate: h.plate } : {}) }
+                              : { z: h.z, kind: "filament", filament: Number(v.slice(1)), ...(h.plate ? { plate: h.plate } : {}) };
+                          setHeightChanges((all) => all.map((x, j) => (j === i ? next : x)));
+                        }}
+                        options={[
+                          ...slotNames.map((_, f) => ({ id: `f${f + 1}`, label: `Filament ${f + 1}` })),
+                          { id: "pause", label: "Pause" },
+                          { id: "swap", label: "Swap spool" },
+                        ]}
+                      />
+                      {(plateCount > 1 || h.plate) && (
+                        <SelectField
+                          ariaLabel="On which plate"
+                          value={String(h.plate ?? 0)}
+                          invalid={Boolean(h.plate && h.plate > plateCount)}
+                          onChange={(v) => {
+                            const plate = Number(v);
+                            setHeightChanges((all) =>
+                              all.map((x, j) => {
+                                if (j !== i) return x;
+                                const { plate: _, ...rest } = x;
+                                void _;
+                                return plate ? { ...rest, plate } : rest;
+                              }),
+                            );
+                          }}
+                          options={[
+                            { id: "0", label: "Every plate" },
+                            ...Array.from({ length: Math.max(plateCount, h.plate ?? 0) }, (_, p) => ({
+                              id: String(p + 1),
+                              label: `Plate ${p + 1}${p + 1 > plateCount ? " (removed: pick another)" : ""}`,
+                            })),
+                          ]}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="btn-sm btn-ghost"
+                        onClick={() => setHeightChanges((all) => all.filter((_, j) => j !== i))}
+                        aria-label={`Remove the change at ${h.z} mm`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    disabled={!filament}
+                    onClick={() =>
+                      setHeightChanges((all) =>
+                        [
+                          ...all,
+                          slotNames.length > 1
+                            ? { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "filament" as const, filament: 2 }
+                            : { z: snapToLayer((all.at(-1)?.z ?? 0) + 5), kind: "swap" as const },
+                        ].sort((a, b) => a.z - b.z),
+                      )
+                    }
+                  >
+                    + Change by height
+                  </button>
+                </div>
+
+                <div className="choice-field">
+                  <SelectField
+                    label="Project"
+                    value={projectChoice || "none"}
+                    onChange={(v) => setProjectChoice(v === "none" ? "" : v)}
+                    disabled={slicing}
+                    options={[
+                      { id: "none", label: "None" },
+                      { id: "new", label: "New project…" },
+                      ...(projects ?? []).map((p) => ({ id: p.id, label: p.name })),
+                      ...(projectChoice && projectChoice !== "new" && projects && !projects.some((p) => p.id === projectChoice)
+                        ? [{ id: projectChoice, label: "(a project you can't add to)" }]
+                        : []),
+                    ]}
+                  />
+                  {projectChoice === "new" && (
+                    <TextField
+                      className="text-field"
+                      aria-label="New project's name"
+                      value={newProjectName}
+                      onChange={setNewProjectName}
+                      maxLength={200}
+                      isDisabled={slicing}
+                    >
+                      <Input placeholder="Project name" />
+                    </TextField>
+                  )}
+                  {projectChoice && (
+                    <span className="hint">Each model becomes one of the project's parts, as many as are on the plates.</span>
+                  )}
+                </div>
+
+                {!groupOutside && chargeable.length > 0 && groupField}
+
+                {computeChoice && (
+                  <Chips
+                    label="Slice on"
+                    value={compute}
+                    onChange={(v) => setCompute(v as ComputeMode)}
+                    disabled={slicing}
+                    options={[
+                      { id: "auto", label: "Auto" },
+                      { id: "server", label: "Server" },
+                      { id: "browser", label: "This browser", disabled: !browserAvailable },
+                    ]}
+                  />
+                )}
+                <p className="hint compute-status">
+                  {compute === "auto" && browserAvailable && "Auto slices in this browser when the server is busy. "}
+                  {engineStatusText}
+                  {serverStatus && (
+                    <>
+                      {" "}
+                      {serverStatus.server_active_jobs === 0
+                        ? "The server is idle."
+                        : `The server has ${serverStatus.server_active_jobs} job${serverStatus.server_active_jobs === 1 ? "" : "s"} going.`}
+                      {compute === "auto" && browserAvailable && (
+                        <> → will slice {chooseTarget() === "browser" ? "in this browser" : "on the server"}.</>
+                      )}
+                    </>
+                  )}
+                </p>
+                {compute !== "server" && browserAvailable && (
+                  <CheckField
+                    selected={keepLocal}
+                    disabled={slicing}
+                    onChange={(on) => {
+                      setKeepLocal(on);
+                      localStorage.setItem(KEEP_LOCAL_KEY, on ? "1" : "0");
+                    }}
+                  >
+                    Keep the model on this device only
+                  </CheckField>
+                )}
+                {compute !== "server" && browserAvailable && keepLocal && (
+                  <p className="hint">
+                    Browser slices keep the model in this browser; the job is tagged local and can be
+                    sliced again only here. Server slices always upload it.
+                  </p>
+                )}
+              </DisclosurePanel>
+            </Disclosure>
+          </div>
 
           {layout && (
             <div className="model-info">

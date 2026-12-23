@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback, useEffect, useMemo, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import { Canvas, useFrame, useThree, type RootState, type ThreeEvent } from "@react-three/fiber";
 import { Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -421,6 +422,8 @@ export default function ModelViewer({
   filamentCount = 1,
   onPalette,
   heightMarks = [],
+  objectPanel,
+  printSettings = null,
 }: {
   /** The selected printer's bed; a 256 mm bed until there is one. */
   bed?: BedShape | null;
@@ -442,6 +445,10 @@ export default function ModelViewer({
   onPalette?: (colors: string[]) => void;
   /** Heights (mm) to show across the bed: the job's changes by height (`plate`: only on that one, 1-based). */
   heightMarks?: { z: number; color: string; plate?: number }[];
+  /** Where on the page the models' list and settings go. */
+  objectPanel?: HTMLElement | null;
+  /** What the job slices with, which a model's own settings replace. */
+  printSettings?: Record<string, string> | null;
 }) {
   // Every part on every plate (`Part.plate`); the view shows the active one.
   const [parts, setParts] = useState<Part[]>([]);
@@ -1625,8 +1632,8 @@ export default function ModelViewer({
         // What's being typed is for the part selected now, not for one this
         // click selects: the field commits before the view sees the click.
         const field = document.activeElement;
-        if (e.target instanceof HTMLCanvasElement && field instanceof HTMLInputElement && e.currentTarget.contains(field))
-          field.blur();
+        const ours = e.currentTarget.contains(field) || objectPanel?.contains(field);
+        if (e.target instanceof HTMLCanvasElement && field instanceof HTMLInputElement && ours) field.blur();
         startBoxSelect(e);
       }}
     >
@@ -1984,18 +1991,23 @@ export default function ModelViewer({
         </div>
       )}
 
-      <ObjectPanel
-        models={modelsOnPlates}
-        selected={selected?.shape ?? null}
-        volumeId={volumeId}
-        colors={colors}
-        filamentCount={filamentCount}
-        onSelect={selectShape}
-        onSelectVolume={setVolumeId}
-        onEdit={editShape}
-        onSplit={splitModel}
-        onMerge={mergeModels}
-      />
+      {objectPanel &&
+        createPortal(
+          <ObjectPanel
+            models={modelsOnPlates}
+            selected={selected?.shape ?? null}
+            volumeId={volumeId}
+            colors={colors}
+            filamentCount={filamentCount}
+            printSettings={printSettings}
+            onSelect={selectShape}
+            onSelectVolume={setVolumeId}
+            onEdit={editShape}
+            onSplit={splitModel}
+            onMerge={mergeModels}
+          />,
+          objectPanel,
+        )}
 
       <Canvas
         camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 1, far: 5000 }}
