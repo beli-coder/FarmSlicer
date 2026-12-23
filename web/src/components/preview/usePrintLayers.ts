@@ -42,6 +42,7 @@ export function printProgress(print: PrintRecord, status: PrinterStatus | undefi
       percent: status.percent,
       speedPercent: status.speed_percent,
       paused: print.status === "paused",
+      layerAge: print.layer_age,
     };
   }
   if ((print.status === "failed" || print.status === "cancelled") && print.started_at && print.progress > 0) {

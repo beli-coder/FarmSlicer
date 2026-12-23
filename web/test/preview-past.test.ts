@@ -22,7 +22,7 @@ const noted: PrintCourse = { started: T, ended: null, layers: [[1, T + 300], [2,
 test("the file has four layers", () => expect(layers.count).toBe(4));
 
 test("the layer the printer reported then", () => {
-  expect(at(350, noted)).toMatchObject({ layer: 0, exact: true });
+  expect(at(399, noted)).toMatchObject({ layer: 0, exact: true });
   expect(at(401, noted)).toMatchObject({ layer: 1, exact: true });
   const early = at(410, noted)!;
   const late = at(490, noted)!;
@@ -32,7 +32,17 @@ test("the layer the printer reported then", () => {
 });
 
 test("before the first layer nothing is printed", () => {
-  expect(at(10, noted)).toEqual({ layer: 0, upTo: layers.extrusionStart[0], exact: true });
+  expect(at(10, noted)).toEqual({ layer: 0, upTo: layers.extrusionStart[0], nozzle: null, exact: true });
+});
+
+test("a first layer that took far too long began with the start sequence", () => {
+  const took = layers.start[1] - layers.start[0];
+  expect(took).toBeLessThan(10);
+  expect(at(350, noted)).toMatchObject({ layer: 0, upTo: layers.extrusionStart[0] });
+  const half = at(400 - took / 2, noted)!;
+  expect(half.layer).toBe(0);
+  expect(half.upTo).toBeGreaterThan(layers.extrusionStart[0]);
+  expect(half.upTo).toBeLessThan(layers.extrusionStart[1]);
 });
 
 test("after the last report it stays on that layer", () => {
@@ -51,7 +61,7 @@ test("a finished print without reports is stretched from start to end", () => {
   const old: PrintCourse = { started: T, ended: { at: T + 4000, part: 1 }, layers: [] };
   expect(at(500, old)).toMatchObject({ layer: 0, exact: false });
   expect(at(2500, old)).toMatchObject({ layer: 2, exact: false });
-  expect(at(5000, old)).toEqual({ layer: 3, upTo: layers.extrusionStart[4], exact: false });
+  expect(at(5000, old)).toEqual({ layer: 3, upTo: layers.extrusionStart[4], nozzle: null, exact: false });
 });
 
 test("a stopped print stops where it got to", () => {

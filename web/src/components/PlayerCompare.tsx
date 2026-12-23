@@ -96,15 +96,15 @@ function Model({ parsed, split, what, moment, course }: Props & { parsed: Parsed
   const isLive = moment === "live";
   const now = useLivePosition(parsed, what.live, isLive);
   const position = isLive
-    ? now && { layer: now.layer, upTo: now.upTo, exact: now.source === "layer" || now.source === "file" }
+    ? now && { layer: now.layer, upTo: now.upTo, nozzle: now.nozzle, exact: now.source === "layer" || now.source === "file" }
     : "at" in moment
       ? pastPosition(parsed, moment.at, course)
       : timelapsePosition(parsed, moment.part);
   // Nothing known of where the print is: the empty bed.
-  const { layer, upTo } = position ?? { layer: 0, upTo: 0 };
+  const { layer, upTo, nozzle } = position ?? { layer: 0, upTo: 0, nozzle: null };
   return (
     <div className="compare-model" style={{ clipPath: `inset(0 0 0 ${split * 100}%)` }}>
-      <CameraRender parsed={parsed} view={what.view} bed={what.bed} filamentColors={what.filamentColors} layer={layer} upTo={upTo} />
+      <CameraRender parsed={parsed} view={what.view} bed={what.bed} filamentColors={what.filamentColors} layer={layer} upTo={upTo} nozzle={nozzle} />
       <span className="compare-label">
         {position ? `${position.exact ? "Layer" : "About layer"} ${layer + 1} of ${parsed.layers.count}` : "Waiting for the first layer"}
       </span>

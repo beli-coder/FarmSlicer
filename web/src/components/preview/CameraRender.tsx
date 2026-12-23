@@ -51,6 +51,7 @@ interface Props {
   /** What's printed: up to this layer (0-based), and segment in it. */
   layer: number;
   upTo: number;
+  nozzle: [number, number, number] | null;
 }
 
 export default function CameraRender(props: Props) {
@@ -138,7 +139,7 @@ function makeLens(view: PrinterCamera) {
   };
 }
 
-function Scene({ parsed, view, bed, filamentColors, layer, upTo }: Props) {
+function Scene({ parsed, view, bed, filamentColors, layer, upTo, nozzle }: Props) {
   const invalidate = useThree((s) => s.invalidate);
   const shape = useMemo(() => sceneBed(parsed.info.bed ?? bed ?? DEFAULT_BED), [parsed, bed]);
   const ground = useMemo(() => plate(shape), [shape]);
@@ -160,10 +161,10 @@ function Scene({ parsed, view, bed, filamentColors, layer, upTo }: Props) {
   useLayoutEffect(() => {
     const [x, y, above] = view.position;
     lens.eye.position.set(x - shape.center.x, y - shape.center.y, above + z);
-    const range: ViewRange = { bottom: 0, top: layer, upTo, hidden: NONE, travel: false, retractions: false, dim: false };
+    const range: ViewRange = { bottom: 0, top: layer, upTo, nozzle, hidden: NONE, travel: false, retractions: false, dim: false };
     toolpaths.setView(range);
     invalidate();
-  }, [lens, toolpaths, view, shape, z, layer, upTo, invalidate]);
+  }, [lens, toolpaths, view, shape, z, layer, upTo, nozzle, invalidate]);
 
   // A priority above 0 replaces the canvas's own drawing.
   useFrame(({ gl, scene, size }) => {

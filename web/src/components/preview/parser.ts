@@ -15,12 +15,13 @@
 //   Thumbnails are skipped without decoding.
 // - without layer comments, a layer starts wherever extrusion moves to a new Z.
 //
-// Times: a kinematic estimate per move (trapezoidal speed profile, the
-// file's M204 accelerations and M203 limits, cornering slowed by the angle
-// between moves), scaled so the total matches the slicer's own estimate
-// when the header has one.
+// Times: planner.ts plans every move as a printer does, within the file's
+// limits (M201, M203, M204, M205). Moves and `Layers.start` keep that clock,
+// which printers follow closely; `Layers.time` is scaled so the total
+// matches the slicer's own estimate when the header has one.
 
 import { canonicalFeature } from "./features";
+import { Planner } from "./planner";
 import {
   GAP,
   RETRACT,
@@ -112,6 +113,7 @@ class ExtrusionColumns {
   tool = new Uint8Array(this.cap);
   speed = new Uint16Array(this.cap);
   offset = new Uint32Array(this.cap);
+  end = new Float32Array(this.cap);
   /** 1 = width estimated from E (fixed up once the filament diameter is known). */
   estimated = new Uint8Array(this.cap);
   /** The chain's last point (full precision), once it has one. */
@@ -128,6 +130,7 @@ class ExtrusionColumns {
     this.tool = grow(this.tool, cap);
     this.speed = grow(this.speed, cap);
     this.offset = grow(this.offset, cap);
+    this.end = grow(this.end, cap);
     this.estimated = grow(this.estimated, cap);
     this.cap = cap;
   }
@@ -173,6 +176,7 @@ class ExtrusionColumns {
       tool: this.tool.slice(0, n),
       speed: this.speed.slice(0, n),
       offset: this.offset.slice(0, n),
+      end: this.end.slice(0, n),
     };
   }
 }
@@ -181,6 +185,8 @@ class TravelColumns {
   n = 0;
   cap = 1 << 13;
   ends = new Float32Array(this.cap * 6);
+  end = new Float32Array(this.cap);
+  took = new Float32Array(this.cap);
   kind = new Uint8Array(this.cap);
   speed = new Uint16Array(this.cap);
   line = new Uint32Array(this.cap);
@@ -189,6 +195,8 @@ class TravelColumns {
   more() {
     const cap = Math.ceil(this.cap * 1.5);
     this.ends = grow(this.ends, cap * 6);
+    this.end = grow(this.end, cap);
+    this.took = grow(this.took, cap);
     this.kind = grow(this.kind, cap);
     this.speed = grow(this.speed, cap);
     this.line = grow(this.line, cap);
@@ -201,6 +209,8 @@ class TravelColumns {
     return {
       count: n,
       ends: this.ends.slice(0, n * 6),
+      end: this.end.slice(0, n),
+      took: this.took.slice(0, n),
       kind: this.kind.slice(0, n),
       speed: this.speed.slice(0, n),
       line: this.line.slice(0, n),
@@ -271,6 +281,10 @@ const WANTED = new Set([
   "default_acceleration",
   "travel_acceleration",
   "machine_max_jerk_x",
+  "machine_load_filament_time",
+  "machine_unload_filament_time",
+  "machine_tool_change_time",
+  "filament_map",
   "estimated printing time (normal mode)",
   "estimated first layer printing time (normal mode)",
   "filament used [mm]",
@@ -297,6 +311,13 @@ const X = 23,
   S = 18,
   T = 19;
 const bit = (letter: number) => 1 << letter;
+
+/** Seconds an H2D takes to switch nozzles (80 layers of one print: 19 s, give or take 7). */
+const NOZZLE_SWITCH = 19;
+
+// What the planner's moves are.
+const EXTRUSION = 0;
+const TRAVELLING = 1;
 
 /**
  * Arc chords stay within this distance of the true arc (mm): a tenth of a
@@ -351,24 +372,12 @@ export class GcodeParser {
   private zLayerHeight = 0.2;
 
   // ---- time
-  private clock = 0;
+  private planner = new Planner((kind, i, bucket, start, took) => this.timed(kind, i, bucket, start, took));
   private featureTime: number[] = [0];
   private travelTime = 0;
   private accelPrint = 1500;
   private accelTravel = 1500;
   private sawAccel = false;
-  private jerk = 8;
-  private maxFeed = [Infinity, Infinity, Infinity, Infinity]; // X Y Z E, mm/s
-  private pending = false;
-  private pD = 0;
-  private pV = 0;
-  private pV0 = 0;
-  private pA = 0;
-  private pUx = 0;
-  private pUy = 0;
-  private pUz = 0;
-  /** Feature index, or -1 for travel. */
-  private pBucket = 0;
 
   // ---- bookkeeping
   private lineNo = 0;
@@ -512,15 +521,12 @@ export class GcodeParser {
         case 83:
           this.relE = true;
           return;
-        case 203: {
-          const m = this.parseWords(b, i, e);
-          const w = this.words;
-          if (m & bit(X)) this.maxFeed[0] = w[X];
-          if (m & bit(Y)) this.maxFeed[1] = w[Y];
-          if (m & bit(Z)) this.maxFeed[2] = w[Z];
-          if (m & bit(E)) this.maxFeed[3] = w[E];
+        case 201:
+          this.limit(this.planner.limits.accel, this.parseWords(b, i, e));
           return;
-        }
+        case 203:
+          this.limit(this.planner.limits.feed, this.parseWords(b, i, e));
+          return;
         case 204: {
           const m = this.parseWords(b, i, e);
           const w = this.words;
@@ -530,12 +536,9 @@ export class GcodeParser {
           if (m) this.sawAccel = true;
           return;
         }
-        case 205: {
-          const m = this.parseWords(b, i, e);
-          const w = this.words;
-          if (m & bit(X) && w[X] > 0) this.jerk = m & bit(Y) && w[Y] > 0 ? Math.min(w[X], w[Y]) : w[X];
+        case 205:
+          this.limit(this.planner.limits.jerk, this.parseWords(b, i, e));
           return;
-        }
       }
     } else if (letter === 84) {
       if (sub < 0 && code < 64) this.setTool(code);
@@ -553,7 +556,7 @@ export class GcodeParser {
       this.sawAccel = true;
     }
     const scv = /\bSQUARE_CORNER_VELOCITY=([\d.]+)/.exec(text);
-    if (scv && Number(scv[1]) > 0) this.jerk = Number(scv[1]);
+    if (scv && Number(scv[1]) > 0) this.planner.limits.jerk.fill(Number(scv[1]), 0, 2);
   }
 
   /** Letter words after a command into `this.words`; returns the letters seen (bit mask). */
@@ -707,20 +710,20 @@ export class GcodeParser {
   }
 
   private boundary(): Boundary {
-    return {
+    const b: Boundary = {
       extrusions: this.ex.n,
       travels: this.tr.n,
       retractions: this.re.n,
       line: this.lineNo,
-      time: this.clock,
+      time: 0,
       z: NaN,
       height: NaN,
     };
+    this.planner.whenDone((clock) => (b.time = clock));
+    return b;
   }
 
   private layerComment(): void {
-    // The move before the layer change ends in this layer.
-    this.flush(Math.min(this.jerk, this.pV));
     this.commentLayers.push(this.boundary());
   }
 
@@ -794,6 +797,7 @@ export class GcodeParser {
     const step = Math.min(Math.PI / 8, Math.max(0.01, 2 * Math.acos(Math.max(-1, 1 - ARC_TOLERANCE / r))));
     const n = Math.min(720, Math.max(1, Math.ceil(Math.abs(sweep) / step)));
     for (let k = 1; k <= n; k++) {
+      this.planner.curve = k > 1 ? r : 0;
       if (k === n) {
         this.moveTo(tx, ty, tz, de / n);
       } else {
@@ -801,6 +805,7 @@ export class GcodeParser {
         this.moveTo(cx + r * Math.cos(a), cy + r * Math.sin(a), z0 + ((tz - z0) * k) / n, de / n);
       }
     }
+    this.planner.curve = 0;
   }
 
   private moveTo(tx: number, ty: number, tz: number, de: number): void {
@@ -819,9 +824,13 @@ export class GcodeParser {
     const uz = dz / dist;
     const feed = this.feed / 60;
     const extruding = de > 0;
-    this.kinematics(dist, feed, ux, uy, uz, extruding ? this.accelPrint : this.accelTravel, extruding ? this.feature : -1);
-    if (extruding) this.extrusion(tx, ty, tz, de, dist, feed);
-    else this.travel(tx, ty, tz, de < 0 ? WIPE : TRAVEL, feed);
+    if (extruding) {
+      this.extrusion(tx, ty, tz, de, dist, feed);
+      this.planner.move(dist, feed, ux, uy, uz, de / dist, this.accelPrint, EXTRUSION, this.ex.n - 1, this.feature);
+    } else {
+      this.travel(tx, ty, tz, de < 0 ? WIPE : TRAVEL, feed);
+      this.planner.move(dist, feed, ux, uy, uz, de / dist, this.accelTravel, TRAVELLING, this.tr.n - 1, 0);
+    }
     this.x = tx;
     this.y = ty;
     this.z = tz;
@@ -892,15 +901,13 @@ export class GcodeParser {
 
   /** Filament pulled back (de < 0) or pushed out without moving. */
   private retraction(de: number): void {
-    this.flush(0);
-    const v = Math.min(this.feed / 60, this.maxFeed[3]);
-    if (v > 0) this.clock += Math.abs(de) / v;
+    const v = Math.min(this.feed / 60, this.planner.limits.feed[3]);
+    this.planner.idle(v > 0 ? Math.abs(de) / v : 0);
     this.marker(de < 0 ? RETRACT : UNRETRACT);
   }
 
   private firmwareRetract(kind: number): void {
-    this.flush(0);
-    this.clock += 0.05;
+    this.planner.idle(0.05);
     this.marker(kind);
   }
 
@@ -917,14 +924,12 @@ export class GcodeParser {
   }
 
   private dwell(mask: number): void {
-    this.flush(0);
     const w = this.words;
-    if (mask & bit(P) && w[P] > 0) this.clock += w[P] / 1000;
-    else if (mask & bit(S) && w[S] > 0) this.clock += w[S];
+    this.planner.idle(mask & bit(P) && w[P] > 0 ? w[P] / 1000 : mask & bit(S) && w[S] > 0 ? w[S] : 0);
   }
 
   private home(mask: number): void {
-    this.flush(0);
+    this.planner.stop();
     const all = !(mask & (bit(X) | bit(Y) | bit(Z)));
     if (all || mask & bit(X)) this.x = this.ox = 0;
     if (all || mask & bit(Y)) this.y = this.oy = 0;
@@ -947,7 +952,28 @@ export class GcodeParser {
     if (mask & bit(E)) this.oe = this.e - w[E] * u;
   }
 
+  /** A command's per-axis limits (not above 0: left as they are). */
+  private limit(limits: number[], mask: number): void {
+    [X, Y, Z, E].forEach((letter, axis) => {
+      if (mask & bit(letter) && this.words[letter] > 0) limits[axis] = this.words[letter] * this.units;
+    });
+  }
+
+  /**
+   * How long the printer is busy changing filament, besides the moves in the
+   * file: the header's times, and never less than a two-nozzle printer was
+   * seen to take to switch nozzles.
+   */
+  private changeTime(to: number): number {
+    const seconds = (key: string) => Math.max(0, parseFloat(this.meta[key] ?? "") || 0);
+    const nozzles = (this.meta["filament_map"] ?? "").split(",").map(Number);
+    const [a, b] = [nozzles[this.tool], nozzles[to]];
+    if (a > 0 && b > 0 && a !== b) return Math.max(NOZZLE_SWITCH, seconds("machine_tool_change_time"));
+    return seconds("machine_unload_filament_time") + seconds("machine_load_filament_time") + seconds("machine_tool_change_time");
+  }
+
   private setTool(t: number): void {
+    if (t !== this.tool) this.planner.idle(this.changeTime(t));
     this.tool = t;
     if (t > this.maxTool) this.maxTool = t;
     while (this.toolE.length <= t) this.toolE.push(0);
@@ -955,57 +981,19 @@ export class GcodeParser {
 
   // ---- time -------------------------------------------------------------------------
 
-  /** Start timing a move; the previous one is finished now that its exit speed is known. */
-  private kinematics(dist: number, feed: number, ux: number, uy: number, uz: number, accel: number, bucket: number): void {
-    let v = feed;
-    const m = this.maxFeed;
-    if (ux !== 0) v = Math.min(v, m[0] / Math.abs(ux));
-    if (uy !== 0) v = Math.min(v, m[1] / Math.abs(uy));
-    if (uz !== 0) v = Math.min(v, m[2] / Math.abs(uz));
-    if (!(v > 0)) v = 1;
-    let v0 = Math.min(this.jerk, v);
-    if (this.pending) {
-      const cos = this.pUx * ux + this.pUy * uy + this.pUz * uz;
-      const corner = Math.min(this.pV, v);
-      const vj = Math.max(corner * Math.max(0, (1 + cos) / 2), Math.min(this.jerk, corner));
-      this.finish(vj);
-      v0 = vj;
-    }
-    this.pending = true;
-    this.pD = dist;
-    this.pV = v;
-    this.pV0 = Math.min(v0, v);
-    this.pA = accel > 0 ? accel : 1500;
-    this.pUx = ux;
-    this.pUy = uy;
-    this.pUz = uz;
-    this.pBucket = bucket;
-  }
-
-  private flush(exit: number): void {
-    if (this.pending) this.finish(exit);
-  }
-
-  /** Time the pending move: trapezoidal (or triangular) speed profile. */
-  private finish(exit: number): void {
-    const d = this.pD;
-    const v = this.pV;
-    const a = this.pA;
-    const v0 = this.pV0;
-    const v1 = Math.min(exit, v);
-    const accel = (v * v - v0 * v0) / (2 * a);
-    const decel = (v * v - v1 * v1) / (2 * a);
-    let t: number;
-    if (accel + decel <= d) {
-      t = (v - v0) / a + (v - v1) / a + (d - accel - decel) / v;
+  /** The planner has timed a move. */
+  private timed(kind: number, i: number, bucket: number, start: number, took: number): void {
+    if (kind === EXTRUSION) {
+      const c = this.ex;
+      c.end[i] = start + took;
+      // The nozzle is across the gap when it extrudes again.
+      if (i > 0 && c.feature[i - 1] === GAP) c.end[i - 1] = start;
+      this.featureTime[bucket] += took;
     } else {
-      const peak = Math.sqrt(a * d + (v0 * v0 + v1 * v1) / 2);
-      t = peak < Math.max(v0, v1) ? (2 * d) / Math.max(v0 + v1, 1e-9) : (peak - v0) / a + (peak - v1) / a;
+      this.tr.end[i] = start + took;
+      this.tr.took[i] = took;
+      this.travelTime += took;
     }
-    this.clock += t;
-    if (this.pBucket >= 0) this.featureTime[this.pBucket] += t;
-    else this.travelTime += t;
-    this.pending = false;
   }
 
   // ---- result ---------------------------------------------------------------------
@@ -1018,7 +1006,7 @@ export class GcodeParser {
       this.lineAt = this.carryAt;
       this.line(last, 0, last.length);
     }
-    this.flush(0);
+    this.planner.stop();
 
     const ex = this.ex;
     // Widths estimated from E assumed 1.75 mm filament; the area scales with
@@ -1042,7 +1030,7 @@ export class GcodeParser {
     const layers = this.layers(marks, extrusions);
 
     // Times.
-    const estimate = this.clock;
+    const estimate = this.planner.clock;
     const slicerTotal = this.slicerTotal();
     let scale = 1;
     let timeSource: GcodeInfo["timeSource"] = "estimate";
@@ -1109,6 +1097,7 @@ export class GcodeParser {
       z: new Float32Array(count),
       height: new Float32Array(count),
       time: new Float32Array(count),
+      start: new Float32Array(count + 1),
       extrusionStart: new Uint32Array(count + 1),
       travelStart: new Uint32Array(count + 1),
       retractStart: new Uint32Array(count + 1),
@@ -1122,7 +1111,7 @@ export class GcodeParser {
       l.line[0] = 1;
       l.z[0] = this.bounds[5] > -Infinity ? this.bounds[5] : 0;
       l.height[0] = l.z[0];
-      l.time[0] = this.clock;
+      l.time[0] = l.start[1] = this.planner.clock;
       return l;
     }
     let prevZ = 0;
@@ -1152,9 +1141,11 @@ export class GcodeParser {
       if (Number.isNaN(h) || h <= 0) h = i === 0 ? z : z - prevZ;
       l.z[i] = z;
       l.height[i] = Math.max(0, h);
-      l.time[i] = (next ? next.time : this.clock) - m.time;
+      l.start[i] = m.time;
+      l.time[i] = (next ? next.time : this.planner.clock) - m.time;
       prevZ = z;
     }
+    l.start[count] = this.planner.clock;
     l.extrusionStart[count] = ex.count;
     l.travelStart[count] = this.tr.n;
     l.retractStart[count] = this.re.n;

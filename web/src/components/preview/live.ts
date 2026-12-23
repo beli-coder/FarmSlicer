@@ -28,13 +28,14 @@ export interface PrintProgress {
   ended?: boolean;
   /** The printer's speed, % of normal (100 = as sliced). */
   speedPercent?: number | null;
+  /** The printer's layer when the page asked, and for how many seconds it had
+   *  been on it: for a page opened in the middle of one. A new array per answer. */
+  layerAge?: [layer: number, seconds: number] | null;
 }
 
-export interface LivePosition {
+export interface LivePosition extends MomentInFile {
   /** Layer index in the parsed file (0-based). */
   layer: number;
-  /** Extrusion segment index (exclusive end) within that layer. */
-  upTo: number;
   /**
    * How it was found: "file" = the printer's place in the file (exact);
    * "layer" = the layer is exact, the move an estimate; "percent" = both
@@ -45,42 +46,66 @@ export interface LivePosition {
   layerMismatch: boolean;
 }
 
-/** Seconds per extrusion segment of a layer (gaps = travel), by length and feed rate. */
-export function segmentTimes(parsed: ParsedGcode, layer: number): Float64Array {
-  const { extrusions: ex, layers } = parsed;
-  const start = layers.extrusionStart[layer] ?? 0;
-  const end = layers.extrusionStart[layer + 1] ?? start;
-  const out = new Float64Array(Math.max(0, end - start));
-  const p = ex.points;
-  for (let i = start; i < end; i++) {
-    const dx = p[i * 3 + 3] - p[i * 3];
-    const dy = p[i * 3 + 4] - p[i * 3 + 1];
-    const dz = p[i * 3 + 5] - p[i * 3 + 2];
-    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    let speed = ex.speed[i] / 10;
-    if (!(speed > 0)) speed = ex.feature[i] === GAP ? 200 : 50;
-    out[i - start] = len / speed;
-  }
-  return out;
+/** What's printed at some moment, and where the nozzle is. */
+export interface MomentInFile {
+  /** Extrusion segments done (exclusive end). */
+  upTo: number;
+  /** Null: at the end of what's printed. */
+  nozzle: [number, number, number] | null;
 }
 
-/** The segment (exclusive end) a fraction of the way through a layer, by time. */
-export function segmentAtFraction(parsed: ParsedGcode, layer: number, fraction: number): number {
-  const start = parsed.layers.extrusionStart[layer] ?? 0;
-  const end = parsed.layers.extrusionStart[layer + 1] ?? start;
-  if (fraction <= 0 || end <= start) return start;
-  if (fraction >= 1) return end;
-  const times = segmentTimes(parsed, layer);
-  let total = 0;
-  for (const t of times) total += t;
-  if (!(total > 0)) return start + Math.round((end - start) * fraction);
-  const target = total * fraction;
-  let acc = 0;
-  for (let i = 0; i < times.length; i++) {
-    acc += times[i];
-    if (acc >= target) return start + i + 1;
+/** Seconds a layer takes the printer: our own clock, which follows printers
+ *  closely, else (a slice under way) what's known. */
+export function layerSeconds({ start, time }: ParsedGcode["layers"], layer: number): number {
+  return Math.max(start[layer + 1] - start[layer] || time[layer], 1e-3);
+}
+
+/** The first of `times[lo..hi)`, which never go down, that's after `t`. */
+function firstAfter(times: Float32Array, lo: number, hi: number, t: number): number {
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (times[mid] > t) hi = mid;
+    else lo = mid + 1;
   }
-  return end;
+  return lo;
+}
+
+/**
+ * The moment a fraction of the way through a layer, by the file's clock. The
+ * nozzle follows every move, also the ones that print nothing: travels, and
+ * trips to the wiper and back.
+ */
+export function momentAt(parsed: ParsedGcode, layer: number, fraction: number): MomentInFile {
+  const { layers, extrusions: ex, travels: tr } = parsed;
+  const from = layers.extrusionStart[layer] ?? 0;
+  const to = layers.extrusionStart[layer + 1] ?? from;
+  if (fraction <= 0 || to <= from) return { upTo: from, nozzle: null };
+  if (fraction >= 1) return { upTo: to, nozzle: null };
+  const [begin, end] = [layers.start[layer], layers.start[layer + 1]];
+  // Layers of a slice under way have no times yet.
+  if (!(end > begin)) return { upTo: from + Math.round((to - from) * fraction), nozzle: null };
+  const t = begin + (end - begin) * fraction;
+
+  const i = firstAfter(ex.end, from, to, t);
+  // The last travel begun by then, if nothing was extruded since.
+  const [tFrom, tTo] = [layers.travelStart[layer], layers.travelStart[layer + 1]];
+  let j = firstAfter(tr.end, tFrom, tTo, t);
+  if (j === tTo || tr.end[j] - tr.took[j] > t) j--;
+  const between = (p: Float32Array, a: number, b: number, part: number): [number, number, number] => {
+    const k = Math.min(1, Math.max(0, part));
+    return [p[a] + (p[b] - p[a]) * k, p[a + 1] + (p[b + 1] - p[a + 1]) * k, p[a + 2] + (p[b + 2] - p[a + 2]) * k];
+  };
+  const travelled = j >= tFrom && tr.at[j] >= i;
+  const more = j + 1 < tTo && tr.at[j + 1] === i;
+  if (travelled && (t < tr.end[j] || more || i === to || ex.feature[i] === GAP)) {
+    // On its way, or waiting where that travel ended.
+    const start = tr.end[j] - tr.took[j];
+    return { upTo: i, nozzle: between(tr.ends, j * 6, j * 6 + 3, (t - start) / (tr.took[j] || 1)) };
+  }
+  if (i === to || ex.feature[i] === GAP) return { upTo: i, nozzle: null };
+  const start = Math.max(i > 0 ? ex.end[i - 1] : 0, travelled ? tr.end[j] : 0);
+  const part = (t - start) / (ex.end[i] - start || 1);
+  return { upTo: part < 0.5 ? i : i + 1, nozzle: between(ex.points, i * 3, i * 3 + 3, part) };
 }
 
 /** Segments (exclusive end) made by lines that start before `position` (bytes). */
@@ -120,22 +145,22 @@ export function livePosition(parsed: ParsedGcode, progress: PrintProgress, layer
   if (count === 0) return null;
   const last = count - 1;
   const end = layers.extrusionStart[count] ?? 0;
-  if (progress.done) return { layer: last, upTo: end, source: "done", layerMismatch: false };
+  if (progress.done) return { layer: last, upTo: end, nozzle: null, source: "done", layerMismatch: false };
 
   const layerMismatch = !!progress.totalLayers && progress.totalLayers !== count;
   if (progress.filePosition != null && progress.filePosition >= 0 && parsed.extrusions.count > 0) {
     const upTo = segmentAtOffset(parsed, progress.filePosition);
     const layer = layerOfSegment(parsed, Math.max(0, upTo - 1));
-    return { layer, upTo, source: "file", layerMismatch };
+    return { layer, upTo, nozzle: null, source: "file", layerMismatch };
   }
   if (progress.layer != null) {
     // Bambu reports 0 during the start sequence, which the file counts as layer 1.
     const layer = Math.max(0, Math.min(last, progress.layer - 1));
     const speed = progress.speedPercent && progress.speedPercent > 0 ? progress.speedPercent / 100 : 1;
-    const time = layers.time[layer];
+    const time = layerSeconds(layers, layer);
     // Never past the layer's last move on an estimate: the printer says when it's done.
-    const fraction = layerElapsed != null && time > 0 ? Math.min(0.99, (layerElapsed * speed) / time) : 0;
-    return { layer, upTo: segmentAtFraction(parsed, layer, fraction), source: "layer", layerMismatch };
+    const fraction = layerElapsed != null ? Math.min(0.99, (layerElapsed * speed) / time) : 0;
+    return { layer, ...momentAt(parsed, layer, fraction), source: "layer", layerMismatch };
   }
 
   if (progress.percent != null) {
@@ -147,7 +172,7 @@ export function livePosition(parsed: ParsedGcode, progress: PrintProgress, layer
       const t = layers.time[i];
       if (acc + t >= target || i === last) {
         const fraction = t > 0 ? Math.max(0, Math.min(1, (target - acc) / t)) : 1;
-        return { layer: i, upTo: segmentAtFraction(parsed, i, fraction), source: "percent", layerMismatch };
+        return { layer: i, ...momentAt(parsed, i, fraction), source: "percent", layerMismatch };
       }
       acc += t;
     }

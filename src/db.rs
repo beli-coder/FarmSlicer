@@ -192,6 +192,11 @@ pub struct PrintRecord {
     pub progress: i64,
     pub error: Option<String>,
     pub created_at: String,
+    /// When its file was on the printer: what the printer's own clock is
+    /// measured against (src/bambu/videos.rs). None on prints from before
+    /// this was noted.
+    #[serde(default)]
+    pub uploaded_at: Option<String>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub updated_at: String,
@@ -605,7 +610,7 @@ impl Db {
             CREATE INDEX IF NOT EXISTS prints_printer ON prints(printer_id, status);
             CREATE INDEX IF NOT EXISTS prints_job ON prints(job_id);"
         ).expect("failed to create prints table");
-        for col in &["options", "approval_reason", "decided_by", "filament_colors"] {
+        for col in &["options", "approval_reason", "decided_by", "filament_colors", "uploaded_at"] {
             if conn.prepare(&format!("SELECT {col} FROM prints LIMIT 0")).is_err() {
                 conn.execute_batch(&format!("ALTER TABLE prints ADD COLUMN {col} TEXT;")).ok();
             }
@@ -1855,7 +1860,7 @@ impl Db {
                 p.created_at, p.started_at, p.finished_at, p.updated_at,
                 p.options, p.approval_reason, p.decided_by, p.safety_review,
                 p.outcome, p.outcome_by, p.outcome_at, p.outcome_note, p.allow_specialty,
-                p.filament_colors
+                p.filament_colors, p.uploaded_at
          FROM prints p LEFT JOIN users u ON p.user_id = u.id";
 
     fn print_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PrintRecord> {
@@ -1888,6 +1893,7 @@ impl Db {
             outcome_note: row.get(25)?,
             allow_specialty: row.get::<_, i64>(26)? != 0,
             filament_colors: row.get(27)?,
+            uploaded_at: row.get(28)?,
         })
     }
 
@@ -1989,6 +1995,14 @@ impl Db {
     pub fn set_print_filament_colors(&self, id: &str, colors: &str) {
         let conn = self.conn.lock().unwrap();
         conn.execute("UPDATE prints SET filament_colors = ?2 WHERE id = ?1", params![id, colors]).unwrap();
+    }
+
+    /// Its file has just finished uploading.
+    pub fn print_uploaded(&self, id: &str) {
+        let conn = self.conn.lock().unwrap();
+        if let Err(e) = conn.execute("UPDATE prints SET uploaded_at = datetime('now') WHERE id = ?1", [id]) {
+            eprintln!("Print {id}: can't record when it was uploaded: {e}");
+        }
     }
 
     /// Move an active print to `status`; final statuses are never left.

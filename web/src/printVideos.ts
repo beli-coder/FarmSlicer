@@ -98,15 +98,14 @@ export function step(place: Place, by: number, t: Timeline, live: boolean): Plac
 }
 
 /** The time on the bar at `seconds` into a video of `duration`, and back.
- *  A recording's pieces follow each other without gaps, so the two run
- *  together. */
+ *  The server joins a recording's pieces in real time (src/mp4.rs). Its end
+ *  is known best: that's when the last piece was closed. */
 export function clockAt(seconds: number, duration: number, t: Timeline): number {
-  return duration > 0 ? t.from + (seconds / duration) * (t.saved - t.from) : t.from;
+  return duration > 0 ? t.saved - duration + seconds : t.from;
 }
 
 export function secondsAt(clock: number, duration: number, t: Timeline): number {
-  const part = (clock - t.from) / (t.saved - t.from);
-  return Math.min(1, Math.max(0, part)) * duration;
+  return Math.min(duration, Math.max(0, clock - t.saved + duration));
 }
 
 /** "1:05", "2:03:09". */

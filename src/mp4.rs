@@ -24,6 +24,8 @@ pub struct Piece {
     /// The `mdat` payload: offset in the file, and length.
     pub data_offset: u64,
     pub data_len: u64,
+    /// When it ended, Unix seconds.
+    pub finished: i64,
 }
 
 pub struct Joined {
@@ -228,7 +230,20 @@ struct Tables {
     chunks: Vec<u64>,
 }
 
-/// One index for all the pieces, in the order given.
+/// Hold the last frame for `extra` more.
+fn hold_last(durations: &mut Vec<[u32; 2]>, extra: u64) {
+    let Some(run) = durations.last_mut().filter(|run| extra > 0 && run[0] > 0) else { return };
+    let longer = u32::try_from(u64::from(run[1]) + extra).unwrap_or(u32::MAX);
+    run[0] -= 1;
+    if run[0] == 0 {
+        durations.pop();
+    }
+    durations.push([1, longer]);
+}
+
+/// One index for all the pieces, in the order given. Printers miss a few
+/// seconds between two pieces: a piece's last frame stays up until the next
+/// piece began, so the video keeps real time.
 pub fn join<P: Borrow<Piece>>(pieces: &[P]) -> Result<Joined> {
     let tracks = pieces.iter().map(|p| read_track(&p.borrow().moov)).collect::<Result<Vec<_>>>()?;
     let first = tracks.first().ok_or("nothing to join")?;
@@ -238,6 +253,9 @@ pub fn join<P: Borrow<Piece>>(pieces: &[P]) -> Result<Joined> {
 
     let mut t = Tables::default();
     let mut data_start = 0u64;
+    // How long the video is so far, and when its first piece began.
+    let mut length = 0u64;
+    let mut origin = None;
     for (piece, track) in pieces.iter().map(P::borrow).zip(tracks) {
         if track.timescale != timescale {
             return Err("the pieces use different time scales".into());
@@ -276,6 +294,12 @@ pub fn join<P: Borrow<Piece>>(pieces: &[P]) -> Result<Joined> {
             t.offsets_version = t.offsets_version.max(version);
             t.offsets.extend(runs);
         }
+        let took: u64 = track.durations.iter().map(|[n, d]| u64::from(*n) * u64::from(*d)).sum();
+        let began = piece.finished * i64::from(timescale) - took as i64;
+        let due = u64::try_from(began - *origin.get_or_insert(began)).unwrap_or(0);
+        let missed = due.saturating_sub(length);
+        hold_last(&mut t.durations, missed);
+        length += missed + took;
         t.durations.extend(track.durations);
         t.sizes.extend(track.sizes.into_iter().map(|n| [n]));
         data_start += piece.data_len;
@@ -424,7 +448,7 @@ pub mod tests {
             at += len as usize;
         }
         (
-            Piece { moov: file[at..].to_vec(), data_offset: data.0 as u64, data_len: data.1 as u64 },
+            Piece { moov: file[at..].to_vec(), data_offset: data.0 as u64, data_len: data.1 as u64, finished: 0 },
             &file[data.0..data.0 + data.1],
         )
     }
@@ -475,6 +499,23 @@ pub mod tests {
     }
 
     #[test]
+    fn missed_seconds_are_held() {
+        // 1, 2 and 1 s of video, ending at 101, 108 and 108.
+        let files = [recording(30, 0), recording(60, 0), recording(30, 0)];
+        let mut pieces: Vec<Piece> = files.iter().map(|f| piece(f).0).collect();
+        for (p, finished) in pieces.iter_mut().zip([101, 108, 108]) {
+            p.finished = finished;
+        }
+        let joined = join(&pieces).unwrap();
+        let (_, _, ftyp_len) = box_header(&joined.head).unwrap();
+        let t = read_track(&joined.head[ftyp_len as usize..]).unwrap();
+        // The second began 5 s after the first ended; the third's time says
+        // it began before the second ended, so it just follows.
+        assert_eq!(t.durations, [[29, 3000], [1, 3000 + 5 * 90_000], [60, 3000], [30, 3000]]);
+        assert!((joined.seconds - 9.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn broken_indexes_are_refused() {
         assert!(join::<Piece>(&[]).is_err());
         let file = recording(4, 0);
@@ -488,15 +529,20 @@ pub mod tests {
         assert!(table::<3>(&[0xff; 32], 0).is_err());
     }
 
-    /// Real recordings: `FARMSLICER_MP4_PIECES=a.mp4,b.mp4
+    /// Real recordings, each with the Unix second it ended:
+    /// `FARMSLICER_MP4_PIECES=a.mp4@1000,b.mp4@1300
     /// FARMSLICER_MP4_OUT=joined.mp4 cargo test -- --ignored join_files`,
     /// then play or `ffprobe` the result.
     #[test]
     #[ignore]
     fn join_files() {
-        let names = std::env::var("FARMSLICER_MP4_PIECES").expect("FARMSLICER_MP4_PIECES=a.mp4,b.mp4");
-        let files: Vec<Vec<u8>> = names.split(',').map(|n| std::fs::read(n).unwrap()).collect();
-        let (pieces, data): (Vec<_>, Vec<_>) = files.iter().map(|f| piece(f)).unzip();
+        let names = std::env::var("FARMSLICER_MP4_PIECES").expect("FARMSLICER_MP4_PIECES=a.mp4@1000,b.mp4@1300");
+        let (names, ends): (Vec<&str>, Vec<&str>) = names.split(',').map(|n| n.split_once('@').unwrap()).unzip();
+        let files: Vec<Vec<u8>> = names.iter().map(|n| std::fs::read(n).unwrap()).collect();
+        let (mut pieces, data): (Vec<_>, Vec<_>) = files.iter().map(|f| piece(f)).unzip();
+        for (p, end) in pieces.iter_mut().zip(ends) {
+            p.finished = end.parse().unwrap();
+        }
         let mut whole = join(&pieces).unwrap().head;
         whole.extend(data.concat());
         std::fs::write(std::env::var("FARMSLICER_MP4_OUT").expect("FARMSLICER_MP4_OUT"), whole).unwrap();

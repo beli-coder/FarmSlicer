@@ -89,8 +89,10 @@ test("keys leave the live view and come back to it", () => {
 
 test("times in the video and on the bar", () => {
   expect(clockAt(1650, 3300, bar)).toBe(t0 + 1650);
-  // The file runs a little shorter than the clock says.
+  // A file a little shorter than the bar isn't stretched: it ends with it.
   expect(clockAt(3290, 3290, bar)).toBe(bar.saved);
+  expect(clockAt(1000, 3290, bar)).toBe(t0 + 1010);
+  expect(secondsAt(t0 + 1010, 3290, bar)).toBe(1000);
   expect(secondsAt(bar.saved, 3290, bar)).toBe(3290);
   expect(secondsAt(t0 - 5, 3290, bar)).toBe(0);
   expect(clockAt(0, 0, bar)).toBe(t0);

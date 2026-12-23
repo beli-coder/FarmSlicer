@@ -111,6 +111,9 @@ impl Video {
 
     fn new(key: String, kind: Kind, playable: bool, span: Option<Span>, files: Vec<RemoteFile>) -> Video {
         let mut hash = Sha256::new();
+        // How the pieces are joined: change it when that changes, or browsers
+        // go on with parts of the file as it was.
+        hash.update("real time\n");
         for f in &files {
             hash.update(format!("{}\n{}\n{}\n", f.path, f.size, f.finished.timestamp()));
         }
@@ -291,7 +294,7 @@ async fn read_index(session: &mut Session, file: &RemoteFile) -> Result<Option<m
                 let moov = session.read_range(&file.path, at, len as usize).await.map_err(|e| e.to_string())?;
                 return Ok(moov
                     .filter(|m| m.len() as u64 == len)
-                    .map(|moov| mp4::Piece { moov, data_offset, data_len }));
+                    .map(|moov| mp4::Piece { moov, data_offset, data_len, finished: file.finished.timestamp() }));
             }
             _ => {}
         }
@@ -466,12 +469,14 @@ async fn ask(print: &PrintRecord, printer: &Printer) -> Result<Found, ApiError> 
         .as_deref()
         .and_then(sqlite_time)
         .ok_or_else(|| api_err(StatusCode::NOT_FOUND, "this print never started"))?;
+    // Prints from before the upload was noted: it was seconds before the start.
+    let sent = print.uploaded_at.as_deref().and_then(sqlite_time).unwrap_or(start);
     let finished = print.finished_at.as_deref().and_then(sqlite_time);
     let span = Span { start, end: finished.unwrap_or_else(Utc::now) };
     let found = match protocol_of(printer) {
         Some(Protocol::Bambu) => {
             let mut session = Source::of(printer).open().await.map_err(|e| unreachable(printer, &e))?;
-            let found = crate::bambu::videos::find(&mut session, &print.file_name, span, finished.is_none()).await;
+            let found = crate::bambu::videos::find(&mut session, &print.file_name, sent, span, finished.is_none()).await;
             session.quit().await;
             found
         }
@@ -766,7 +771,7 @@ mod tests {
         let span = Span { start: time(parts[3]), end: time(parts[4]) };
         let started = std::time::Instant::now();
         let mut session = source.open().await.unwrap();
-        let found = crate::bambu::videos::find(&mut session, parts[2], span, false).await.unwrap();
+        let found = crate::bambu::videos::find(&mut session, parts[2], span.start, span, false).await.unwrap();
         session.quit().await;
         let Found::Videos(videos) = found else { panic!("the upload is gone") };
         println!("found {} in {:.1?}", videos.len(), started.elapsed());

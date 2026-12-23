@@ -397,7 +397,10 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   hours to days off), `.../videos/{key}` serves one with byte ranges. A
   recording is many 250 MB MP4s: `src/mp4.rs` joins their indexes (`moov`)
   into one in front of their media data, so a range maps to a file and an
-  FTP `REST` offset (`bambu/ftps.rs`). While the print runs, the piece
+  FTP `REST` offset (`bambu/ftps.rs`). The printer misses seconds between
+  pieces; `join` holds the last frame over them, so the video keeps real
+  time (its end is the anchor: `printVideos.ts` `clockAt`). The printer's
+  clock is set against `prints.uploaded_at`. While the print runs, the piece
   being written is left out and the indexes already read are kept for the
   next, longer version. Web: `components/PrintPlayer.tsx`, the Print
   page's one player: live camera (`CameraView`, mounted once and moved to
@@ -422,7 +425,9 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   `components/PlayerCompare.tsx` (divider),
   `preview/CameraRender.tsx` (flat render to a texture, then a mesh that
   bends it), `preview/past.ts` (pure: which layer a moment of the recording
-  or timelapse shows; estimated without `layers`),
+  or timelapse shows; estimated without `layers`), `preview/planner.ts`
+  (pure: when each move happens, as a printer plans it; `live.ts`
+  `momentAt` places the nozzle by it, travels and wiper trips included),
   `preview/useLivePosition.ts`. How to measure one: `plans/print-videos.md`
 - `src/overlay.rs` — thumbnail label (inherited group setting
   `thumbnail_label`, `{key}`/`{group}` template) and per-group logos
@@ -704,7 +709,8 @@ digest and deploys. The old SSH `deploy.sh` skill is gone on purpose.
   (Klipper `virtual_sdcard.file_position`, OctoPrint `progress.filepos`)
   against the parser's byte offset per segment (`Extrusions.offset`;
   printers get the plate's bytes as the preview serves them), else the
-  layer plus an estimate in it from the time since it changed, else the
+  layer plus an estimate in it from the time since it changed (`layer_age`
+  in `GET /api/prints/{id}` for a page opened mid-layer), else the
   percentage over the layers' times. `ViewRange.ghost` (scene.ts) draws
   the rest of the file as a faint see-through line strip on the same
   buffers (option in the preview, `localStorage` `farmslicer.preview.ghost`,

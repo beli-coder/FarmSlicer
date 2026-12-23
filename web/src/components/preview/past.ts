@@ -2,10 +2,10 @@
 // render of what a recording shows. Pure: web/test/preview-past.test.ts.
 //
 // The server notes when each layer began (src/db/layers.rs), which makes the
-// layer exact; between two notes the file's own times are stretched to fit.
+// layer exact; between two notes our own times for its moves are stretched to fit.
 // A print from before that has only its start and end, so it's an estimate.
 
-import { segmentAtFraction } from "./live";
+import { layerSeconds, momentAt, type MomentInFile } from "./live";
 import type { ParsedGcode } from "./types";
 
 /** What's known of a print's course. Times are Unix seconds. */
@@ -17,11 +17,9 @@ export interface PrintCourse {
   layers: [number, number][];
 }
 
-export interface PastPosition {
+export interface PastPosition extends MomentInFile {
   /** Layer index in the parsed file (0-based). */
   layer: number;
-  /** Extrusion segment index (exclusive end) within that layer. */
-  upTo: number;
   /** The printer reported this layer then; otherwise it's an estimate. */
   exact: boolean;
 }
@@ -35,9 +33,9 @@ interface Mark {
 
 /** Seconds from the file's first layer to each layer's start, and its end. */
 function layerStarts(parsed: ParsedGcode): Float64Array {
-  const { count, time } = parsed.layers;
+  const { count } = parsed.layers;
   const out = new Float64Array(count + 1);
-  for (let i = 0; i < count; i++) out[i + 1] = out[i] + Math.max(time[i], 1e-3);
+  for (let i = 0; i < count; i++) out[i + 1] = out[i] + layerSeconds(parsed.layers, i);
   return out;
 }
 
@@ -52,7 +50,13 @@ export function pastPosition(parsed: ParsedGcode, at: number, course: PrintCours
     const last = marks.at(-1);
     if (!last || (m.at > last.at && m.done > last.done)) marks.push(m);
   };
-  for (const [n, t] of course.layers) if (n >= 1 && n <= count) add({ at: t, done: starts[n - 1], noted: true });
+  for (const [n, t] of course.layers) {
+    if (n < 1 || n > count) continue;
+    // Some printers are on layer 1 from the start of their start sequence:
+    // the layer's own moves come last.
+    if (n === 2 && marks.length === 1 && marks[0].done === 0) marks[0].at = Math.max(marks[0].at, t - starts[1]);
+    add({ at: t, done: starts[n - 1], noted: true });
+  }
   // The print's start sequence comes before its first layer.
   if (course.started !== null) {
     const first = { at: course.started + parsed.info.prepareTime, done: 0, noted: false };
@@ -66,7 +70,7 @@ export function pastPosition(parsed: ParsedGcode, at: number, course: PrintCours
     let layer = 0;
     while (layer < count - 1 && starts[layer + 1] <= done) layer++;
     const part = (done - starts[layer]) / (starts[layer + 1] - starts[layer]);
-    return { layer, upTo: segmentAtFraction(parsed, layer, part), exact };
+    return { layer, ...momentAt(parsed, layer, part), exact };
   };
 
   if (at <= marks[0].at) return place(0, marks[0].noted && marks[0].done === 0);
@@ -92,5 +96,5 @@ export function timelapsePosition(parsed: ParsedGcode, part: number): PastPositi
   const { count, extrusionStart } = parsed.layers;
   if (count === 0) return null;
   const layer = Math.min(count - 1, Math.max(0, Math.floor(part * count)));
-  return { layer, upTo: extrusionStart[layer + 1], exact: true };
+  return { layer, upTo: extrusionStart[layer + 1], nozzle: null, exact: true };
 }

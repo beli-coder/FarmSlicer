@@ -10,8 +10,8 @@
 //! Nothing in them says which print they show, and the printers' clocks are
 //! not to be trusted: off by hours to days on a network without time
 //! servers, with file names in yet another time zone. But the file uploaded
-//! for a print carries the same clock's time (`MDTM`), from just before the
-//! print began, so times measured from that one are right.
+//! for a print carries the same clock's time (`MDTM`), and we know when we
+//! finished uploading it, so times measured from that one are right.
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 
@@ -61,15 +61,21 @@ async fn finished_files(
     Ok(out)
 }
 
-/// The videos of the print whose project was uploaded as `file_name` and
-/// ran over `print` (true times; a print still running ends now).
-pub async fn find(session: &mut Session, file_name: &str, print: Span, running: bool) -> Result<Found, String> {
+/// The videos of the print whose project was uploaded as `file_name` at
+/// `sent` and ran over `print` (true times; a print still running ends now).
+pub async fn find(
+    session: &mut Session,
+    file_name: &str,
+    sent: DateTime<Utc>,
+    print: Span,
+    running: bool,
+) -> Result<Found, String> {
     let Some(uploaded) = session.modified(&format!("/{file_name}")).await.map_err(|e| e.to_string())? else {
         return Ok(Found::CantTell);
     };
     // From the printer's clock to the real time.
-    let real = |t: NaiveDateTime| -> DateTime<Utc> { print.start + (t - uploaded) };
-    let ended = uploaded + (print.end - print.start);
+    let real = |t: NaiveDateTime| -> DateTime<Utc> { sent + (t - uploaded) };
+    let ended = uploaded + (print.end - sent);
 
     let mut videos = Vec::new();
     let until = if running { ended - WRITING } else { ended + RECORDING_SLACK };
@@ -155,7 +161,7 @@ mod tests {
         let mut session = Session::open("127.0.0.1", port, "12345678").await.unwrap();
         let print = Span { start: utc("2026-12-17 03:58:28"), end: utc("2026-12-17 08:48:19") };
 
-        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print, false).await.unwrap() else {
+        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print.start, print, false).await.unwrap() else {
             panic!("the upload is there");
         };
         let paths: Vec<Vec<&str>> =
@@ -175,9 +181,17 @@ mod tests {
         let span = videos[0].span.unwrap();
         assert_eq!((span.start, span.end), (utc("2026-12-17 08:05:33"), utc("2026-12-17 08:48:35")));
 
+        // Uploaded 9 s before it started: the same files, all 9 s earlier.
+        let sent = print.start - TimeDelta::seconds(9);
+        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", sent, print, false).await.unwrap() else {
+            panic!("the upload is there");
+        };
+        let span = videos[0].span.unwrap();
+        assert_eq!((span.start, span.end), (utc("2026-12-17 08:05:24"), utc("2026-12-17 08:48:26")));
+
         // While it runs there's no timelapse yet, and the newest piece is
         // still being written.
-        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print, true).await.unwrap() else {
+        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print.start, print, true).await.unwrap() else {
             panic!("the upload is there");
         };
         assert_eq!(videos.len(), 1);
@@ -185,7 +199,7 @@ mod tests {
         assert_eq!(videos[0].span.unwrap().end, utc("2026-12-17 08:15:01"));
 
         // Without the upload the printer's clock can't be told.
-        assert!(matches!(find(&mut session, "Other.gcode.3mf", print, false).await.unwrap(), Found::CantTell));
+        assert!(matches!(find(&mut session, "Other.gcode.3mf", print.start, print, false).await.unwrap(), Found::CantTell));
         session.quit().await;
     }
 
@@ -202,7 +216,7 @@ mod tests {
         }
         let mut session = Session::open("127.0.0.1", port, "12345678").await.unwrap();
         let print = Span { start: utc("2026-12-15 20:00:00"), end: utc("2026-12-15 20:10:00") };
-        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print, false).await.unwrap() else {
+        let Found::Videos(videos) = find(&mut session, "Part-1.gcode.3mf", print.start, print, false).await.unwrap() else {
             panic!("the upload is there");
         };
         assert_eq!(videos.len(), 3);

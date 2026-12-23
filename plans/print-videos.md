@@ -92,6 +92,38 @@ picture, and swiped against it, live and in the past.
   are the middle of three units, each off by up to about 2% of the width. An
   adjustment per printer would remove that; not built.
 
+## Where the nozzle is (2026-12-22)
+
+Asked: the preview's nozzle and the real one differ, and not by a simple
+delay. Measured on one X1C and one H2D print, against the layer times the
+server noted and against the recordings' frames. Causes, and what was done:
+
+- Time in a layer was length / speed. Now `preview/planner.ts` plans moves
+  like a printer (acceleration, jerk, look-ahead). Arcs must count as
+  curves (`v <= sqrt(a * r)`), not as chains of corners. Layer times are
+  within 1-2 s of the real ones on the X1C (were ~13 s off) and mostly
+  within 12 s on the H2D (were up to 65 s off).
+- Travels, wiper trips and nozzle changes had no place, so the marker stayed
+  on the part. Moves now all have times, and the nozzle follows them.
+- The recording loses time at every join, and the player stretched it
+  evenly. `mp4::join` now holds the last frame until the next piece began.
+- The upload's `MDTM` was set against `started_at`, which is up to ~9 s
+  later. `prints.uploaded_at` is now noted. Older prints keep the error.
+- An H2D says "layer 1" for minutes of its start sequence (271 s once), so
+  the first layer's moves are counted back from the second layer's start.
+- Live, a page opened mid-layer started at the layer's beginning. The
+  server now says how long it has been on it (`layer_age`).
+
+Known limits:
+
+- During an H2D nozzle change (~19 s) the printer's firmware moves the head
+  by itself. Those moves aren't in the G-code, so the marker waits where the
+  file left it for about 14 s.
+- Live on an H2D's first layer the marker runs ahead by the start sequence.
+- Pausing inside a layer counts as time in that layer.
+- A filament change on a one-nozzle printer uses the file's load and unload
+  times, not compared with a real one yet.
+
 ## With the camera controls (2026-12-20)
 
 `master` had meanwhile given the Print page's camera zoom, snapshots, a
@@ -124,8 +156,9 @@ the recording.
   (each one read all the indexes again) and its end said "now" while
   the file held 1270 s of 1390 s. Now a piece changed in the last 60 s is
   left out. Opening took 5.3 s.
-- The pieces have no gaps: the joined length matches the clock times to a
-  few seconds, so one linear mapping between them is enough.
+- The printer misses seconds between pieces (found 2026-12-22; this said
+  there were no gaps): about 5 s each on an H2D (30,478 s of video in
+  31,057 s, 117 pieces), 1.5 s on an X1C. See "Where the nozzle is".
 - vsftpd 3.0.3 with `MDTM`, `SIZE`, `REST STREAM`. Hanging up in the middle
   of a file gives 426 and the session stays usable.
 - Speed differs: about 1 MB/s from an X1C (as fast as the video plays, so
@@ -162,6 +195,11 @@ the recording.
       recordings: Compare lines up on an X1C and an H2D, and a live feed
       plays. Found and fixed: "Larger" was taller than a 4K window, and the
       layer label covered the "Camera view" button
+- [x] The nozzle's position (2026-12-22): unit, Rust and e2e tests; the held
+      seconds play and seek in Chrome; the marker drawn on 2 minutes of H2D
+      footage follows the real nozzle, with the delay found from the footage
+- [ ] After deploying it: a recording's times on a real printer (the hold
+      between pieces has only been tried on made-up pieces)
 - [ ] After deploying: the player and Compare on a print that is still
       running, and an iPhone
 

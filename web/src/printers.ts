@@ -423,6 +423,8 @@ export interface PrintRecord {
   file_name: string;
   /** null when the caller can't see the job (only that the printer is busy). */
   name: string | null;
+  /** While it prints: its layer (1-based) and for how many seconds (only GET /api/prints/{id}). */
+  layer_age?: [number, number];
   ams_mapping: string | null;
   /** JSON: the colour of the spool each filament was sent to, by slot (null: not known). */
   filament_colors?: string | null;

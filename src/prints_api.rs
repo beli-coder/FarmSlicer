@@ -732,6 +732,13 @@ async fn get_print(
     let mut v = json!(print);
     v["can_control"] = json!(can_control_print(&state, &tree, &viewer, &print));
     v["can_approve"] = json!(print.status == "pending_approval" && can_approve_print(&state, &tree, &viewer, &print));
+    // The layer it's on and for how many seconds, so a page opened in the
+    // middle of a layer knows how far into it the printer is.
+    if print.status == "printing"
+        && let Some((layer, at)) = state.db.print_layers(&print.id).pop()
+    {
+        v["layer_age"] = json!([layer, (chrono::Utc::now().timestamp() - at).max(0)]);
+    }
     add_outcome(&state, &tree, &viewer, &print, &mut v);
     Ok(Json(v))
 }

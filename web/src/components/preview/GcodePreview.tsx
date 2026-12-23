@@ -224,6 +224,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const followingNow = following && !!livePos;
   const range = followingNow ? { bottom: Math.min(ownRange.bottom, livePos.layer), top: livePos.layer } : ownRange;
   const upTo = followingNow ? livePos.upTo : ownUpTo;
+  const nozzle = followingNow ? livePos.nozzle : null;
 
   // Tell the page about the top layer (not on the first render: that's where it opened).
   const reported = useRef(range.top);
@@ -249,8 +250,8 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const scrub = upTo === null ? topEnd : Math.max(topStart, Math.min(upTo, topEnd));
   const { bottom, top } = range;
   const view: ViewRange = useMemo(
-    () => ({ bottom, top, upTo: scrub, hidden, travel, retractions, dim, ghost }),
-    [bottom, top, scrub, hidden, travel, retractions, dim, ghost],
+    () => ({ bottom, top, upTo: scrub, nozzle, hidden, travel, retractions, dim, ghost }),
+    [bottom, top, scrub, nozzle, hidden, travel, retractions, dim, ghost],
   );
   // Applied in the commit, here rather than in the canvas's own React tree:
   // a layer drag renders synchronously (LayerSlider) and the canvas draws it

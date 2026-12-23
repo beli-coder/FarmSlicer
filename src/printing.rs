@@ -1077,6 +1077,7 @@ mod tests {
             progress: 0,
             error: None,
             created_at: String::new(),
+            uploaded_at: None,
             started_at: None,
             finished_at: None,
             updated_at: String::new(),

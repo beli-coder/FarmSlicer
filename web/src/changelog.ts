@@ -21,6 +21,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-22",
+    date: "2026-12-22",
+    title: "More accurate nozzle tracking",
+    highlights: [
+      "In Compare and the live layer view, the nozzle marker now stays closer to the real nozzle, slowing down for corners and following trips to the wiper and back.",
+    ],
+    fixes: "Long recordings stay in sync with the clock, and opening a print mid-layer now picks up where the print is instead of at the beginning of the layer.",
+  },
+  {
     id: "2026-12-21e",
     date: "2026-12-21",
     title: "Watch video and layers together",

@@ -110,6 +110,7 @@ pub async fn send(
     )
     .await
     .map_err(|e| format!("upload failed: {e}"))?;
+    state.db.print_uploaded(&print.id);
 
     step(SendStep::Starting);
     println!("Print {}: uploaded; starting plate {} on {}", print.id, plate.index, printer.name);
