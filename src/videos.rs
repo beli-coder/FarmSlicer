@@ -489,7 +489,7 @@ async fn ask(print: &PrintRecord, printer: &Printer) -> Result<Found, ApiError> 
 /// reports those as server errors.
 fn unreachable(printer: &Printer, why: &str) -> ApiError {
     eprintln!("Printer {}: can't get its videos: {why}", printer.name);
-    api_err(StatusCode::CONFLICT, format!("Can't get videos from {}: {why}", printer.name))
+    api_err(StatusCode::CONFLICT, format!("Couldn't get videos from {}: {why}", printer.name))
 }
 
 /// `GET /api/prints/{id}/videos`: what the printer has of this print.

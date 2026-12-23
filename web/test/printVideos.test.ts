@@ -30,8 +30,8 @@ const timelapse: PrintVideo = { ...recording, key: "timelapse", kind: "timelapse
 
 test("a recording says what the printer no longer has", () => {
   const print = { started_at: "2026-12-17 03:58:28", finished_at: "2026-12-17 08:48:19" };
-  expect(coverage(recording, print)).toStartWith("Only the last 3h 10m of 4h 49m is left:");
-  expect(coverage(recording, { ...print, finished_at: null })).toStartWith("Only the last 3h 10m is left:");
+  expect(coverage(recording, print)).toStartWith("Only the last 3h 10m of this 4h 49m print is left.");
+  expect(coverage(recording, { ...print, finished_at: null })).toStartWith("Only the last 3h 10m is left.");
 });
 
 test("a whole recording doesn't", () => {

@@ -43,13 +43,13 @@ const MISSING_SECONDS = 10 * 60;
 /** What the download holds and what's missing from it. */
 export function coverage(video: PrintVideo, print: { started_at: string | null; finished_at: string | null }): string {
   if (video.kind === "timelapse") return "";
-  const pace = "Downloading it can take as long as the recording itself.";
+  const pace = "Downloading can take as long as the video runs.";
   if (!video.starts_at || !video.ends_at || !print.started_at) return pace;
   const missing = time(video.starts_at) - time(print.started_at);
   if (missing < MISSING_SECONDS) return pace;
   const kept = formatDuration(time(video.ends_at) - time(video.starts_at));
-  const whole = print.finished_at ? ` of ${formatDuration(time(print.finished_at) - time(print.started_at))}` : "";
-  return `Only the last ${kept}${whole} is left: the printer records over its oldest video when its storage is full. ${pace}`;
+  const whole = print.finished_at ? ` of this ${formatDuration(time(print.finished_at) - time(print.started_at))} print` : "";
+  return `Only the last ${kept}${whole} is left. The printer replaces its oldest videos when its storage is full. ${pace}`;
 }
 
 // -- The player's time bar ---------------------------------------------------

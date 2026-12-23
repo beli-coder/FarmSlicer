@@ -197,8 +197,9 @@ the recording.
       pieces), seeks in 1.1 s or less anywhere in them, a timelapse found
       and played
 - [x] Docs, changelog
-- [ ] Gemini 4 Neon review of the wording (UI, changelog, README): tried
-      2026-12-18, its quota was used up until about 2026-12-19 2 PM PST
+- [x] Gemini 4 Neon review of the wording (UI, changelog): back
+      2026-12-23, applied to the player's notes, the error texts and the
+      2026-12-18 changelog entry
 - [x] Push to master (maintainer's OK, 2026-12-18: push now, fix the wording
       later)
 - [x] Deploy (maintainer's OK, 2026-12-20)

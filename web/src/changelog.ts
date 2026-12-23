@@ -122,10 +122,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: "2026-12-18",
     date: "2026-12-18",
-    title: "Watch the video of a print",
+    title: "Watch print videos",
     highlights: [
-      "Bambu printers record their prints, and now you can watch that without a trip to the SD card: open a print and click Video. The full recording plays as one video, however long the print was, and you can skip to any point or download it. Nothing is loaded from the printer until you ask.",
-      "If the print was sent with Timelapse on, its timelapse is there too.",
+      "When your Bambu printer records a print, you can watch it without removing the SD card: open the print and click Video. The recording plays as one video, and you can skip to any point or download it. Nothing is loaded from the printer until you open it.",
+      "If you turned on Timelapse when printing, the timelapse is there too.",
     ],
   },
   {

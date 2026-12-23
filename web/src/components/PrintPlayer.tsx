@@ -296,7 +296,7 @@ export default function PrintPlayer({
     if (!shown) return;
     const turn = asked.current;
     setPlaying(false);
-    let why = "The video stopped unexpectedly.";
+    let why = "Couldn't play the video.";
     try {
       const res = await fetch(shown.video.url, { headers: { Range: "bytes=0-0" } });
       const body = res.ok ? null : ((await res.json()) as { error?: string });
@@ -438,7 +438,7 @@ export default function PrintPlayer({
                 {duration > 0
                   ? "Loading…"
                   : shown.video.files > 20
-                    ? `Opening the recording. The printer keeps it in ${shown.video.files} pieces, so this can take half a minute.`
+                    ? `Opening the recording. The printer keeps it in ${shown.video.files} pieces, so this can take about 30 seconds.`
                     : "Opening the video…"}
               </p>
             )}
@@ -541,7 +541,7 @@ export default function PrintPlayer({
 
       {recordings && !list && !error && (
         <p className="hint" role="status">
-          Asking {name} for its recording…
+          Checking {name} for a recording…
         </p>
       )}
       {recordings && !list && error && (
@@ -561,10 +561,10 @@ export default function PrintPlayer({
       {list && list.videos.length === 0 && (
         <p className="hint">
           {list.note === "cant_tell"
-            ? `${name} no longer has this print's file, so its videos can't be told from other prints'.`
+            ? `${name} no longer has this print's file, so FarmSlicer can't match a video to this print.`
             : camera && young
               ? `You can go back in time once ${name} has saved the first piece of its recording, about 5 minutes into the print.`
-              : `${name} has no video of this print. It only records when "Auto-record monitoring" is on in its camera settings. When its storage fills up, it replaces the oldest recordings. For a timelapse, turn on Timelapse when you print.`}
+              : `${name} has no video of this print. Check that "Auto-record monitoring" is on in the printer's camera settings. When its storage is full, the printer replaces its oldest recordings. For a timelapse, turn on Timelapse when you print.`}
         </p>
       )}
       {chosen && (
