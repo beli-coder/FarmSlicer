@@ -331,9 +331,9 @@ async fn job_targets(
         .list_printers()
         .iter()
         .map(|p| {
-            let status = state.printers.status(&p.id);
-            let mapping = printing::mapping_for(p, plate, None, status.as_ref());
-            let access = target_access(&state, &tree, &viewer, p);
+            let status = state.printer_status(&p.id);
+            let mapping = printing::mapping_for(&job, p, plate, None, status.as_ref());
+            let access = crate::access::standing(&state, &tree, &viewer, p);
             json!({
                 "printer_id": p.id,
                 "name": p.name,
@@ -343,8 +343,8 @@ async fn job_targets(
                 "incompatible": printing::incompatibility(&state.profile_store, p, pkg.format, plate),
                 "busy": busy_reason(&state, p),
                 // Printer access for the caller (src/access.rs): `effect`
-                // allow | approve | deny, and why.
-                "access": access,
+                // allow | approve | deny, why, and the rule's note.
+                "access": {"effect": access.effect, "why": access.why, "note": access.note},
                 "ams_mapping": mapping,
                 "problems": printing::send_problems(plate, p, &mapping, status.as_ref()),
                 "status": status,
@@ -368,18 +368,6 @@ async fn job_targets(
     })))
 }
 
-/// Where the viewer stands with a printer, as the Send dialog shows it:
-/// an approval they could give themselves counts as allowed.
-fn target_access(state: &AppState, tree: &Tree, viewer: &Viewer, p: &Printer) -> Value {
-    use crate::access::Effect;
-    let d = crate::access::decide(&state.db, tree, Some(viewer), p);
-    let effect = match d.effect {
-        Effect::Approve if crate::access::can_approve(state, tree, viewer, Some(&p.id), &d.approvers) => Effect::Allow,
-        e => e,
-    };
-    json!({"effect": effect, "why": if effect == Effect::Allow { None } else { d.why }})
-}
-
 #[derive(Deserialize, Clone, Default)]
 pub(crate) struct SendRequest {
     pub printer_id: String,
@@ -396,6 +384,11 @@ pub(crate) struct SendRequest {
     /// on the print).
     #[serde(default)]
     pub acknowledge_review: bool,
+    /// Explicitly opt into using specialty spool(s) named in `ams_mapping`.
+    /// Required whenever `ams_mapping` points at a specialty tray; not bypassed
+    /// by `ignore_mapping_problems`.
+    #[serde(default)]
+    pub allow_specialty: bool,
 }
 
 /// `POST /api/jobs/{id}/print`: upload the job's package to a printer and
@@ -523,8 +516,25 @@ async fn send_plate_now(
 
     // A request that waits for approval doesn't need the printer now: the
     // approver's send checks availability and the trays again.
-    let status = state.printers.status(&printer.id);
-    let mapping = printing::mapping_for(&printer, &plate, body.ams_mapping.clone(), status.as_ref());
+    let status = state.printer_status(&printer.id);
+    let mapping = printing::mapping_for(&job, &printer, &plate, body.ams_mapping.clone(), status.as_ref());
+    // Specialty spools require explicit opt-in (ams_mapping naming the slot +
+    // allow_specialty: true), even when waiting for approval or ignoring other
+    // mapping problems.
+    let specialty_slots = if printing::maps_filaments(&printer) {
+        printing::specialty_in_mapping(&plate, &mapping, status.as_ref())
+    } else {
+        Vec::new()
+    };
+    if !specialty_slots.is_empty() && !body.allow_specialty {
+        return Err((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": printing::specialty_error_message(&specialty_slots),
+                "specialty_slots": specialty_slots,
+            })),
+        ));
+    }
     if !waits {
         if let Some(why) = busy_reason(&state, &printer) {
             return Err(api_err(StatusCode::CONFLICT, why));
@@ -540,6 +550,7 @@ async fn send_plate_now(
 
     let print_id = uuid::Uuid::new_v4().to_string();
     let name = printing::display_name(&job.model_name);
+    let opted_into_specialty = !specialty_slots.is_empty() && body.allow_specialty;
     let print = state.db.create_print(
         &print_id,
         &job.id,
@@ -554,6 +565,7 @@ async fn send_plate_now(
         reason.as_deref(),
         safety_review,
         decided_by.as_deref(),
+        opted_into_specialty,
     );
     // The queue entry this print is (before the upload starts: a failed
     // upload gives it back).
@@ -602,7 +614,7 @@ async fn send_plate_now(
 
 // -- Prints ----------------------------------------------------------------------
 
-fn can_see_print(state: &AppState, tree: &Tree, viewer: &Viewer, print: &PrintRecord) -> bool {
+pub(crate) fn can_see_print(state: &AppState, tree: &Tree, viewer: &Viewer, print: &PrintRecord) -> bool {
     viewer.can(Cap::LibraryViewAll)
         || viewer.can(Cap::PrintersOperate)
         || print.user_id.as_deref() == Some(viewer.user.id.as_str())
@@ -720,6 +732,13 @@ async fn get_print(
     let mut v = json!(print);
     v["can_control"] = json!(can_control_print(&state, &tree, &viewer, &print));
     v["can_approve"] = json!(print.status == "pending_approval" && can_approve_print(&state, &tree, &viewer, &print));
+    // The layer it's on and for how many seconds, so a page opened in the
+    // middle of a layer knows how far into it the printer is.
+    if print.status == "printing"
+        && let Some((layer, at)) = state.db.print_layers(&print.id).pop()
+    {
+        v["layer_age"] = json!([layer, (chrono::Utc::now().timestamp() - at).max(0)]);
+    }
     add_outcome(&state, &tree, &viewer, &print, &mut v);
     Ok(Json(v))
 }
@@ -819,6 +838,10 @@ struct ApproveRequest {
     /// Send even though the stored tray choice no longer matches what's loaded.
     #[serde(default)]
     ignore_mapping_problems: bool,
+    /// Explicitly permit specialty spool(s) if a mapped slot became specialty
+    /// after the print was requested.
+    #[serde(default)]
+    allow_specialty: bool,
 }
 
 async fn approve_print(
@@ -886,7 +909,20 @@ async fn approve_print(
     }
     let mapping: Vec<i64> = serde_json::from_str(print.ams_mapping.as_deref().unwrap_or("[]")).unwrap_or_default();
     let options: PrintOptions = serde_json::from_str(print.options.as_deref().unwrap_or("{}")).unwrap_or_default();
-    let problems = printing::send_problems(&plate, &printer, &mapping, state.printers.status(&printer.id).as_ref());
+    let status = state.printer_status(&printer.id);
+    if printing::maps_filaments(&printer) {
+        let specialty_slots = printing::specialty_in_mapping(&plate, &mapping, status.as_ref());
+        if !specialty_slots.is_empty() && !(print.allow_specialty || body.allow_specialty) {
+            return Err((
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "error": printing::specialty_error_message(&specialty_slots),
+                    "specialty_slots": specialty_slots,
+                })),
+            ));
+        }
+    }
+    let problems = printing::send_problems(&plate, &printer, &mapping, status.as_ref());
     if !problems.is_empty() && !body.ignore_mapping_problems {
         return Err((
             StatusCode::CONFLICT,

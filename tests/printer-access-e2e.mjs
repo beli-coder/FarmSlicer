@@ -95,8 +95,14 @@ check(r.status === 201, "printer rule: ann can't use Voron B", json(r));
 r = await ann.client.get("/api/printer-access/mine");
 const mineA = r.json.printers?.find((p) => p.printer_id === A);
 const mineB = r.json.printers?.find((p) => p.printer_id === B);
-check(mineA?.effect === "approve" && /needs approval: ask appr/.test(mineA.why), "ann: Voron A needs approval", json(r));
-check(mineB?.effect === "deny" && /isn't open to you: ask about B/.test(mineB.why), "ann: Voron B is closed", json(r));
+check(mineA?.effect === "approve" && /needs approval: ask appr/.test(mineA.why) && /^ask appr/.test(mineA.note), "ann: Voron A needs approval", json(r));
+check(mineB?.effect === "deny" && /isn't open to you: ask about B/.test(mineB.why) && /^ask about B/.test(mineB.note), "ann: Voron B is closed", json(r));
+// Whoever could approve it themselves doesn't need to ask.
+for (const [who, name] of [[appr, "the rule's approver"], [opal, "the printer's pool operator"]]) {
+  r = await who.client.get("/api/printer-access/mine");
+  const a = r.json.printers?.find((p) => p.printer_id === A);
+  check(a?.effect === "allow" && a.why === null, `${name}: Voron A is open`, json(r));
+}
 r = await ann.client.get(`/api/jobs/${annJob}/targets?plate=1`);
 check(r.json.targets.find((t) => t.printer_id === A).access.effect === "approve" && r.json.targets.find((t) => t.printer_id === B).access.effect === "deny", "the Send dialog's targets say so", json(r));
 r = await appr.client.get(`/api/jobs/${annJob}/targets?plate=1`);

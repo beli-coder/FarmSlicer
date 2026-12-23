@@ -138,7 +138,9 @@ std::vector<int> min_flush_volumes(const Slic3r::DynamicPrintConfig& config, siz
 // What the desktop app keeps in the project rather than in presets, for
 // more than one filament: purge volumes between every pair of filaments on
 // every nozzle (from their colours, with libslic3r's flush model; a support
-// material takes a fixed amount), like OrcaSlicer's CLI computes them.
+// material takes a fixed amount), like OrcaSlicer's CLI computes them. A
+// filament whose colour nobody chose ("") may be printed from any spool: it
+// gets the most any common colour in its place would need.
 void complete_flush_volumes(Slic3r::DynamicPrintConfig& config, size_t filaments, size_t nozzles)
 {
     using namespace Slic3r;
@@ -147,6 +149,11 @@ void complete_flush_volumes(Slic3r::DynamicPrintConfig& config, size_t filaments
     matrix.assign(filaments * filaments * nozzles, 0.0);
     config.option<ConfigOptionFloats>("flush_multiplier", true)->values.resize(nozzles, 1.0);
     const auto& colours = config.option<ConfigOptionStrings>("filament_colour", true)->values;
+    // What a filament's colour may turn out to be.
+    auto candidates = [&colours](size_t i) -> std::vector<std::string> {
+        if (i < colours.size() && !colours[i].empty()) return {colours[i]};
+        return {"#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00"};
+    };
     const auto* support = config.option<ConfigOptionBools>("filament_is_support");
     std::vector<int> dataset_full;
     if (const auto* d = config.option<ConfigOptionIntsNullable>("nozzle_flush_dataset")) dataset_full = d->values;
@@ -164,7 +171,6 @@ void complete_flush_volumes(Slic3r::DynamicPrintConfig& config, size_t filaments
         const std::vector<int> minimum = min_flush_volumes(config, nozzle, filaments);
         std::vector<double> nozzle_matrix(filaments * filaments, 0.0);
         for (size_t from = 0; from < filaments; ++from) {
-            const auto a = parse_colour(from < colours.size() ? colours[from] : "#FFFFFF");
             const bool from_support = support && !support->values.empty() && support->get_at(from);
             for (size_t to = 0; to < filaments; ++to) {
                 if (from == to) continue;
@@ -172,9 +178,13 @@ void complete_flush_volumes(Slic3r::DynamicPrintConfig& config, size_t filaments
                 if (support && !support->values.empty() && support->get_at(to)) {
                     volume = g_flush_volume_to_support;
                 } else {
-                    const auto b = parse_colour(to < colours.size() ? colours[to] : "#FFFFFF");
                     FlushVolCalculator calc(minimum[from], g_max_flush_volume, dataset);
-                    volume = calc.calc_flush_vol(a[3], a[0], a[1], a[2], b[3], b[0], b[1], b[2]);
+                    volume = 0;
+                    for (const std::string& from_colour : candidates(from))
+                        for (const std::string& to_colour : candidates(to)) {
+                            const auto a = parse_colour(from_colour), b = parse_colour(to_colour);
+                            volume = std::max(volume, calc.calc_flush_vol(a[3], a[0], a[1], a[2], b[3], b[0], b[1], b[2]));
+                        }
                     if (from_support) volume = std::max(g_min_flush_volume_from_support, volume);
                 }
                 nozzle_matrix[filaments * from + to] = volume;
@@ -182,6 +192,19 @@ void complete_flush_volumes(Slic3r::DynamicPrintConfig& config, size_t filaments
         }
         set_flush_volumes_matrix(matrix, nozzle_matrix, nozzles > 1 ? nozzle : size_t(-1), nozzles);
     }
+}
+
+// Colours nobody chose (""), now that the purge volumes are worked out: the
+// slicer, the G-code's header and the thumbnail need one. White for support
+// materials, else grey.
+void fill_unknown_colours(Slic3r::DynamicPrintConfig& config)
+{
+    using namespace Slic3r;
+    auto& colours = config.option<ConfigOptionStrings>("filament_colour", true)->values;
+    const auto* support = config.option<ConfigOptionBools>("filament_is_support");
+    for (size_t i = 0; i < colours.size(); ++i)
+        if (colours[i].empty())
+            colours[i] = support && !support->values.empty() && support->get_at(i) ? "#FFFFFF" : "#808080";
 }
 
 // Load the merged profile JSON on top of the full defaults, recording
@@ -228,6 +251,7 @@ void load_config(Slic3r::DynamicPrintConfig& config, const std::string& json,
     const int filament_count = int(std::max<size_t>(1, vector_size(config, "filament_diameter")));
     const int extruder_count = int(std::max<size_t>(1, vector_size(config, "nozzle_diameter")));
     complete_flush_volumes(config, size_t(filament_count), size_t(extruder_count));
+    fill_unknown_colours(config);
     {
         auto& fmap = config.option<ConfigOptionInts>("filament_map", true)->values;
         if (int(fmap.size()) < filament_count) fmap.resize(filament_count, 1);

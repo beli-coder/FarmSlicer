@@ -12,21 +12,30 @@
 // toolpaths (absolute G-code coordinates) are shifted by the bed centre.
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
+import { axes, type PrinterCamera } from "../../printerCameras";
+import Icon from "../Icon";
+import FalseColorsToggle from "./FalseColorsToggle";
 import { HandoverContext } from "./handover";
 import LayerSlider from "./LayerSlider";
 import type { GcodeSource } from "./load";
+import { useFalseColors } from "./useFalseColors";
 import { useGcode, type GcodeLoad } from "./useGcode";
+import { useLivePosition } from "./useLivePosition";
 import { BEAD_BUDGET, Toolpaths, type RenderMode, type ViewRange } from "./scene";
-import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, type ColorMode } from "./colors";
+import { COLOR_MODES, RANGE_COLORS, gradientRange, realColors, toolColors, type ColorMode, type FilamentColors } from "./colors";
 import { featureColors, featureOrder } from "./features";
 import { formatMegabytes as mb, formatSeconds } from "./format";
-import { livePosition, type PrintProgress } from "./live";
+import type { PrintProgress } from "./live";
 import { GAP, type CameraPose, type GcodeInfo, type ParsedGcode } from "./types";
+import { CheckField, Chips } from "../Choice";
+import { SliderField } from "../Fields";
+import { InfoTip } from "../Tip";
 
 export type { GcodeSource } from "./load";
 export type { GcodeInfo } from "./types";
@@ -50,8 +59,8 @@ export interface GcodePreviewProps {
   onBytes?: (bytes: Blob) => void;
   /** The printer's bed, when the G-code's header doesn't carry `printable_area`. */
   bed?: BedShape | null;
-  /** Filament colours (`#rrggbb` by slot) when the header has none. */
-  filamentColors?: string[];
+  /** The filaments' real colours by slot, null where not known (drawn in a false colour); without it, the header's. */
+  filamentColors?: FilamentColors;
   /** Called once the file is read, with what the summary shows. */
   onLoaded?: (info: GcodeInfo) => void;
   /** Show the frame rate (renders continuously while shown). */
@@ -66,6 +75,11 @@ export interface GcodePreviewProps {
    * far, up to the move) until the viewer moves the layers themselves.
    */
   live?: PrintProgress | null;
+  /** The printer's own camera: offers the view from there. */
+  printerCamera?: PrinterCamera | null;
+  /** Little room (next to a video): the side panel opens over the view, from
+   *  a Legend button, and the view fills the box it's in. */
+  folded?: boolean;
 }
 
 export default function GcodePreview({
@@ -80,6 +94,8 @@ export default function GcodePreview({
   initialLayer,
   onLayer,
   live,
+  printerCamera,
+  folded,
 }: GcodePreviewProps) {
   // Taking over from the live view (SliceView): start at its camera, and
   // say when drawn.
@@ -110,12 +126,14 @@ export default function GcodePreview({
         initialLayer={initialLayer}
         onLayer={onLayer}
         live={live}
+        printerCamera={printerCamera}
+        folded={folded}
         initialCamera={initialCamera}
         onReady={onReady}
       />
     );
   }
-  return <GcodeLoading load={load} className={className} />;
+  return <GcodeLoading load={load} className={folded ? `gp-folded ${className ?? ""}` : className} />;
 }
 
 /** What shows while a file loads, or why it can't. */
@@ -156,17 +174,19 @@ interface ViewProps {
   parsed: ParsedGcode;
   parseMs: number;
   bed?: BedShape | null;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   showStats?: boolean;
   className?: string;
   initialLayer?: number | null;
   onLayer?: (layer: number) => void;
   live?: PrintProgress | null;
+  printerCamera?: PrinterCamera | null;
+  folded?: boolean;
   initialCamera?: RefObject<CameraPose | null> | null;
   onReady?: () => void;
 }
 
-function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, initialCamera, onReady }: ViewProps) {
+function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, className, initialLayer, onLayer, live, printerCamera, folded, initialCamera, onReady }: ViewProps) {
   const { info, layers, extrusions } = parsed;
   const last = Math.max(0, layers.count - 1);
   const [ownRange, setRange] = useState(() => ({
@@ -192,29 +212,19 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
     }
   };
   const [forceLines, setForceLines] = useState(false);
+  /** Seen from the printer's camera, until the viewer turns the view. */
+  const [fromCamera, setFromCamera] = useState(false);
+  /** Folded: the side panel is open over the view. */
+  const [panel, setPanel] = useState(false);
 
-  // Following a print: where it is, re-estimated every second inside a layer.
-  // While following, the layers and the move shown are the print's; moving
-  // either hands them back to the viewer, from where the print was.
+  // While following a print, the layers and the move shown are the print's;
+  // moving either hands them back to the viewer, from where the print was.
   const [following, setFollowing] = useState(true);
-  const [layerSeen, setLayerSeen] = useState<{ layer: number | null; at: number | null }>({ layer: null, at: null });
-  const [now, setNow] = useState(() => performance.now());
-  const liveLayer = live?.layer ?? null;
-  if (live && liveLayer !== layerSeen.layer) {
-    // The first report says nothing about when its layer began; a change does.
-    setLayerSeen({ layer: liveLayer, at: layerSeen.layer === null ? null : now });
-  }
-  const ticking = !!live && !live.done && !live.paused && !live.ended && liveLayer != null && live.filePosition == null && following;
-  useEffect(() => {
-    if (!ticking) return;
-    const t = setInterval(() => setNow(performance.now()), 1000);
-    return () => clearInterval(t);
-  }, [ticking]);
-  const elapsed = layerSeen.at === null ? null : Math.max(0, (now - layerSeen.at) / 1000);
-  const livePos = useMemo(() => (live ? livePosition(parsed, live, elapsed) : null), [parsed, live, elapsed]);
+  const livePos = useLivePosition(parsed, live, following);
   const followingNow = following && !!livePos;
   const range = followingNow ? { bottom: Math.min(ownRange.bottom, livePos.layer), top: livePos.layer } : ownRange;
   const upTo = followingNow ? livePos.upTo : ownUpTo;
+  const nozzle = followingNow ? livePos.nozzle : null;
 
   // Tell the page about the top layer (not on the first render: that's where it opened).
   const reported = useRef(range.top);
@@ -230,15 +240,18 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
   const tooBig = toolpaths.auto === "lines";
 
   const shape = useMemo(() => sceneBed(info.bed ?? bed ?? DEFAULT_BED), [info.bed, bed]);
-  const tools = useMemo(() => toolColors(parsed, filamentColors), [parsed, filamentColors]);
+  const [falseColors, setFalseColors] = useFalseColors();
+  // By value: the same colours in a new array don't colour millions of moves again.
+  const toolKey = toolColors(parsed, filamentColors, falseColors && colorMode === "tool").join();
+  const tools = useMemo(() => toolKey.split(","), [toolKey]);
 
   const topStart = layers.extrusionStart[range.top] ?? 0;
   const topEnd = layers.extrusionStart[range.top + 1] ?? 0;
   const scrub = upTo === null ? topEnd : Math.max(topStart, Math.min(upTo, topEnd));
   const { bottom, top } = range;
   const view: ViewRange = useMemo(
-    () => ({ bottom, top, upTo: scrub, hidden, travel, retractions, dim, ghost }),
-    [bottom, top, scrub, hidden, travel, retractions, dim, ghost],
+    () => ({ bottom, top, upTo: scrub, nozzle, hidden, travel, retractions, dim, ghost }),
+    [bottom, top, scrub, nozzle, hidden, travel, retractions, dim, ghost],
   );
   // Applied in the commit, here rather than in the canvas's own React tree:
   // a layer drag renders synchronously (LayerSlider) and the canvas draws it
@@ -267,15 +280,16 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
     else if (e.key === "ArrowLeft") setScrub(scrub - step);
     else return;
     e.preventDefault();
+    e.stopPropagation();
   };
 
   const at = scrub > topStart ? toolpaths.segmentAt(scrub - 1, topStart) : null;
   const zLabel = (l: number) => `${layers.z[l]?.toFixed(2) ?? "?"} mm`;
 
   return (
-    <div className={`gcode-preview ${className ?? ""}`}>
+    <div className={`gcode-preview ${folded ? "gp-folded " : ""}${className ?? ""}`}>
       <div className="gp-viewport" tabIndex={0} onKeyDown={key} aria-label="G-code preview: arrow keys change the layer and the move">
-        <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 0.5, far: 5000 }} dpr={[1, 2]}>
+        <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: FOV, near: 0.5, far: 5000 }} dpr={[1, 2]}>
           <PreviewScene
             toolpaths={toolpaths}
             parsed={parsed}
@@ -285,6 +299,9 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
             mode={mode}
             initialCamera={initialCamera}
             onReady={onReady}
+            from={fromCamera && printerCamera ? printerCamera : null}
+            topZ={layers.z[range.top] ?? 0}
+            onTurned={() => setFromCamera(false)}
           />
           {showStats && <Stats />}
         </Canvas>
@@ -292,52 +309,69 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
         {livePos && (
           <div className="gp-live">
             {followingNow ? (
-              <span className={`gp-live-badge${live?.ended || live?.paused || livePos.source === "done" ? " gp-live-still" : ""}`} title={liveTitle(livePos.source, live)}>
+              <InfoTip
+                className={`gp-live-badge${live?.ended || live?.paused || livePos.source === "done" ? " gp-live-still" : ""}`}
+                text={liveTitle(livePos.source, live)}
+              >
                 <span className="gp-live-dot" aria-hidden />{" "}
                 {livePos.source === "done" ? "Printed" : live?.ended ? "About where it stopped" : live?.paused ? "Paused here" : "Live"}
-              </span>
+              </InfoTip>
             ) : (
               <button className="btn-sm btn-accent" onClick={() => setFollowing(true)}>
                 Follow the printer
               </button>
             )}
             {livePos.layerMismatch && live?.totalLayers && (
-              <span className="hint" title="The layer shown is the printer's layer number in this file.">
+              <InfoTip className="hint" text="The layer shown is the printer's layer number in this file.">
                 Printer counts {live.totalLayers} layers, the file {layers.count}
-              </span>
+              </InfoTip>
             )}
           </div>
         )}
-        <div className="gp-readout">
-          <strong>
-            Layer {range.top + 1} / {layers.count}
-          </strong>
-          <span>Z {zLabel(range.top)}</span>
-          <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>
-          <span>{formatSeconds(layers.time[range.top])}</span>
-          {range.bottom > 0 && <span className="hint">from layer {range.bottom + 1}</span>}
-        </div>
-        {mode === "lines" && (
-          <div className="gp-notice">
-            {tooBig
-              ? `Drawn as lines: ${(extrusions.count / 1e6).toFixed(1)} million moves is more than the 3D view's budget (${BEAD_BUDGET / 1e6} million).`
-              : "Drawn as lines."}
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>
+              Layer {range.top + 1} / {layers.count}
+            </strong>
+            <span>Z {zLabel(range.top)}</span>
+            {!folded && <span>{layers.height[range.top]?.toFixed(2)} mm thick</span>}
+            {!folded && <span>{formatSeconds(layers.time[range.top])}</span>}
+            {range.bottom > 0 && <span className="hint">from layer {range.bottom + 1}</span>}
           </div>
-        )}
+          {folded && (
+            <button className="btn-sm" aria-expanded={panel} onClick={() => setPanel((v) => !v)}>
+              <Icon name="layers" /> Legend
+            </button>
+          )}
+          {printerCamera && (
+            <button className="btn-sm gp-from-camera" aria-pressed={fromCamera} onClick={() => setFromCamera((v) => !v)}>
+              <Icon name="camera" /> Camera view
+            </button>
+          )}
+          {mode === "lines" && (
+            <div className="gp-notice">
+              {tooBig
+                ? `Drawn as lines: ${(extrusions.count / 1e6).toFixed(1)} million moves is more than the 3D view's budget (${BEAD_BUDGET / 1e6} million).`
+                : "Drawn as lines."}
+            </div>
+          )}
+        </div>
         {showStats && <div className="gp-stats" id="gp-stats" />}
 
         {layers.count > 0 && (
           <LayerSlider count={layers.count} bottom={range.bottom} top={range.top} onChange={setLayers} label={zLabel} />
         )}
         {topEnd > topStart && (
-          <div className="gp-scrub">
-            <input
-              type="range"
-              min={topStart}
-              max={topEnd}
-              value={scrub}
-              onChange={(e) => setScrub(Number(e.target.value))}
-              aria-label="Moves within the top layer"
+          // The view's own arrow keys here too (up and down change the layer),
+          // before the slider takes all four.
+          <div className="gp-scrub" onKeyDownCapture={key}>
+            <SliderField
+              label="Moves within the top layer"
+              min={0}
+              max={topEnd - topStart}
+              value={scrub - topStart}
+              // Drawn in the pointer's frame, as LayerSlider does.
+              onChange={(v) => flushSync(() => setScrub(topStart + v))}
             />
             <span className="gp-scrub-label">
               {scrub - topStart} / {topEnd - topStart}
@@ -353,7 +387,7 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
         )}
       </div>
 
-      <aside className="gp-side">
+      <aside className="gp-side" hidden={folded && !panel}>
         <Legend
           parsed={parsed}
           colorMode={colorMode}
@@ -361,32 +395,28 @@ function PreviewView({ parsed, parseMs, bed, filamentColors, showStats, classNam
           hidden={hidden}
           onHidden={setHidden}
           tools={tools}
+          known={realColors(parsed, filamentColors)}
+          falseColors={falseColors}
+          onFalseColors={setFalseColors}
           travel={travel}
           onTravel={setTravel}
         />
         <section className="gp-options">
-          <label>
-            <input type="checkbox" checked={travel} onChange={(e) => setTravel(e.target.checked)} /> Travel moves
-          </label>
-          <label>
-            <input type="checkbox" checked={retractions} onChange={(e) => setRetractions(e.target.checked)} /> Retractions
-          </label>
-          <label>
-            <input type="checkbox" checked={dim} onChange={(e) => setDim(e.target.checked)} /> Dim layers below the top one
-          </label>
-          <label title="Faint lines for the moves after the ones shown: the rest of the layer and the layers above">
-            <input type="checkbox" checked={ghost} onChange={(e) => chooseGhost(e.target.checked)} />{" "}
+          <CheckField selected={travel} onChange={setTravel}>
+            Travel moves
+          </CheckField>
+          <CheckField selected={retractions} onChange={setRetractions}>
+            Retractions
+          </CheckField>
+          <CheckField selected={dim} onChange={setDim}>
+            Dim layers below the top one
+          </CheckField>
+          <CheckField selected={ghost} onChange={chooseGhost}>
             {live ? "Show what's still to print" : "Show the layers above, faintly"}
-          </label>
-          <label title={tooBig ? "This file is too big for the 3D view" : "Faster on slow graphics"}>
-            <input
-              type="checkbox"
-              checked={mode === "lines"}
-              disabled={tooBig}
-              onChange={(e) => setForceLines(e.target.checked)}
-            />{" "}
-            Lines instead of 3D
-          </label>
+          </CheckField>
+          <CheckField selected={mode === "lines"} disabled={tooBig} onChange={setForceLines}>
+            Lines instead of 3D {tooBig ? "(too big for 3D)" : "(faster)"}
+          </CheckField>
         </section>
         <Summary parsed={parsed} tools={tools} parseMs={parseMs} />
       </aside>
@@ -412,9 +442,17 @@ interface SceneProps {
   mode: RenderMode;
   initialCamera?: RefObject<CameraPose | null> | null;
   onReady?: () => void;
+  /** Look from the printer's camera; null: the usual view. */
+  from: PrinterCamera | null;
+  /** The top layer shown: at the nozzle, for that camera. */
+  topZ: number;
+  /** The viewer turned or moved the view themselves. */
+  onTurned: () => void;
 }
 
-function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialCamera, onReady }: SceneProps) {
+const FOV = 45;
+
+function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialCamera, onReady, from, topZ, onTurned }: SceneProps) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const controls = useThree((s) => s.controls);
@@ -441,11 +479,44 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
     requestAnimationFrame(() => readyTo.current?.());
   });
 
-  // Frame the print (not the purge lines at the bed's edge) from the front,
-  // above; or start where the caller says (the live view handing over).
+  // From the printer's camera: it stays put and the bed drops, so in the
+  // print's coordinates it rises with the layer shown. (The lens's bending
+  // is left out here; the player's comparison has it.)
   useEffect(() => {
+    if (!from) return;
+    const cam = get().camera as THREE.PerspectiveCamera;
+    const orbit = controls as unknown as { target: THREE.Vector3; update(): void } | null;
+    const [x, y, above] = from.position;
+    const forward = new THREE.Vector3(...axes(from).forward);
+    cam.position.set(x - bed.center.x, y - bed.center.y, topZ + above);
+    // Turning the view from here goes around the middle of what's in sight.
+    const target = cam.position.clone().addScaledVector(forward, Math.hypot(cam.position.x, cam.position.y));
+    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(from.height / 2 / from.focal));
+    cam.updateProjectionMatrix();
+    cam.lookAt(target);
+    orbit?.target.copy(target);
+    orbit?.update();
+    invalidate();
+  }, [from, topZ, bed, get, controls, invalidate]);
+
+  // Frame the print (not the purge lines at the bed's edge) from the front,
+  // above; or start where the caller says (the live view handing over). Again
+  // when the camera's view is switched off, but not when it's turned away from.
+  const turned = useRef(false);
+  const looking = from !== null;
+  useEffect(() => {
+    if (looking) {
+      turned.current = false;
+      return;
+    }
+    if (turned.current) {
+      turned.current = false;
+      return;
+    }
     const { camera } = get();
     const cam = camera as THREE.PerspectiveCamera;
+    cam.fov = FOV;
+    cam.updateProjectionMatrix();
     const orbit = controls as unknown as { target: THREE.Vector3; update(): void } | null;
     const pose = initialCamera?.current;
     if (pose) {
@@ -470,7 +541,7 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
     orbit?.target.copy(sphere.center);
     orbit?.update();
     invalidate();
-  }, [parsed, bed, get, controls, invalidate, initialCamera]);
+  }, [parsed, bed, get, controls, invalidate, initialCamera, looking]);
 
   return (
     <>
@@ -486,6 +557,10 @@ function PreviewScene({ toolpaths, parsed, bed, colorMode, tools, mode, initialC
         zoomToCursor
         mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN }}
         onStart={() => {
+          if (from) {
+            turned.current = true;
+            onTurned();
+          }
           clearTimeout(settle.current);
           if (toolpaths.setMoving(true)) invalidate();
         }}
@@ -521,6 +596,20 @@ function Stats() {
 
 // ---- legend and summary -------------------------------------------------------------
 
+const COLOR_OPTIONS = COLOR_MODES.map((m) => ({ id: m.mode, label: m.label }));
+
+export function ColorModeChips({ value, onChange }: { value: ColorMode; onChange: (m: ColorMode) => void }) {
+  return (
+    <Chips
+      className="gp-color-mode"
+      label="Colour by"
+      value={value}
+      onChange={(m) => onChange(m as ColorMode)}
+      options={COLOR_OPTIONS}
+    />
+  );
+}
+
 interface LegendProps {
   parsed: ParsedGcode;
   colorMode: ColorMode;
@@ -528,11 +617,15 @@ interface LegendProps {
   hidden: ReadonlySet<number>;
   onHidden: (h: ReadonlySet<number>) => void;
   tools: string[];
+  /** The filaments' real colours, null where not known. */
+  known: FilamentColors;
+  falseColors: boolean;
+  onFalseColors: (v: boolean) => void;
   travel: boolean;
   onTravel: (v: boolean) => void;
 }
 
-function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, travel, onTravel }: LegendProps) {
+function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, known, falseColors, onFalseColors, travel, onTravel }: LegendProps) {
   const { info } = parsed;
   // Segments per feature: which feature types the file has at all.
   const counts = useMemo(() => {
@@ -553,16 +646,7 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
 
   return (
     <section className="gp-legend">
-      <label className="gp-color-mode">
-        Colour by{" "}
-        <select value={colorMode} onChange={(e) => onColorMode(e.target.value as ColorMode)}>
-          {COLOR_MODES.map((m) => (
-            <option key={m.mode} value={m.mode}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ColorModeChips value={colorMode} onChange={onColorMode} />
       {colorMode === "feature" && (
         <ul className="gp-legend-list">
           {featureOrder(info.features)
@@ -573,7 +657,6 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
                   className={hidden.has(f) ? "gp-legend-item off" : "gp-legend-item"}
                   onClick={() => toggle(f)}
                   aria-pressed={!hidden.has(f)}
-                  title={hidden.has(f) ? "Show" : "Hide"}
                 >
                   <span className="gp-swatch" style={{ background: colors[f] }} />
                   <span className="gp-legend-name">{info.features[f]}</span>
@@ -589,7 +672,6 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
               className={travel ? "gp-legend-item" : "gp-legend-item off"}
               onClick={() => onTravel(!travel)}
               aria-pressed={travel}
-              title={travel ? "Hide travel moves" : "Show travel moves"}
             >
               <span className="gp-swatch" style={{ background: "#38489b" }} />
               <span className="gp-legend-name">Travel</span>
@@ -600,17 +682,21 @@ function Legend({ parsed, colorMode, onColorMode, hidden, onHidden, tools, trave
         </ul>
       )}
       {colorMode === "tool" && (
-        <ul className="gp-legend-list">
-          {tools.slice(0, Math.max(1, info.toolCount)).map((c, t) => (
-            <li key={t} className="gp-legend-item static">
-              <span className="gp-swatch" style={{ background: c }} />
-              <span className="gp-legend-name">
-                Filament {t + 1}
-                {info.filamentTypes[t] ? ` · ${info.filamentTypes[t]}` : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="gp-legend-list">
+            {tools.slice(0, Math.max(1, info.toolCount)).map((c, t) => (
+              <li key={t} className="gp-legend-item static">
+                <span className="gp-swatch" style={{ background: c }} />
+                <span className="gp-legend-name">
+                  Filament {t + 1}
+                  {info.filamentTypes[t] ? ` · ${info.filamentTypes[t]}` : ""}
+                  {!falseColors && !known[t] && <span className="hint"> · no colour set</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <FalseColorsToggle on={falseColors} onChange={onFalseColors} />
+        </>
       )}
       {range && (
         <div className="gp-gradient">

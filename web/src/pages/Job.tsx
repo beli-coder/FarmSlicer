@@ -15,13 +15,16 @@ import QueueButton from "../components/QueueButton";
 import { formatCost, packageVerdict, type NozzlePlan, type Plate, type Prices, type PrintRecord } from "../printers";
 import { parseWarnings, sortWarnings } from "../slicerWarnings";
 import { positiveParam, printPath } from "../links";
-import { bedFromConfig, packagePlates, parseObject, plateColors } from "../jobConfig";
+import { bedFromConfig, packagePlates, jobColors, parseObject } from "../jobConfig";
 import SliceView from "../components/preview/SliceView";
+import { Tip } from "../components/Tip";
 import { useServerLiveSlice } from "../components/preview/useLiveSlice";
 
 interface Job {
   id: string;
   model_name: string;
+  /** The printer it was sliced for. */
+  printer_id?: string | null;
   status: string;
   progress: number;
   progress_message: string | null;
@@ -42,9 +45,11 @@ interface Job {
   /** Source models kept (on the server or in a browser): can be sliced again. */
   model_count: number;
   /** What the job was made from (profiles by name), when known. */
-  inputs: { machine: string; process: string; filaments: string[] } | null;
+  inputs: { machine: string; process: string; filaments: string[]; colours?: string[] } | null;
   /** Dual-nozzle printers: which nozzle each filament was given, and why; null = the slicer chose. */
   nozzle_plan: NozzlePlan | null;
+  /** The same parts sliced for other printers (re-targets of one job), oldest first. */
+  also_sliced_for?: { id: string; status: string; printer_name: string | null; machine: string }[];
 }
 
 const SOURCES: Record<Job["source"], string> = {
@@ -67,7 +72,7 @@ export default function JobPage() {
   const [params, setParams] = useSearchParams();
   const plateChoice = positiveParam(params.get("plate"));
   // Read once per plate: the preview opens there, then reports where it is.
-  const initialLayer = useMemo(() => positiveParam(params.get("layer")), [plateChoice]); // eslint-disable-line react-hooks/exhaustive-deps
+  const initialLayer = useMemo(() => positiveParam(params.get("layer")), [plateChoice]); // oxlint-disable-line react/exhaustive-deps
   const layerTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(layerTimer.current), []);
   const onLayer = useCallback(
@@ -117,7 +122,7 @@ export default function JobPage() {
   const config = useMemo(() => parseObject(job?.config_json ?? null), [job?.config_json]);
   const bed = useMemo(() => bedFromConfig(config), [config]);
   const plate = plates.find((p) => p.index === plateChoice) ?? plates[0] ?? null;
-  const filamentColors = useMemo(() => plateColors(plate), [plate]);
+  const filamentColors = useMemo(() => (job ? jobColors(job, plate) : undefined), [job, plate]);
   const source = useMemo(() => ({ url: `/api/jobs/${id}/gcode${plate ? `?plate=${plate.index}` : ""}` }), [id, plate]);
   // A server slice under way: watch it take shape.
   const showLive = active && job?.source === "server";
@@ -171,13 +176,11 @@ export default function JobPage() {
           )}
           {done && job.package_json && <QueueButton jobId={job.id} plates={plates.map((p) => p.index)} />}
           {canReslice && (
-            <button
-              className="btn-sm"
-              title="Open this job's models and settings on the Slice page, change what you like, and slice it as a new job"
-              onClick={reslice}
-            >
-              {done && job.package_json ? "Re-slice" : "Slice"}
-            </button>
+            <Tip text="Opens this job's models and settings on the Slice page. Slicing there makes a new job.">
+              <button className="btn-sm" onClick={reslice}>
+                {done && job.package_json ? "Re-slice" : "Slice"}
+              </button>
+            </Tip>
           )}
           {done && (
             <a className="btn-sm" href={source.url} download>
@@ -189,6 +192,20 @@ export default function JobPage() {
       </div>
 
       <dl className="job-facts">
+        {(job.also_sliced_for?.length ?? 0) > 0 && (
+          <div>
+            <dt>Also sliced for</dt>
+            <dd>
+              {job.also_sliced_for!.map((a, i) => (
+                <span key={a.id}>
+                  {i > 0 && ", "}
+                  <Link to={`/jobs/${a.id}`}>{a.printer_name ?? (a.machine.replace(/ \d+(\.\d+)? nozzle$/, "") || "a job")}</Link>
+                  {a.status !== "done" && ` (${a.status})`}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
         {profiles.length > 0 && (
           <div>
             <dt>Profiles</dt>
@@ -383,6 +400,7 @@ export default function JobPage() {
         <SendDialog
           jobId={job.id}
           jobName={job.model_name}
+          preferPrinter={job.printer_id}
           onClose={() => setSending(false)}
           onSent={() => {
             setSending(false);

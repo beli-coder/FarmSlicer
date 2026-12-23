@@ -6,8 +6,11 @@ import { apiJson, useAuth } from "../auth";
 import type { SiteCap } from "../auth";
 import { errorText } from "../api";
 import PageHeader from "../components/PageHeader";
+import { InfoTip } from "../components/Tip";
 import type { CapabilityInfo, Role } from "../roles";
 import { useRoles } from "../roles";
+import { InputField } from "../components/FormFields";
+import { CheckField } from "../components/Choice";
 
 interface Draft {
   id: string | null;
@@ -137,11 +140,18 @@ export default function RolesPage() {
                   ) : r.caps.length === catalogue.length && r.builtin ? (
                     <span className="cap-chip">Everything</span>
                   ) : (
-                    r.caps.map((c) => (
-                      <span className="cap-chip" key={c} title={catalogue.find((x) => x.id === c)?.description}>
-                        {catalogue.find((x) => x.id === c)?.label ?? c}
-                      </span>
-                    ))
+                    r.caps.map((c) => {
+                      const cap = catalogue.find((x) => x.id === c);
+                      return cap?.description ? (
+                        <InfoTip className="cap-chip info-tip-text" key={c} text={cap.description}>
+                          {cap.label}
+                        </InfoTip>
+                      ) : (
+                        <span className="cap-chip" key={c}>
+                          {cap?.label ?? c}
+                        </span>
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -195,39 +205,27 @@ function RoleEditor({
     onChange({ ...draft, caps: on ? [...draft.caps, cap] : draft.caps.filter((c) => c !== cap) });
   return (
     <form className="card role-editor" onSubmit={onSubmit}>
-      <label>
-        Name
-        <input
-          type="text"
-          value={draft.name}
-          maxLength={40}
-          required
-          autoFocus
-          onChange={(e) => onChange({ ...draft, name: e.target.value })}
-        />
-      </label>
-      <label>
-        Description
-        <input
-          type="text"
-          value={draft.description}
-          maxLength={300}
-          placeholder="What it's for"
-          onChange={(e) => onChange({ ...draft, description: e.target.value })}
-        />
-      </label>
+      <InputField
+        label="Name"
+        value={draft.name}
+        onChange={(v) => onChange({ ...draft, name: v })}
+        required
+        autoFocus
+        maxLength={40}
+      />
+      <InputField
+        label="Description"
+        value={draft.description}
+        onChange={(v) => onChange({ ...draft, description: v })}
+        placeholder="What it's for"
+        maxLength={300}
+      />
       <fieldset className="cap-grid">
         <legend>Permissions</legend>
         {catalogue.map((c) => {
           const allowed = grantable(c.id);
           return (
-            <label key={c.id} className={`checkbox-label cap-option${allowed ? "" : " is-disabled"}`}>
-              <input
-                type="checkbox"
-                checked={draft.caps.includes(c.id)}
-                disabled={!allowed}
-                onChange={(e) => toggle(c.id, e.target.checked)}
-              />
+            <CheckField key={c.id} className="cap-option" selected={draft.caps.includes(c.id)} onChange={(v) => toggle(c.id, v)} disabled={!allowed}>
               <span>
                 <strong>{c.label}</strong>
                 <span className="hint">
@@ -235,7 +233,7 @@ function RoleEditor({
                   {!allowed && " (you don't hold this)"}
                 </span>
               </span>
-            </label>
+            </CheckField>
           );
         })}
       </fieldset>

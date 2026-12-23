@@ -11,6 +11,8 @@ import ProgressBar from "../components/ProgressBar";
 import Icon from "../components/Icon";
 import PageHeader, { EmptyState } from "../components/PageHeader";
 import { STATUS_LABELS, overdue, progressText, type Project } from "../projects";
+import { DateField, InputField, NumberInput, SearchField } from "../components/FormFields";
+import { SelectField } from "../components/Choice";
 
 interface MeGroups {
   chargeable: { id: string; path: string }[];
@@ -51,16 +53,12 @@ export default function ProjectsPage() {
       </PageHeader>
       {creating && <NewProject onCreated={() => setRev((r) => r + 1)} />}
       <div className="list-toolbar">
-        <label className="search-field">
-          <Icon name="search" />
-          <input
-            type="search"
-            placeholder="Search name, client, order…"
+        <SearchField
+            label="Search projects"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search projects"
+            onChange={setSearch}
+            placeholder="Search name, client, order…"
           />
-        </label>
         <LabelFilter value={labelFilter} onChange={setLabelFilter} />
         <div className="segmented" role="group" aria-label="Which projects">
           <button className={show === "active" ? "active" : ""} aria-pressed={show === "active"} onClick={() => setShow("active")}>
@@ -157,45 +155,39 @@ function NewProject({ onCreated }: { onCreated: () => void }) {
 
   return (
     <form className="printer-form project-form" onSubmit={create}>
-      <label>
-        Name
-        <input value={form.name} onChange={(e) => set("name", e.target.value)} required maxLength={200} />
-      </label>
+      <InputField label="Name" value={form.name} onChange={(v) => set("name", v)} required maxLength={200} />
       {groups.length > 0 && (
-        <label>
-          Group
-          <select value={form.group_id} onChange={(e) => set("group_id", e.target.value)}>
-            <option value="">Personal</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.path}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label="Group"
+          value={form.group_id}
+          onChange={(v) => set("group_id", v)}
+          options={[{ id: "", label: "Personal" }, ...groups.map((g) => ({ id: g.id, label: g.path }))]}
+        />
       )}
-      <label>
-        Client reference (optional)
-        <input value={form.client_ref} onChange={(e) => set("client_ref", e.target.value)} maxLength={200} />
-        <span className="hint">Whoever it's for, as your own records name them. FarmSlicer keeps no customer details.</span>
-      </label>
-      <label>
-        Order number (optional)
-        <input value={form.external_ref} onChange={(e) => set("external_ref", e.target.value)} maxLength={200} />
-      </label>
-      <label>
-        Due (optional)
-        <input type="date" value={form.due_at} onChange={(e) => set("due_at", e.target.value)} />
-      </label>
-      <label>
-        Priority
-        <input type="number" min={-100} max={100} value={form.priority} onChange={(e) => set("priority", Number(e.target.value))} />
-        <span className="hint">Higher goes first in the queue.</span>
-      </label>
-      <label>
-        Notes
-        <textarea rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-      </label>
+      <InputField
+        label="Client reference (optional)"
+        value={form.client_ref}
+        onChange={(v) => set("client_ref", v)}
+        maxLength={200}
+        hint="Whoever it's for, as your own records name them. FarmSlicer keeps no customer details."
+      />
+      <InputField
+        label="Order number (optional)"
+        value={form.external_ref}
+        onChange={(v) => set("external_ref", v)}
+        maxLength={200}
+      />
+      <DateField label="Due (optional)" value={form.due_at} onChange={(v) => set("due_at", v)} />
+      <NumberInput
+        label="Priority"
+        value={form.priority}
+        onChange={(v) => v !== null && set("priority", v)}
+        min={-100}
+        max={100}
+        whole
+        hint="Higher goes first in the queue."
+      />
+      <InputField label="Notes" value={form.notes} onChange={(v) => set("notes", v)} rows={2} />
       {error && <p className="login-error">{error}</p>}
       <button className="btn-primary" type="submit" style={{ width: "auto" }}>
         Create project

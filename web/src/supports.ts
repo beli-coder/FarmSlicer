@@ -21,6 +21,10 @@ export interface FilamentOption {
   tray_material?: string;
   /** From the farm's filament prices. */
   price_per_kg?: number;
+  /** The id a loaded spool reports for it ("GFA00"; Bambu `tray_info_idx`). */
+  filament_id?: string;
+  /** Auto-detected specialty filament (glow, silk, marble, sparkle, CF/GF, ...). */
+  specialty?: boolean;
 }
 
 /** How the part's supports are printed. */
@@ -121,7 +125,13 @@ export function interfaceCandidates(
 export function baseCandidates(part: FilamentOption, all: FilamentOption[]): FilamentOption[] {
   const family = polymer(part.material ?? "");
   const plain = all.filter(
-    (f) => f.name !== part.name && !f.support && f.material && polymer(f.material) === family && !filled(f.material),
+    (f) =>
+      f.name !== part.name &&
+      !f.support &&
+      !f.specialty &&
+      f.material &&
+      polymer(f.material) === family &&
+      !filled(f.material),
   );
   const rank = (f: FilamentOption) => [
     f.price_per_kg ?? Infinity,

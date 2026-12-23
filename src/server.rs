@@ -50,11 +50,32 @@ pub struct AppState {
     pub cameras: crate::camera::CameraHub,
     /// Pictures of prints started outside FarmSlicer, fetched from printers.
     pub printer_thumbs: crate::printer_thumbs::PrinterThumbs,
+    /// Videos of prints found on printers, and who is watching.
+    pub videos: crate::videos::Videos,
     /// WebAuthn relying party + in-flight ceremonies (src/auth.rs).
     pub rp: auth::Rp,
 }
 
 impl AppState {
+    /// A printer's live status with manual specialty overrides applied.
+    pub fn printer_status(&self, printer_id: &str) -> Option<crate::printer::PrinterStatus> {
+        let mut s = self.printers.status(printer_id)?;
+        crate::specialty::apply_status(&self.db, &mut s);
+        Some(s)
+    }
+
+    /// Every connected printer's live status with manual specialty overrides applied.
+    pub fn printer_statuses(&self) -> Vec<crate::printer::PrinterStatus> {
+        self.printers
+            .statuses()
+            .into_iter()
+            .map(|mut s| {
+                crate::specialty::apply_status(&self.db, &mut s);
+                s
+            })
+            .collect()
+    }
+
     /// Pack `models`' copies onto plates with libslic3r's arrange (waits for
     /// the slicer: one engine call at a time).
     pub fn arrange(&self, models: &Vec<slicer::ModelInput>, config_json: &str, spacing_mm: f64) -> slicer::ArrangeResult {
@@ -80,6 +101,7 @@ impl AppState {
             printers,
             cameras: Default::default(),
             printer_thumbs: Default::default(),
+            videos: Default::default(),
             rp,
         }
     }
@@ -236,6 +258,12 @@ async fn list_filaments(
                     v["support"] = json!(info.support);
                     v["soluble"] = json!(info.soluble);
                     v["tray_material"] = json!(info.tray_material);
+                    v["specialty"] = json!(info.specialty);
+                    // Matches a loaded spool's `filament_id` (the Slice page's
+                    // loaded filaments).
+                    if !info.filament_id.is_empty() {
+                        v["filament_id"] = json!(info.filament_id);
+                    }
                 }
                 v
             })
@@ -508,7 +536,18 @@ async fn get_job(
     Extension(CurrentUser(user)): Extension<CurrentUser>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let (job, _, _) = visible_job(&state, &user, &id)?;
+    let (job, tree, viewer) = visible_job(&state, &user, &id)?;
+    // The same parts sliced for other printers (re-targets of one job).
+    let also: Vec<Value> = state
+        .db
+        .job_family(job.retargeted_from.as_deref().unwrap_or(&job.id))
+        .into_iter()
+        .filter(|j| j.id != job.id && viewer.can_see_job(&tree, j))
+        .map(|j| {
+            let machine = job_inputs(&j).map(|i| i.machine).unwrap_or_default();
+            json!({ "id": j.id, "status": j.status, "printer_name": j.printer_name, "machine": machine, "created_at": j.created_at })
+        })
+        .collect();
     let models: Vec<Value> = state
         .db
         .job_models(&id)
@@ -528,7 +567,43 @@ async fn get_job(
     v["plate"] = if plates.several() { Value::Null } else { json!(plates.plates[0]) };
     v["plates"] = json!(plates.plates);
     v["nozzle_plan"] = job.nozzle_plan_json.as_deref().and_then(|p| serde_json::from_str(p).ok()).unwrap_or(Value::Null);
+    v["also_sliced_for"] = json!(also);
     Ok(Json(v))
+}
+
+/// A job's real filament colours, in filament order, `None` where nobody
+/// chose one: its package names a colour then too, but a placeholder. `None`
+/// for uploads: their files' colours are their own. (The web app's twin:
+/// `jobColors`, web/src/jobConfig.ts.)
+pub(crate) fn known_colours(job: &Job) -> Option<Vec<Option<String>>> {
+    if job.source == "upload" {
+        return None;
+    }
+    let inputs = job_inputs(job)?;
+    let list = |raw: &Option<String>, key: &str| -> Value {
+        raw.as_deref()
+            .and_then(|j| serde_json::from_str::<Value>(j).ok())
+            .and_then(|v| v.get(key).cloned())
+            .unwrap_or(Value::Null)
+    };
+    let override_ = list(&job.overrides_json, "filament_colour");
+    let profile = list(&job.config_json, "default_filament_colour");
+    let at = |v: &Value, i: usize| -> Option<String> {
+        let c = match v {
+            Value::Array(a) => a.get(i)?.as_str()?,
+            Value::String(s) if i == 0 => s,
+            _ => return None,
+        };
+        c.starts_with('#').then(|| c.to_string())
+    };
+    Some(
+        (0..inputs.filaments.len())
+            .map(|i| {
+                let own = inputs.colours.get(i).filter(|c| !c.is_empty()).cloned();
+                own.or_else(|| at(&override_, i)).or_else(|| at(&profile, i))
+            })
+            .collect(),
+    )
 }
 
 /// What a job was made from. Jobs from before `inputs_json` name their
@@ -866,6 +941,8 @@ fn model_extension(file_name: &str) -> String {
 ///   placement, from older pages still.
 /// - `proposed`: what the page proposed before the user changed anything
 ///   (JSON object; kept for the defaults-changed report).
+/// - `retargeted_from`: the job these parts were sliced from before, for
+///   another printer (one the caller can see); stored as its family's first.
 async fn create_job(
     State(state): State<Arc<AppState>>,
     Extension(CurrentUser(user)): Extension<CurrentUser>,
@@ -890,6 +967,7 @@ async fn create_job(
     let mut proposed_str = String::new();
     let mut height_str = String::new();
     let mut project_str = String::new();
+    let mut retargeted_str = String::new();
 
     while let Some(field) = multipart.next_field().await.map_err(|e| bad(&e))? {
         let name = field.name().unwrap_or("").to_string();
@@ -926,6 +1004,7 @@ async fn create_job(
             "plate" | "plates" => plate_str = text.trim().to_string(),
             "proposed" => proposed_str = text.trim().to_string(),
             "project" => project_str = text.trim().to_string(),
+            "retargeted_from" => retargeted_str = text.trim().to_string(),
             "source" => inputs.source = text,
             "local_models" => {
                 let list: Vec<LocalModel> =
@@ -977,6 +1056,15 @@ async fn create_job(
 
     // The group the job is charged to, and every quota on the way.
     let (tree, viewer) = groups_api::context(&state, &user);
+    // Sliced again for another printer: the family's first job.
+    let retargeted_root = if retargeted_str.is_empty() {
+        None
+    } else {
+        match state.db.get_job(&retargeted_str) {
+            Some(j) if viewer.can_see_job(&tree, &j) => Some(j.retargeted_from.unwrap_or(j.id)),
+            _ => return Err(bad(&"retargeted_from: job not found")),
+        }
+    };
     match &inputs.group_id {
         // A key's own group: its maker (an admin or the group's manager) may.
         Some(g) if scope.as_ref().is_some_and(|s| s.group_id.as_deref() == Some(g.as_str()))
@@ -1060,6 +1148,9 @@ async fn create_job(
     );
     for (i, m) in models.iter().enumerate() {
         state.db.add_job_model(&job.id, i as i64, &m.name, &m.path, m.bytes, m.sha256.as_deref());
+    }
+    if let Some(root) = &retargeted_root {
+        state.db.set_job_retargeted_from(&job.id, root);
     }
     state.db.set_job_inputs(
         &job.id,
@@ -1261,7 +1352,7 @@ fn job_config(
             .iter()
             .enumerate()
             .map(|(i, c)| match c.as_str() {
-                "" => own.get(i).cloned().unwrap_or_else(|| json!("#808080")),
+                "" => own.get(i).cloned().unwrap_or_else(|| json!("")),
                 c => json!(c),
             })
             .collect();
@@ -1315,7 +1406,7 @@ fn plan_nozzles(state: &AppState, inputs: &JobInputs, config: &serde_json::Map<S
         Some(first) if priorities.all(|p| p == first) => first,
         _ => nozzles::Priority::SupportRight,
     };
-    let statuses: Vec<_> = targets.iter().filter_map(|p| state.printers.status(&p.id)).collect();
+    let statuses: Vec<_> = targets.iter().filter_map(|p| state.printer_status(&p.id)).collect();
 
     // Supports: 0 = the part's filament, N = filament N (parts print with 1).
     let filament_at = |key: &str| -> i64 {
@@ -1336,9 +1427,11 @@ fn plan_nozzles(state: &AppState, inputs: &JobInputs, config: &serde_json::Map<S
             let n = i as i64 + 1;
             nozzles::Filament {
                 material: info.as_ref().map(|f| f.tray_material.clone()).unwrap_or_default(),
-                colour: colours.and_then(|c| c.get(i)).and_then(Value::as_str).map(String::from),
+                colour: colours.and_then(|c| c.get(i)).and_then(Value::as_str).filter(|c| !c.is_empty()).map(String::from),
                 support: n != 1 && (n == base || n == interface || info.as_ref().is_some_and(|f| f.support)),
                 printable: info.as_ref().map_or(3, |f| f.printable),
+                specialty: info.as_ref().is_some_and(|f| f.specialty),
+                filament_id: info.as_ref().map(|f| f.filament_id.clone()).filter(|id| !id.is_empty()),
             }
         })
         .collect();
@@ -1976,6 +2069,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(overlay::routes())
         .merge(crate::farm_api::routes())
         .merge(crate::printer_thumbs::routes())
+        .merge(crate::videos::routes())
         .merge(crate::feedback_api::routes())
         .merge(crate::reports_api::routes())
         .merge(crate::roles_api::routes())

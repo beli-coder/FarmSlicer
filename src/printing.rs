@@ -5,6 +5,7 @@
 //! failed | cancelled. The upload and start run in a background task; the
 //! tracker ([`track`]) moves prints along as their printer reports.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -228,11 +229,11 @@ pub fn maps_filaments(printer: &Printer) -> bool {
 
 /// The filament mapping to send with a print: the one asked for, or the
 /// suggestion; none for printers that don't map filaments.
-pub fn mapping_for(printer: &Printer, plate: &Plate, asked: Option<Vec<i64>>, status: Option<&PrinterStatus>) -> Vec<i64> {
+pub fn mapping_for(job: &Job, printer: &Printer, plate: &Plate, asked: Option<Vec<i64>>, status: Option<&PrinterStatus>) -> Vec<i64> {
     if !maps_filaments(printer) {
         return Vec::new();
     }
-    asked.unwrap_or_else(|| suggest_mapping(plate, status))
+    asked.unwrap_or_else(|| suggest_mapping(&with_known_colours(plate, crate::server::known_colours(job)), status))
 }
 
 /// Everything wrong with sending `plate` to `printer` with `mapping` as
@@ -250,9 +251,25 @@ fn is_external(slot: i64) -> bool {
     slot == 254 || slot == 255
 }
 
-/// A tray for each filament the plate uses: same material, nearest colour,
+/// `plate` with "" for the colours nobody chose (its package holds
+/// placeholders for them).
+fn with_known_colours(plate: &Plate, known: Option<Vec<Option<String>>>) -> Plate {
+    let mut plate = plate.clone();
+    if let Some(known) = known {
+        for f in &mut plate.filaments {
+            f.color = known.get(f.id as usize - 1).cloned().flatten().unwrap_or_default();
+        }
+    }
+    plate
+}
+
+/// A tray for each filament the plate uses: same material, nearest colour
+/// (any, in tray order, for a filament without one),
 /// each tray used once while unused ones remain. Index = filament id - 1;
 /// -1 = not used by this plate (or nothing suitable is loaded).
+///
+/// Specialty trays (`Tray::specialty`) are **never** chosen automatically:
+/// using one requires explicit selection (`ams_mapping` + `allow_specialty`).
 ///
 /// An external spool only when no unused AMS tray fits: Bambu printers keep
 /// reporting the external spool's last filament type with nothing loaded,
@@ -265,17 +282,20 @@ pub fn suggest_mapping(plate: &Plate, status: Option<&PrinterStatus>) -> Vec<i64
     let trays = loaded_trays(status);
     let mut used: Vec<i64> = Vec::new();
     for f in &plate.filaments {
-        // Same material, and on dual-nozzle printers an AMS that feeds the
-        // nozzle the slicer gave the filament.
+        // Same material, non-specialty only, and on dual-nozzle printers an AMS
+        // that feeds the nozzle the slicer gave the filament.
         let candidates = trays.iter().filter(|t| {
-            t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material)) && same_nozzle(f, t)
+            !t.specialty
+                && t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material))
+                && same_nozzle(f, t)
         });
         let best = candidates
             .map(|t| {
                 // Colour distances stay below 1e3.
                 let external_penalty = if is_external(t.slot) { 1e3 } else { 0.0 };
                 let reuse_penalty = if used.contains(&t.slot) { 1e6 } else { 0.0 };
-                (t.slot, color_distance(&f.color, t.color.as_deref().unwrap_or("")) + external_penalty + reuse_penalty)
+                let colour = if f.color.is_empty() { 0.0 } else { color_distance(&f.color, t.color.as_deref().unwrap_or("")) };
+                (t.slot, colour + external_penalty + reuse_penalty)
             })
             .min_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((slot, _)) = best {
@@ -304,6 +324,67 @@ pub fn plate_problem(plate: &Plate, printer: &Printer) -> Option<String> {
         .then(|| format!("sliced for the {want}; {} has the {have}", printer.name))
 }
 
+/// A specialty tray referenced by an AMS mapping. Returned in 409 responses
+/// when the caller did not pass `allow_specialty: true`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SpecialtySlot {
+    pub filament: u32,
+    pub slot: i64,
+    pub label: String,
+    pub material: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// Specialty trays used by `mapping` against `status`. Empty = none.
+pub fn specialty_in_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStatus>) -> Vec<SpecialtySlot> {
+    let Some(status) = status else { return Vec::new() };
+    let trays = loaded_trays(status);
+    let mut out = Vec::new();
+    for f in &plate.filaments {
+        let slot = mapping.get(f.id as usize - 1).copied().unwrap_or(-1);
+        if slot < 0 {
+            continue;
+        }
+        if let Some(t) = trays.iter().find(|t| t.slot == slot && t.specialty) {
+            out.push(SpecialtySlot {
+                filament: f.id,
+                slot: t.slot,
+                label: crate::specialty::slot_label(t),
+                material: t.material.clone().unwrap_or_default(),
+                name: t.name.clone(),
+                reason: t.specialty_reason.clone(),
+                source: t.specialty_source.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Clear, actionable 409 error text when a mapping names specialty spool(s)
+/// without `allow_specialty: true`.
+pub fn specialty_error_message(slots: &[SpecialtySlot]) -> String {
+    let list: Vec<String> = slots
+        .iter()
+        .map(|s| {
+            let spool = s.name.as_deref().unwrap_or(&s.material);
+            let why = match s.reason.as_deref() {
+                Some(r) if !r.eq_ignore_ascii_case(spool) => format!(" ({r})"),
+                _ => String::new(),
+            };
+            format!("filament {} → slot {} ({}, {}{})", s.filament, s.slot, s.label, spool, why)
+        })
+        .collect();
+    format!(
+        "specialty spool requires explicit opt-in: {}. Choose a non-specialty tray instead, or re-send with ams_mapping naming this slot and allow_specialty: true if this print specifically needs it.",
+        list.join("; ")
+    )
+}
+
 /// Problems with a mapping against what's loaded. Empty = fine.
 pub fn check_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStatus>) -> Vec<String> {
     let mut problems = Vec::new();
@@ -311,7 +392,28 @@ pub fn check_mapping(plate: &Plate, mapping: &[i64], status: Option<&PrinterStat
     for f in &plate.filaments {
         let slot = mapping.get(f.id as usize - 1).copied().unwrap_or(-1);
         if slot < 0 {
-            problems.push(format!("filament {} ({}) has no tray", f.id, f.material));
+            let specialty_matches: Vec<String> = trays
+                .iter()
+                .filter(|t| {
+                    t.specialty
+                        && t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material))
+                        && same_nozzle(f, t)
+                })
+                .map(|t| {
+                    let what = t.specialty_reason.as_deref().or(t.name.as_deref()).unwrap_or(&f.material);
+                    format!("slot {} ({}: {})", t.slot, crate::specialty::slot_label(t), what)
+                })
+                .collect();
+            if specialty_matches.is_empty() {
+                problems.push(format!("filament {} ({}) has no tray", f.id, f.material));
+            } else {
+                problems.push(format!(
+                    "filament {} ({}) has no non-specialty tray (specialty spool loaded in {}; select explicitly with ams_mapping and allow_specialty: true)",
+                    f.id,
+                    f.material,
+                    specialty_matches.join(", ")
+                ));
+            }
             continue;
         }
         match trays.iter().find(|t| t.slot == slot) {
@@ -395,9 +497,23 @@ pub enum SendStep {
     Starting,
 }
 
+/// The colour of the spool each filament is mapped to; `None` when no
+/// mapped tray says one.
+fn spool_colors(mapping: &[i64], status: &PrinterStatus) -> Option<Vec<Option<String>>> {
+    let trays = loaded_trays(status);
+    let colors: Vec<Option<String>> =
+        mapping.iter().map(|slot| trays.iter().find(|t| t.slot == *slot).and_then(|t| t.color.clone())).collect();
+    colors.iter().any(Option::is_some).then_some(colors)
+}
+
 /// Upload and start `print` (already recorded, status `uploading`) in the
 /// background.
 pub fn spawn_send(state: Arc<AppState>, print: PrintRecord, package_path: String, plate: Plate, mapping: Vec<i64>, options: PrintOptions) {
+    // Trays change afterwards: what the filaments are is known now.
+    let status = print.printer_id.as_deref().and_then(|p| state.printers.status(p));
+    if let Some(colors) = status.and_then(|s| spool_colors(&mapping, &s)) {
+        state.db.set_print_filament_colors(&print.id, &serde_json::to_string(&colors).expect("colours serialize"));
+    }
     tokio::spawn(async move {
         if let Err(e) = send(&state, &print, &package_path, &plate, &mapping, &options).await {
             eprintln!("Print {} ({} on {}): {e}", print.id, print.name, print.printer_name);
@@ -603,8 +719,36 @@ pub fn refused_start(error: Option<&str>) -> bool {
         .is_some_and(bed_not_ready)
 }
 
-fn apply(state: &AppState, status: &PrinterStatus) {
+/// The layer `print` is on by this report, if the printer is printing it.
+/// (0 is the start sequence; an unnamed report could be another job's.)
+fn layer_of(print: &PrintRecord, status: &PrinterStatus) -> Option<i64> {
+    let printing = status.online
+        && status.state.as_deref() == Some(state::RUNNING)
+        && matches!(print.status.as_str(), "printing" | "paused")
+        && match_print(print, status) == Match::Ours;
+    status.layer.filter(|n| printing && *n > 0)
+}
+
+/// The layer each running print was last seen on.
+type LayersSeen = HashMap<String, i64>;
+
+/// Note when a print's layers begin (src/db/layers.rs).
+fn follow_layer(state: &AppState, seen: &mut LayersSeen, print: &PrintRecord, status: &PrinterStatus) {
+    let Some(layer) = layer_of(print, status) else { return };
+    let before = seen.insert(print.id.clone(), layer);
+    if before == Some(layer) {
+        return;
+    }
+    let now = chrono::Utc::now().timestamp();
+    if before.is_none() {
+        state.db.forget_old_layers(now);
+    }
+    state.db.record_layer(&print.id, layer, now);
+}
+
+fn apply(state: &AppState, status: &PrinterStatus, seen: &mut LayersSeen) {
     for print in state.db.list_prints(Some(&status.printer_id), true, 20) {
+        follow_layer(state, seen, &print, status);
         // The background task owns uploads.
         if print.status == "uploading" {
             continue;
@@ -623,6 +767,7 @@ fn apply(state: &AppState, status: &PrinterStatus) {
                     // and the printer waits for its bed to be cleared.
                     crate::queue::bed_not_ready(state, &print);
                 } else if matches!(new_status, "finished" | "failed" | "cancelled") {
+                    seen.remove(&print.id);
                     crate::outcomes::record_automatic(state, &print, new_status, error.as_deref());
                     crate::queue::print_ended(state, &print, new_status);
                     crate::dispatch::poke(state);
@@ -647,14 +792,15 @@ fn apply(state: &AppState, status: &PrinterStatus) {
 /// prints the printer never picked up.
 pub async fn track(state: Arc<AppState>) {
     let mut events = state.printers.subscribe();
+    let mut seen = LayersSeen::new();
     let mut sweep = tokio::time::interval(Duration::from_secs(30));
     loop {
         tokio::select! {
             event = events.recv() => match event {
-                Ok(status) => apply(&state, &status),
+                Ok(status) => apply(&state, &status, &mut seen),
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                     for status in state.printers.statuses() {
-                        apply(&state, &status);
+                        apply(&state, &status, &mut seen);
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
@@ -698,12 +844,53 @@ mod tests {
             material: Some(material.into()),
             color: Some(color.into()),
             name: None,
+            filament_id: None,
             remain: None,
             remain_g: None,
             nozzle_temp_min: None,
             nozzle_temp_max: None,
             nozzle: None,
+            specialty: false,
+            specialty_source: None,
+            specialty_reason: None,
         }
+    }
+
+    #[test]
+    fn suggest_mapping_never_picks_specialty_spools() {
+        // Exact incident: PLA Glow (exact colour match, 830 g known) vs ordinary grey PLA (unknown remain).
+        let glow = Tray {
+            name: Some("PLA Glow".into()),
+            remain: Some(83),
+            remain_g: Some(830),
+            specialty: true,
+            specialty_source: Some("auto".into()),
+            specialty_reason: Some("PLA Glow".into()),
+            ..tray(0, "PLA", "#00FF00")
+        };
+        let grey = tray(1, "PLA", "#808080");
+        let s = status_with(vec![glow.clone(), grey]);
+        let p = plate(vec![(1, "PLA", "#00FF00")]);
+        // Must pick ordinary grey PLA (slot 1), never Glow (slot 0).
+        assert_eq!(suggest_mapping(&p, Some(&s)), vec![1]);
+        assert!(specialty_in_mapping(&p, &[1], Some(&s)).is_empty());
+
+        // Explicitly naming slot 0 flags it as specialty.
+        let spec = specialty_in_mapping(&p, &[0], Some(&s));
+        assert_eq!(spec.len(), 1);
+        assert_eq!(spec[0].slot, 0);
+        let msg = specialty_error_message(&spec);
+        assert!(msg.contains("allow_specialty: true"), "{msg}");
+        assert!(msg.contains("PLA Glow"), "{msg}");
+
+        // If ONLY a specialty spool matches, suggest_mapping returns -1 and
+        // check_mapping explains that only a specialty spool is loaded.
+        let only_glow = status_with(vec![glow]);
+        let m = suggest_mapping(&p, Some(&only_glow));
+        assert_eq!(m, vec![-1]);
+        let probs = check_mapping(&p, &m, Some(&only_glow));
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("non-specialty") && probs[0].contains("PLA Glow") && probs[0].contains("allow_specialty: true"), "{probs:?}");
     }
 
     #[test]
@@ -754,6 +941,28 @@ mod tests {
             check: None,
             objects: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_placeholder_colour_picks_no_tray() {
+        // Sliced without colours: the package says grey, nobody asked for it.
+        let mut s = status_with(vec![tray(0, "PLA", "#C12E1F"), tray(1, "PLA", "#808080")]);
+        s.external = vec![tray(255, "PLA", "#808080")];
+        let p = plate(vec![(1, "PLA", "#808080"), (2, "PLA", "#808080")]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, Some(vec![None, None])), Some(&s)), vec![0, 1]);
+        // A grey somebody chose, and an upload's own, do count.
+        let grey = Some(vec![Some("#808080".into()), None]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, grey), Some(&s)), vec![1, 0]);
+        assert_eq!(suggest_mapping(&with_known_colours(&p, None), Some(&s))[0], 1);
+    }
+
+    #[test]
+    fn a_print_remembers_its_spools_colours() {
+        let s = status_with(vec![tray(0, "PLA", "#C12E1F"), tray(1, "PLA-S", "#FFFFFF")]);
+        assert_eq!(spool_colors(&[1, -1, 0], &s), Some(vec![Some("#FFFFFF".into()), None, Some("#C12E1F".into())]));
+        // No mapping (other firmware), or slots nobody reports: nothing known.
+        assert_eq!(spool_colors(&[], &s), None);
+        assert_eq!(spool_colors(&[7], &s), None);
     }
 
     #[test]
@@ -830,6 +1039,21 @@ mod tests {
         assert_eq!(file_name("Ünïcode (v2)+", "1a2b3c4d-xxxx", PackageFormat::Gcode), "_n_code__v2__-1a2b3c4d.gcode");
     }
 
+    #[test]
+    fn a_layer_counts_only_while_the_printer_prints_it() {
+        let mut s = status_with(vec![]);
+        s.state = Some(state::RUNNING.into());
+        s.layer = Some(7);
+        let print = record("printing");
+        s.job_file = Some(print.file_name.clone());
+        assert_eq!(layer_of(&print, &s), Some(7));
+        // The start sequence, a pause, another job, a print not seen running yet.
+        assert_eq!(layer_of(&print, &PrinterStatus { layer: Some(0), ..s.clone() }), None);
+        assert_eq!(layer_of(&print, &PrinterStatus { state: Some(state::PAUSE.into()), ..s.clone() }), None);
+        assert_eq!(layer_of(&print, &PrinterStatus { job_file: Some("other.gcode.3mf".into()), ..s.clone() }), None);
+        assert_eq!(layer_of(&record("starting"), &s), None);
+    }
+
     fn record(status: &str) -> PrintRecord {
         PrintRecord {
             id: "1a2b3c4d".into(),
@@ -843,14 +1067,17 @@ mod tests {
             file_name: "Bracket-1a2b3c4d.gcode.3mf".into(),
             name: "Bracket".into(),
             ams_mapping: None,
+            filament_colors: None,
             options: None,
             approval_reason: None,
             decided_by: None,
             safety_review: false,
+            allow_specialty: false,
             status: status.into(),
             progress: 0,
             error: None,
             created_at: String::new(),
+            uploaded_at: None,
             started_at: None,
             finished_at: None,
             updated_at: String::new(),

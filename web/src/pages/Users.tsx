@@ -10,6 +10,8 @@ import type { Rule } from "../groups";
 import { ruleText } from "../groups";
 import PageHeader from "../components/PageHeader";
 import { assignableSiteRoles, roleName, useRoles } from "../roles";
+import { InputField } from "../components/FormFields";
+import { CheckField, SelectField } from "../components/Choice";
 
 interface AdminUser extends User {
   role_name: string;
@@ -228,13 +230,12 @@ export default function UsersPage() {
                   {u.role === "owner" || locked || !manages ? (
                     <span className="status-badge">{u.role_name}</span>
                   ) : (
-                    <select value={u.role} onChange={(e) => setUserRole(u, e.target.value)}>
-                      {options.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
+                    <SelectField
+                      ariaLabel={`${u.username}'s role`}
+                      value={u.role}
+                      onChange={(v) => setUserRole(u, v)}
+                      options={options.map((r) => ({ id: r.id, label: r.name }))}
+                    />
                   )}
                 </td>
                 <td data-label="Passkeys">
@@ -251,15 +252,9 @@ export default function UsersPage() {
                   {u.kind === "guest" ? (
                     <span className="hint">no passkey</span>
                   ) : (
-                    <label className="checkbox-label">
-                      <input
-                        type="checkbox"
-                        checked={u.remote_access}
-                        disabled={locked}
-                        onChange={(e) => setRemoteAccess(u, e.target.checked)}
-                      />{" "}
+                    <CheckField selected={u.remote_access} onChange={(v) => setRemoteAccess(u, v)} disabled={locked}>
                       {u.remote_access ? "allowed" : "local only"}
-                    </label>
+                    </CheckField>
                   )}
                 </td>
                 <td data-label="Groups">
@@ -314,7 +309,7 @@ export default function UsersPage() {
                     "—"
                   )}
                 </td>
-                <td className="cell-actions">
+                <td className="cell-actions cell-wrap">
                   {suspending?.id === u.id ? (
                     <form
                       className="inline-form"
@@ -323,13 +318,13 @@ export default function UsersPage() {
                         setSuspended(u, true, suspending.reason);
                       }}
                     >
-                      <input
-                        type="text"
-                        placeholder="Why (shown to admins)"
+                      <InputField
+                        ariaLabel="Why"
                         value={suspending.reason}
-                        maxLength={500}
+                        onChange={(v) => setSuspending({ id: u.id, reason: v })}
+                        placeholder="Why (shown to admins)"
                         autoFocus
-                        onChange={(e) => setSuspending({ id: u.id, reason: e.target.value })}
+                        maxLength={500}
                       />{" "}
                       <button className="btn-sm btn-danger" type="submit">
                         Suspend
@@ -380,30 +375,16 @@ export default function UsersPage() {
         <>
       <h3>Add user</h3>
       <form className="printer-form" onSubmit={create}>
-        <label>
-          Username
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="off"
-            required
-          />
-        </label>
-        <label>
-          Role
-          <select value={role} onChange={(e) => setRole(e.target.value)}>
-            {assignable.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="checkbox-label">
-          <input type="checkbox" checked={remote} onChange={(e) => setRemote(e.target.checked)} />
+        <InputField label="Username" value={username} onChange={setUsername} required autoComplete="off" />
+        <SelectField
+          label="Role"
+          value={role}
+          onChange={setRole}
+          options={assignable.map((r) => ({ id: r.id, label: r.name }))}
+        />
+        <CheckField selected={remote} onChange={setRemote}>
           Remote access (the invite link and passkey sign-in work from the internet)
-        </label>
+        </CheckField>
         <button className="btn-primary" type="submit" disabled={busy}>
           {busy ? "Creating…" : "Create account and invite link"}
         </button>

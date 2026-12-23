@@ -16,21 +16,34 @@ import { BLOCKER, ENFORCER, PaintLayer, type Cursor, type PaintKind } from "../.
 import type { PaintChange } from "./history";
 import type { Brush, PaintSettings } from "./paintSettings";
 import { filamentColor, meshInfo, type Part } from "./part";
+import { TOUCH } from "./touch";
+import { SliderField } from "../Fields";
+import { Tip } from "../Tip";
 
 const BRUSHES: { brush: Brush; label: string; title: string; kinds?: PaintKind[] }[] = [
   { brush: "circle", label: "Circle", title: "Paints what you see under the circle" },
   { brush: "sphere", label: "Sphere", title: "Paints the surface within the sphere, front and back" },
-  { brush: "triangle", label: "Triangles", title: "Whole triangles under the circle, no splitting" },
+  { brush: "triangle", label: "Triangles", title: "Paint whole triangles of the surface, without cutting any of them" },
   { brush: "smart", label: "Smart fill", title: "A smooth region: stops at edges sharper than the angle" },
   { brush: "bucket", label: "Fill", title: "The connected region painted like the face you click" },
   { brush: "height", label: "Height range", title: "Everything in a band of heights", kinds: ["color"] },
 ];
+
+const CLEAR_LABEL: Record<PaintKind, string> = {
+  color: "Clear colours",
+  supports: "Clear supports",
+  seam: "Clear seam",
+  fuzzy: "Clear fuzzy skin",
+};
 
 /** What the second button / Shift paints instead: block for enforce, erase otherwise. */
 function alternate(kind: PaintKind, state: number): number {
   if ((kind === "supports" || kind === "seam") && state === ENFORCER) return BLOCKER;
   return 0;
 }
+
+const MM = { style: "unit", unit: "millimeter" } as const;
+const DEGREES = { style: "unit", unit: "degree" } as const;
 
 /** The paint panel: what to paint, with which brush. */
 export function PaintControls({
@@ -48,6 +61,7 @@ export function PaintControls({
 }) {
   const set = (patch: Partial<PaintSettings>) => onChange({ ...settings, ...patch });
   const { kind } = settings;
+  const fills = settings.brush === "smart" || settings.brush === "bucket";
   const states: { state: number; label: string; color?: string }[] =
     kind === "color"
       ? Array.from({ length: filamentCount }, (_, i) => ({ state: i + 1, label: String(i + 1), color: filamentColor(colors, i + 1) }))
@@ -67,13 +81,13 @@ export function PaintControls({
               key={s.state}
               className={`btn-sm ${settings.state === s.state ? "active" : ""}`}
               onClick={() => set({ state: s.state })}
-              title={kind === "color" ? `Paint filament ${s.state}` : s.label}
+              aria-label={kind === "color" ? `Paint filament ${s.state}` : undefined}
             >
               {s.color && <span className="filament-swatch" style={{ background: s.color }} aria-hidden />}
               {s.label}
             </button>
           ))}
-          <button className={`btn-sm ${settings.state === 0 ? "active" : ""}`} onClick={() => set({ state: 0 })} title="Erase paint">
+          <button className={`btn-sm ${settings.state === 0 ? "active" : ""}`} onClick={() => set({ state: 0 })}>
             Erase
           </button>
         </div>
@@ -82,57 +96,62 @@ export function PaintControls({
         <span className="placement-label">Brush</span>
         <div className="paint-states">
           {BRUSHES.filter((b) => !b.kinds || b.kinds.includes(kind)).map((b) => (
-            <button
-              key={b.brush}
-              className={`btn-sm ${settings.brush === b.brush ? "active" : ""}`}
-              onClick={() => set({ brush: b.brush })}
-              title={b.title}
-            >
-              {b.label}
-            </button>
+            <Tip key={b.brush} text={b.title}>
+              <button
+                className={`btn-sm ${settings.brush === b.brush ? "active" : ""}`}
+                onClick={() => set({ brush: b.brush })}
+              >
+                {b.label}
+              </button>
+            </Tip>
           ))}
         </div>
       </div>
       {(settings.brush === "circle" || settings.brush === "sphere" || settings.brush === "triangle" || settings.brush === "height") && (
-        <label className="placement-row">
+        <div className="placement-row">
           <span className="placement-label">{settings.brush === "height" ? "Band" : "Size"}</span>
-          <input
-            type="range"
+          <SliderField
+            label={settings.brush === "height" ? "Band" : "Size"}
             min={0.2}
             max={30}
             step={0.1}
             value={settings.radius}
-            onChange={(e) => set({ radius: Number(e.target.value) })}
+            format={MM}
+            onChange={(radius) => set({ radius })}
           />
           <span className="placement-unit">{settings.radius.toFixed(1)} mm</span>
-        </label>
+        </div>
       )}
       {(settings.brush === "smart" || settings.brush === "bucket") && (
-        <label className="placement-row">
+        <div className="placement-row">
           <span className="placement-label">Angle</span>
-          <input type="range" min={1} max={90} step={1} value={settings.angle} onChange={(e) => set({ angle: Number(e.target.value) })} />
+          <SliderField label="Angle" min={1} max={90} value={settings.angle} format={DEGREES} onChange={(angle) => set({ angle })} />
           <span className="placement-unit">{settings.angle}°</span>
-        </label>
+        </div>
       )}
       {kind === "supports" && (
-        <label className="placement-row" title="Only faces hanging over more than this get paint">
-          <span className="placement-label">Overhangs</span>
-          <input
-            type="range"
+        <div className="placement-row">
+          <span className="placement-label">Faces</span>
+          <SliderField
+            label="Only faces overhanging at least"
             min={0}
             max={89}
-            step={1}
             value={settings.overhangDeg}
-            onChange={(e) => set({ overhangDeg: Number(e.target.value) })}
+            format={DEGREES}
+            onChange={(overhangDeg) => set({ overhangDeg })}
           />
-          <span className="placement-unit">{settings.overhangDeg ? `${settings.overhangDeg}°` : "any face"}</span>
-        </label>
+          <span className="placement-unit">{settings.overhangDeg ? `overhanging ${settings.overhangDeg}°+` : "any"}</span>
+        </div>
       )}
-      <div className="placement-row paint-hint">
-        {settings.brush === "smart" || settings.brush === "bucket" ? "Click a face" : "Drag on the part"} ·{" "}
-        {kind === "supports" || kind === "seam" ? "Shift: block" : "Shift: erase"} · right-drag turns the view
-        <button className="btn-sm btn-ghost" onClick={onClear} title="Remove this kind of paint from the model">
-          Clear
+      <div className="paint-hint">
+        {fills ? (TOUCH ? "Tap a face" : "Click a face") : "Drag on the part"} ·{" "}
+        {TOUCH
+          ? "drag beside it to turn the view"
+          : `${kind === "supports" || kind === "seam" ? "Shift: block" : "Shift: erase"} · right-drag turns the view`}
+      </div>
+      <div className="placement-row placement-foot">
+        <button className="btn-sm btn-ghost" onClick={onClear}>
+          {CLEAR_LABEL[kind]}
         </button>
       </div>
     </div>

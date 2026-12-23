@@ -2,6 +2,8 @@ import { useState } from "react";
 import { apiJson } from "../auth";
 import { errorText, useJson } from "../api";
 import type { Printer } from "../printers";
+import { InputField } from "./FormFields";
+import { CheckField, Choice } from "./Choice";
 
 export interface Pool {
   id: string;
@@ -111,38 +113,35 @@ function PoolForm({
 
   return (
     <div className="pool-form">
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
-      </label>
+      <InputField label="Name" value={name} onChange={setName} maxLength={100} />
       <fieldset>
         <legend>Printers</legend>
         {printers.map((p) => (
-          <label key={p.id} className="checkbox-label">
-            <input type="checkbox" checked={printerIds.includes(p.id)} onChange={() => toggle(printerIds, setPrinterIds, p.id)} />
+          <CheckField key={p.id} selected={printerIds.includes(p.id)} onChange={() => toggle(printerIds, setPrinterIds, p.id)}>
             {p.name}
-          </label>
+          </CheckField>
         ))}
       </fieldset>
       <fieldset>
         <legend>Operators</legend>
         {users.length === 0 && <span className="hint">No accounts to choose from (guests can't operate printers).</span>}
         {users.map((u) => (
-          <label key={u.id} className="checkbox-label">
-            <input type="checkbox" checked={operatorIds.includes(u.id)} onChange={() => toggle(operatorIds, setOperatorIds, u.id)} />
+          <CheckField key={u.id} selected={operatorIds.includes(u.id)} onChange={() => toggle(operatorIds, setOperatorIds, u.id)}>
             {u.username}
-          </label>
+          </CheckField>
         ))}
       </fieldset>
-      <label>
-        Parts of different projects on one plate
-        <select value={mixing} onChange={(e) => setMixing(e.target.value as typeof mixing)}>
-          <option value="">As the site says</option>
-          <option value="none">Never</option>
-          <option value="group">Same group and client only</option>
-          <option value="any">Any</option>
-        </select>
-      </label>
+      <Choice
+        label="Parts of different projects on one plate"
+        value={mixing}
+        onChange={(v) => setMixing(v as typeof mixing)}
+        options={[
+          { id: "", label: "As the site says" },
+          { id: "none", label: "Never" },
+          { id: "group", label: "Same group and client only" },
+          { id: "any", label: "Any" },
+        ]}
+      />
       {error && <p className="login-error">{error}</p>}
       <div className="modal-actions">
         {pool && (

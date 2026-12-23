@@ -3,25 +3,6 @@
 Known problems not being worked on right now. Claim one by marking it
 `in progress — <thread/branch>` (and committing that) before starting.
 
-## Frontend lint errors (`cd web && bun run lint`)
-
-20 errors + 1 warning from before the groups work, so `bun run lint` exits 1
-(CI doesn't run it; `bun run build` passes). By rule:
-
-- `react-hooks/set-state-in-effect`: `auth.tsx:60`, `components/ProfileEditor.tsx`
-  (44, 58), `components/SearchSelect.tsx:62`, `pages/Printers.tsx:53`,
-  `pages/Profiles.tsx` (59, 109), `pages/Slice.tsx` (328, 383). The pattern
-  `useJson(url, rev)` in `web/src/api.ts` is the lint-clean replacement for
-  "load() in useEffect".
-- `react-hooks/immutability`: `components/ModelViewer.tsx` (124, 129).
-- `@typescript-eslint/no-explicit-any`: `components/ModelViewer.tsx`.
-- `react-refresh/only-export-components`: `auth.tsx`, `main.tsx`.
-- `no-useless-assignment`: `auth.tsx`.
-- `react-hooks/exhaustive-deps` (warning): `pages/Slice.tsx:378`.
-
-Why it matters: lint can't gate CI until it is clean, and the
-set-state-in-effect cases cause extra renders.
-
 ## "Sign in with a passkey" (no username) fails for non-discoverable credentials
 
 Registration (`auth_api::begin_registration` → webauthn-rs
@@ -34,6 +15,23 @@ discoverable credentials regardless, so most users won't notice. Reproduce:
 Playwright + CDP `WebAuthn.addVirtualAuthenticator` (ctap2, internal,
 hasResidentKey), register through setup, invite or join, log out, use the
 username-less button. Affects setup, invites and the join flow alike.
+
+## `printers-e2e` fails on buildhost with EPIPE, though it passes in CI
+
+`tests/run-e2e.sh tests/printers-e2e.mjs` on buildhost (Node 22.22.1) stops
+every time after "labels are limited", at the non-manager's group logo upload
+(`PUT /api/groups/{id}/logo`, expected 403): `TypeError: fetch failed`,
+`cause: Error: write EPIPE`. Seen 2026-12-21 on master e79428f, whose CI run
+passed. Why it matters: a full local run always ends in failure, and the rest
+of that suite doesn't run there.
+
+## The Jobs table is wider than a 1400 px window for people in groups
+
+With the Group, Printer and Cost columns filled and a long group path, `/jobs`
+scrolls sideways at 1400 px (207 px over on f5d0b11, 171 since the group menu
+is capped at 14rem), so the row's buttons are off screen. Seen 2026-12-21,
+headless with mocked jobs. The label menu (`.label-menu`) also opens past the
+right edge at 360 px when the label button is far right in its row.
 
 ## Custom profiles have no owner: any full account can edit or delete any of them
 
@@ -93,8 +91,7 @@ checked clean, but its stats said 110,463 s and 1,027 g where the
 package says 443,074 s and 2,351 g; per filament 0.35-0.5x (filament 1:
 212.7 g vs 601.2 g). Single-filament X1C uploads read about 0.83x
 (25,689 s vs 31,049 s). Why it matters: print rules (`max_minutes`) use
-`gcode::effective_time`, and grams feed costs; CLAUDE.md already notes
-multi-material H2D files hadn't been through the check.
+`gcode::effective_time`, and grams feed costs.
 
 ## Claim the `farmslicer` social handles
 

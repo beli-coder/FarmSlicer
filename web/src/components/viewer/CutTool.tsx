@@ -10,8 +10,12 @@ import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import type { ConnectorKind, ConnectorShape } from "../../model/cut";
 import { cutNormal, cutPivot, type CutSettings } from "./cutSettings";
+import { TOUCH } from "./touch";
 import { toScreen, useDrag, worldPerPixel } from "./drag";
 import type { Part } from "./part";
+import { CheckField } from "../Choice";
+import { NumberBox, SliderField } from "../Fields";
+import { Tip } from "../Tip";
 
 const PLANE_COLOR = "#ffd23f";
 const HOVER_COLOR = "#ffffff";
@@ -239,6 +243,7 @@ export function CutPlane({
   );
 }
 
+/** A slider and its number: the cut follows both as they change. */
 function Num({
   label,
   value,
@@ -246,6 +251,8 @@ function Num({
   max,
   step,
   unit,
+  whole,
+  over,
   onChange,
 }: {
   label: string;
@@ -253,23 +260,37 @@ function Num({
   min: number;
   max: number;
   step: number;
-  unit: string;
+  unit: "mm" | "°" | "";
+  whole?: boolean;
+  /** Numbers past the slider's end can be typed. */
+  over?: boolean;
   onChange: (v: number) => void;
 }) {
   return (
-    <label className="placement-row">
+    <div className="placement-row">
       <span className="placement-label">{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <input
-        className="object-number"
-        type="number"
+      <SliderField
+        label={label}
+        value={value}
+        min={min}
+        max={max}
         step={step}
-        value={Number(value.toFixed(2))}
-        onChange={(e) => Number.isFinite(Number(e.target.value)) && onChange(Number(e.target.value))}
-        onKeyDown={(e) => e.stopPropagation()}
+        fillFrom={Math.max(0, min)}
+        format={unit ? { style: "unit", unit: unit === "mm" ? "millimeter" : "degree" } : undefined}
+        onChange={onChange}
+      />
+      <NumberBox
+        label={unit ? `${label} (${unit})` : label}
+        value={value}
+        min={min}
+        max={over ? undefined : max}
+        step={step}
+        whole={whole}
+        live
+        onCommit={onChange}
       />
       <span className="placement-unit">{unit}</span>
-    </label>
+    </div>
   );
 }
 
@@ -332,10 +353,9 @@ export function CutControls({
           ))}
         </div>
       </div>
-      <label className="placement-row placement-check">
-        <input type="checkbox" checked={settings.layUpper} onChange={(e) => set({ layUpper: e.target.checked })} />
+      <CheckField selected={settings.layUpper} onChange={(layUpper) => set({ layUpper })}>
         Turn the upper half onto its cut face
-      </label>
+      </CheckField>
       {canConnect && (
         <>
           <div className="placement-row">
@@ -345,14 +365,14 @@ export function CutControls({
                 None
               </button>
               {CONNECTORS.map(({ kind: k, label, title }) => (
-                <button
-                  key={k}
-                  className={`btn-sm ${settings.count > 0 && c.kind === k ? "active" : ""}`}
-                  onClick={() => set({ count: settings.count || 1, connector: { ...c, kind: k } })}
-                  title={title}
-                >
-                  {label}
-                </button>
+                <Tip key={k} text={title}>
+                  <button
+                    className={`btn-sm ${settings.count > 0 && c.kind === k ? "active" : ""}`}
+                    onClick={() => set({ count: settings.count || 1, connector: { ...c, kind: k } })}
+                  >
+                    {label}
+                  </button>
+                </Tip>
               ))}
             </div>
           </div>
@@ -370,7 +390,7 @@ export function CutControls({
                 </div>
               </div>
               )}
-              <Num label="How many" value={settings.count} min={1} max={6} step={1} unit="" onChange={(count) => set({ count: Math.round(count) })} />
+              <Num label="How many" value={settings.count} min={1} max={6} step={1} unit="" whole over onChange={(count) => set({ count })} />
               <Num
                 label={c.kind === "dovetail" ? "Width" : "Size"}
                 value={c.size}
@@ -378,6 +398,7 @@ export function CutControls({
                 max={30}
                 step={0.5}
                 unit="mm"
+                over
                 onChange={(size) => setC({ size })}
               />
               <Num
@@ -387,29 +408,32 @@ export function CutControls({
                 max={30}
                 step={0.5}
                 unit="mm"
+                over
                 onChange={(depth) => setC({ depth })}
               />
-              <Num label="Glue gap" value={c.gap} min={0} max={1} step={0.05} unit="mm" onChange={(gap) => setC({ gap })} />
+              <Num label="Glue gap" value={c.gap} min={0} max={1} step={0.05} unit="mm" over onChange={(gap) => setC({ gap })} />
             </>
           )}
         </>
       )}
-      <div className="placement-row">
+      <div className="paint-hint">
+        Drag the arrow to move the plane, the rings to tilt it · every copy of the model is cut
+        {!TOUCH && " · Esc leaves the tool"}
+      </div>
+      <div className="placement-row placement-foot">
         <button className="btn-sm btn-accent" onClick={onCut}>
           Cut
         </button>
         {onCutToFit && (
-          <button
-            className="btn-sm"
-            onClick={onCutToFit}
-            title="Too big for the printer: cut it into as few pieces as fit, with these connectors"
-          >
-            Cut to fit
-          </button>
+          <Tip text="Too big for the printer: cut it into as few pieces as fit, with these connectors">
+            <button
+              className="btn-sm"
+              onClick={onCutToFit}
+            >
+              Cut to fit
+            </button>
+          </Tip>
         )}
-        <span className="paint-hint">
-          Drag the arrow to move the plane, the rings to tilt it · every copy of the model is cut · Esc leaves the tool
-        </span>
       </div>
     </div>
   );

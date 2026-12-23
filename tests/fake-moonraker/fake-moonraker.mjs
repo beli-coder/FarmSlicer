@@ -20,7 +20,7 @@
 // No dependencies beyond Node 22.
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { parseMultipart, wsAccept } from "../fake-lib.mjs";
+import { closer, parseMultipart, wsAccept } from "../fake-lib.mjs";
 
 // What Moonraker's metadata parser would find in OrcaSlicer G-code (abridged).
 function metadataOf(path, content) {
@@ -48,7 +48,7 @@ function metadataOf(path, content) {
   return { meta, thumbFiles: files };
 }
 
-export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds = 6, host = "127.0.0.1", door = false } = {}) {
+export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds = 6, host = "127.0.0.1", door = false, nozzle = null } = {}) {
   const files = new Map(); // gcodes path → Buffer
   const metadata = new Map(); // path → metadata
   const thumbs = new Map(); // gcodes path → Buffer
@@ -67,6 +67,8 @@ export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds
     // A door switch, as people configure one (`[gcode_button door]`): the
     // closed door presses it.
     ...(door ? { "gcode_button door": { state: "PRESSED" } } : {}),
+    // The parsed configuration (only what FarmSlicer reads: the nozzle).
+    ...(nozzle ? { configfile: { settings: { extruder: { nozzle_diameter: nozzle } } } } : {}),
   };
   let dirty = {};
   const clients = new Set();
@@ -283,6 +285,7 @@ export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds
     };
   });
 
+  const closeServer = closer(server);
   await new Promise((resolve) => server.listen(port, host, resolve));
   const actualPort = server.address().port;
   return {
@@ -298,8 +301,7 @@ export async function startFakeMoonraker({ port = 0, apiKey = null, printSeconds
     async close() {
       clearInterval(timer);
       for (const c of clients) c.close();
-      await new Promise((resolve) => server.close(resolve));
-      server.closeAllConnections?.();
+      await closeServer();
     },
   };
 }

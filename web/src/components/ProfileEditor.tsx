@@ -1,7 +1,8 @@
-import { useState, useMemo, useEffect } from "react";
-import SettingInput from "./SettingInput";
+import { useState, useEffect } from "react";
+import SettingsBrowser from "./SettingsBrowser";
 import type { SettingDef } from "./SettingInput";
 import settingsSchema from "../data/settings-schema.json";
+import { InputField } from "./FormFields";
 
 const schema = settingsSchema as SettingDef[];
 
@@ -22,13 +23,16 @@ export default function ProfileEditor({
   readOnly,
 }: Props) {
   const [tab, setTab] = useState<Tab>("settings");
-  const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState("");
   const [baseConfig, setBaseConfig] = useState<Record<string, string> | null>(
     null,
   );
-  const [jsonText, setJsonText] = useState("");
-  const [jsonError, setJsonError] = useState("");
+  // The JSON tab's text while it's being edited, for the overrides it was
+  // started from: new overrides start it again from them.
+  const [draft, setDraft] = useState<{ of: Record<string, string>; text: string; error: string } | null>(null);
+  const editing = draft?.of === overrides ? draft : null;
+  const jsonText = editing?.text ?? JSON.stringify(overrides, null, 2);
+  const jsonError = editing?.error ?? "";
+  const setJsonError = (error: string) => setDraft({ of: overrides, text: jsonText, error });
 
   useEffect(() => {
     if (!baseProfile) return;
@@ -40,64 +44,7 @@ export default function ProfileEditor({
       .catch(() => setBaseConfig(null));
   }, [baseProfile]);
 
-  useEffect(() => {
-    setJsonText(JSON.stringify(overrides, null, 2));
-    setJsonError("");
-  }, [overrides]);
-
-  const categories = useMemo(() => {
-    const cats: string[] = [];
-    for (const s of schema) {
-      if (!cats.includes(s.category)) cats.push(s.category);
-    }
-    return cats;
-  }, []);
-
-  useEffect(() => {
-    if (!activeCategory && categories.length > 0) {
-      setActiveCategory(categories[0]);
-    }
-  }, [categories, activeCategory]);
-
-  const filteredSettings = useMemo(() => {
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return schema.filter(
-        (s) =>
-          s.label.toLowerCase().includes(q) ||
-          s.key.toLowerCase().includes(q),
-      );
-    }
-    return schema.filter((s) => s.category === activeCategory);
-  }, [search, activeCategory]);
-
-  const groupedFiltered = useMemo(() => {
-    if (!search.trim()) return null;
-    const groups = new Map<string, SettingDef[]>();
-    for (const s of filteredSettings) {
-      const list = groups.get(s.category) ?? [];
-      list.push(s);
-      groups.set(s.category, list);
-    }
-    return groups;
-  }, [search, filteredSettings]);
-
   const overrideCount = Object.keys(overrides).length;
-  const changedKeys = useMemo(
-    () => new Set(Object.keys(overrides)),
-    [overrides],
-  );
-
-  const handleSettingChange = (key: string, value: string | undefined) => {
-    if (readOnly) return;
-    const next = { ...overrides };
-    if (value === undefined) {
-      delete next[key];
-    } else {
-      next[key] = value;
-    }
-    onChange(next);
-  };
 
   const handleJsonSave = () => {
     try {
@@ -139,91 +86,20 @@ export default function ProfileEditor({
 
       {tab === "settings" && (
         <div className="editor-settings">
-          <input
-            type="text"
-            className="editor-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search settings..."
+          <SettingsBrowser
+            settings={schema}
+            defaults={baseConfig}
+            overrides={overrides}
+            onChange={onChange}
+            searchLabel="Search the profile's settings"
+            layout="tabs"
+            readOnly={readOnly}
           />
-
-          {!search.trim() && (
-            <div className="editor-categories">
-              {categories.map((cat) => {
-                const catOverrides = schema.filter(
-                  (s) => s.category === cat && changedKeys.has(s.key),
-                ).length;
-                return (
-                  <button
-                    key={cat}
-                    className={`editor-cat-btn ${activeCategory === cat ? "active" : ""}`}
-                    onClick={() => setActiveCategory(cat)}
-                  >
-                    {cat}
-                    {catOverrides > 0 && (
-                      <span className="override-badge">{catOverrides}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="editor-settings-list">
-            {groupedFiltered
-              ? [...groupedFiltered.entries()].map(([cat, settings]) => (
-                  <div key={cat} className="overrides-category">
-                    <div className="overrides-category-label">{cat}</div>
-                    {settings.map((s) => (
-                      <SettingInput
-                        key={s.key}
-                        setting={s}
-                        defaultValue={baseConfig?.[s.key]}
-                        value={overrides[s.key]}
-                        onChange={handleSettingChange}
-                      />
-                    ))}
-                  </div>
-                ))
-              : filteredSettings.map((s) => (
-                  <SettingInput
-                    key={s.key}
-                    setting={s}
-                    defaultValue={baseConfig?.[s.key]}
-                    value={overrides[s.key]}
-                    onChange={handleSettingChange}
-                  />
-                ))}
-            {filteredSettings.length === 0 && (
-              <p className="hint" style={{ padding: "0.5rem 0" }}>
-                No matching settings.
-              </p>
-            )}
-          </div>
-
           {overrideCount > 0 && !readOnly && (
-            <div className="editor-diff">
-              <div className="overrides-category-label">
-                Modified ({overrideCount})
-              </div>
-              {Object.entries(overrides).map(([key, val]) => {
-                const def = schema.find((s) => s.key === key);
-                return (
-                  <div key={key} className="diff-row">
-                    <span className="diff-key">
-                      {def?.label ?? key}
-                    </span>
-                    <span className="diff-val">{val}</span>
-                    <button
-                      className="btn-reset"
-                      onClick={() => handleSettingChange(key, undefined)}
-                      aria-label="Remove override"
-                    >
-                      &times;
-                    </button>
-                  </div>
-                );
-              })}
+            <div className="overrides-actions">
+              <button type="button" className="btn-sm" onClick={() => onChange({})}>
+                Reset changes
+              </button>
             </div>
           )}
         </div>
@@ -231,17 +107,9 @@ export default function ProfileEditor({
 
       {tab === "json" && (
         <div className="editor-json">
-          <textarea
-            className="json-editor"
-            value={jsonText}
-            onChange={(e) => {
-              setJsonText(e.target.value);
-              setJsonError("");
-            }}
-            rows={16}
-            readOnly={readOnly}
-            spellCheck={false}
-          />
+          <InputField ariaLabel="Overrides as JSON" className="json-editor" value={jsonText} onChange={(v) => {
+              setDraft({ of: overrides, text: v, error: "" });
+            }} rows={16} readOnly={readOnly} spellCheck={false} />
           {jsonError && (
             <p style={{ color: "var(--error)", fontSize: "0.85rem" }}>
               {jsonError}

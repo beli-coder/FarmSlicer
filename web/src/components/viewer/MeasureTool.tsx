@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { Html, Line } from "@react-three/drei";
 import * as THREE from "three";
 import { measure, type MeasureMode, type MeasurePoint } from "./measure";
+import { Tip } from "../Tip";
 
 const fmt = (v: number) => (Math.abs(v) < 0.005 ? "0.00" : v.toFixed(2));
 
@@ -95,14 +96,14 @@ export function MeasureControls({
         <span className="placement-label">Measure</span>
         <div className="paint-states">
           {(["points", "faces"] as const).map((m) => (
-            <button
-              key={m}
-              className={`btn-sm ${mode === m ? "active" : ""}`}
-              onClick={() => onMode(m)}
-              title={m === "points" ? "Between two points (snaps to corners; Shift: no snap)" : "Between two faces: their angle, or the gap between parallel ones"}
-            >
-              {m === "points" ? "Points" : "Faces"}
-            </button>
+            <Tip key={m} text={m === "points" ? "Between two points (snaps to corners; Shift: no snap)" : "Between two faces: their angle, or the gap between parallel ones"}>
+              <button
+                className={`btn-sm ${mode === m ? "active" : ""}`}
+                onClick={() => onMode(m)}
+              >
+                {m === "points" ? "Points" : "Faces"}
+              </button>
+            </Tip>
           ))}
         </div>
         {points.length > 0 && (

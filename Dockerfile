@@ -1,12 +1,14 @@
-# syntax=docker/dockerfile:1.28
+# syntax=docker/dockerfile:1.29
 #
-# FarmSlicer image. Four build stages, one runtime stage:
+# FarmSlicer image. Six build stages, one runtime stage:
 #
 #   orca-deps  OrcaSlicer's third-party C++ deps (Boost, TBB, OCCT, OpenVDB,
 #              CGAL, ...). Slow (~1 h on a GitHub runner). Keyed on
 #              extern/OrcaSlicer/deps only, so it is rebuilt only when the
 #              submodule's dependency recipe changes.
 #   libslic3r  the slicing library itself, headless (SLIC3R_GUI=OFF).
+#   web-deps   the frontend's npm packages.
+#   notices    THIRD-PARTY-NOTICES.txt, from the lockfiles (not committed).
 #   web        the React frontend (Vite) → dist/web.
 #   server     the Rust server, linking libslic3r through the cxx bridge.
 #   runtime    ubuntu + the binary + static assets + OrcaSlicer profiles.
@@ -85,13 +87,30 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSLIC3R_GUI=OFF \
     && find build -type d -name CMakeFiles -prune -exec rm -rf {} +
 
 # ---------------------------------------------------------------------------
-FROM oven/bun:1 AS web
+FROM oven/bun:1 AS web-deps
 WORKDIR /app/web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
+
+# ---------------------------------------------------------------------------
+# The licences of every crate and npm package that ships, read from their
+# sources (downloaded, not built), plus the C++ side's collected texts.
+FROM rust:1-slim AS notices
+COPY --from=oven/bun:1 /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+# cargo wants the crate's entry point to exist; nothing compiles it.
+RUN mkdir src && touch src/main.rs && cargo fetch --locked
+COPY --from=web-deps /app/web web
+COPY scripts scripts
+RUN bun scripts/third-party-notices.mjs
+
+# ---------------------------------------------------------------------------
+FROM web-deps AS web
 COPY web ./
 # The build serves these from dist/web (vite.config.ts reads them from ../).
-COPY LICENSE NOTICE THIRD-PARTY-NOTICES.txt TRADEMARKS.md ../
+COPY LICENSE NOTICE TRADEMARKS.md ../
+COPY --from=notices /app/THIRD-PARTY-NOTICES.txt ../
 # The commit the web build names as its version (the context has no .git).
 # After the install so a new commit doesn't redo it.
 ARG GIT_SHA=""
@@ -138,7 +157,8 @@ COPY extern/OrcaSlicer/resources/flush /app/extern/OrcaSlicer/resources/flush
 # The thumbnail label font (SIL OFL).
 COPY resources/fonts /app/resources/fonts
 # FarmSlicer's licence and everyone else's notices (also in dist/web).
-COPY LICENSE NOTICE THIRD-PARTY-NOTICES.txt TRADEMARKS.md /app/
+COPY LICENSE NOTICE TRADEMARKS.md /app/
+COPY --from=notices /app/THIRD-PARTY-NOTICES.txt /app/
 RUN mkdir -p /app/data && chown -R ubuntu:ubuntu /app/data
 USER ubuntu
 VOLUME ["/app/data"]

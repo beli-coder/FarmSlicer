@@ -23,7 +23,7 @@ pub fn subscription(available: &[String]) -> Map<String, Value> {
         "heater_bed",
         "toolhead",
     ];
-    available
+    let mut objects: Map<String, Value> = available
         .iter()
         .filter(|o| {
             fixed.contains(&o.as_str())
@@ -33,7 +33,20 @@ pub fn subscription(available: &[String]) -> Map<String, Value> {
                 || is_door(o)
         })
         .map(|o| (o.clone(), Value::Null))
-        .collect()
+        .collect();
+    // The configuration as Klipper parsed it, for the nozzle; only
+    // `settings` (`config` is the same again as written).
+    if available.iter().any(|o| o == "configfile") {
+        objects.insert("configfile".into(), serde_json::json!(["settings"]));
+    }
+    objects
+}
+
+/// The nozzle Klipper is configured for (`[extruder] nozzle_diameter`, a
+/// required setting).
+fn nozzle_diameter(objects: &Map<String, Value>) -> Option<String> {
+    let mm = objects.get("configfile")?["settings"]["extruder"]["nozzle_diameter"].as_f64()?;
+    crate::printer::status::nozzle_mm(mm)
 }
 
 /// A door switch: Klipper has no door object, so a `gcode_button` or a
@@ -227,7 +240,7 @@ pub fn summarize(s: &Snapshot) -> PrinterStatus {
         speed_level: None,
         speed_percent: speed.map(|f| (f * 100.0).round() as i64),
         wifi_signal: None,
-        nozzle_diameter: None,
+        nozzle_diameter: nozzle_diameter(o),
         ams: Vec::new(),
         external: Vec::new(),
         active_slot: None,
@@ -278,6 +291,15 @@ mod tests {
         let mut keys: Vec<&str> = sub.keys().map(String::as_str).collect();
         keys.sort();
         assert_eq!(keys, vec!["extruder", "extruder1", "gcode_move", "heater_bed", "print_stats", "temperature_sensor Chamber", "webhooks"]);
+    }
+
+    #[test]
+    fn nozzle_from_the_configuration() {
+        let list: Vec<String> = ["configfile", "extruder"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(subscription(&list)["configfile"], json!(["settings"]));
+        let o = json!({"configfile": {"settings": {"extruder": {"nozzle_diameter": 0.6}}}});
+        assert_eq!(nozzle_diameter(o.as_object().unwrap()).as_deref(), Some("0.6"));
+        assert_eq!(nozzle_diameter(json!({"extruder": {}}).as_object().unwrap()), None);
     }
 
     #[test]

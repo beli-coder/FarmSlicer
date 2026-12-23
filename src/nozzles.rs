@@ -77,6 +77,10 @@ pub struct Filament {
     pub support: bool,
     /// `filament_printable`: bit 0 the left nozzle, bit 1 the right.
     pub printable: u8,
+    /// True when the chosen filament profile is itself specialty (e.g. PLA Glow, PLA-CF).
+    pub specialty: bool,
+    /// The profile's `filament_id` ("GFA12"), when known.
+    pub filament_id: Option<String>,
 }
 
 /// Where one filament prints, and why.
@@ -194,6 +198,18 @@ fn loaded_side(f: &Filament, statuses: &[&PrinterStatus]) -> Option<Choice> {
                 .loaded_trays()
                 .into_iter()
                 .filter(|t| t.nozzle == Some(side))
+                // Ordinary filaments never let a specialty spool (e.g. PLA Glow)
+                // pull them onto that nozzle; specialty filaments match their own
+                // filament_id when known, else matching specialty/material trays.
+                .filter(|t| {
+                    if !f.specialty {
+                        !t.specialty
+                    } else if let Some(want_id) = f.filament_id.as_deref() {
+                        t.filament_id.as_deref().is_some_and(|have| have.eq_ignore_ascii_case(want_id))
+                    } else {
+                        true
+                    }
+                })
                 .filter(|t| t.material.as_deref().is_some_and(|m| m.eq_ignore_ascii_case(&f.material)))
                 .collect();
             if trays.is_empty() {
@@ -230,7 +246,7 @@ mod tests {
     use crate::printer::status::{AmsUnit, Tray};
 
     fn filament(material: &str, support: bool) -> Filament {
-        Filament { material: material.into(), colour: None, support, printable: 3 }
+        Filament { material: material.into(), colour: None, support, printable: 3, specialty: false, filament_id: None }
     }
 
     /// An online H2D: AMS 0 on the left nozzle, AMS 1 on the right.
@@ -249,11 +265,15 @@ mod tests {
                     material: Some((*material).into()),
                     color: Some((*color).into()),
                     name: None,
+                    filament_id: None,
                     remain: None,
                     remain_g: None,
                     nozzle_temp_min: None,
                     nozzle_temp_max: None,
                     nozzle: Some(nozzle),
+                    specialty: false,
+                    specialty_source: None,
+                    specialty_reason: None,
                 })
                 .collect(),
         };
@@ -349,5 +369,29 @@ mod tests {
         single.online = true;
         let p = plan(&fs, &[offline, single], Priority::SupportRight).unwrap();
         assert_eq!((p.map(), p.printers), (vec![LEFT, RIGHT], 0));
+    }
+
+    #[test]
+    fn ordinary_filaments_ignore_specialty_spools_when_picking_nozzle() {
+        // Left AMS has specialty PLA Glow; right AMS has ordinary PLA.
+        let mut s = h2d(&[("PLA", "#00FF00")], &[("PLA", "#808080")]);
+        s.ams[0].trays[0].name = Some("PLA Glow".into());
+        s.ams[0].trays[0].filament_id = Some("GFA12".into());
+        s.ams[0].trays[0].specialty = true;
+        s.ams[0].trays[0].specialty_source = Some("auto".into());
+        s.ams[0].trays[0].specialty_reason = Some("PLA Glow".into());
+
+        // Ordinary PLA (even with green colour) must follow the ordinary tray on the right.
+        let mut plain = filament("PLA", false);
+        plain.colour = Some("#00FF00".into());
+        let p = plan(&[plain], &[s.clone()], Priority::SupportRight).unwrap();
+        assert_eq!(p.map(), vec![RIGHT]);
+
+        // An explicit PLA Glow slice follows the PLA Glow tray on the left.
+        let mut glow = filament("PLA", false);
+        glow.specialty = true;
+        glow.filament_id = Some("GFA12".into());
+        let p = plan(&[glow], &[s], Priority::SupportRight).unwrap();
+        assert_eq!(p.map(), vec![LEFT]);
     }
 }

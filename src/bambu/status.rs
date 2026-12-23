@@ -180,7 +180,7 @@ pub fn summarize(
         speed_level: int(&r["spd_lvl"]),
         speed_percent: int(&r["spd_mag"]),
         wifi_signal: text(&r["wifi_signal"]),
-        nozzle_diameter: text(&r["nozzle_diameter"]),
+        nozzle_diameter: nozzle_diameter(r),
         ams,
         external,
         // 255 = nothing loaded.
@@ -188,6 +188,27 @@ pub fn summarize(
         // Set by the link, which knows the model (`door_open`).
         door_open: None,
     }
+}
+
+/// The nozzle, as Bambu Studio reads it (`DevNozzleSystemParser`): the
+/// mounted nozzles of `device.nozzle.info` (ids 0 and 1; H2D and newer)
+/// when they agree, else the top-level `nozzle_diameter` (a string or a
+/// number), rounded to 0.1 mm. Two different nozzles name none: a profile
+/// is for one size.
+fn nozzle_diameter(r: &Value) -> Option<String> {
+    let tenth = |mm: f64| crate::printer::status::nozzle_mm((mm * 10.0).round() / 10.0);
+    if let Some(info) = r["device"]["nozzle"]["info"].as_array() {
+        let sizes: Vec<f64> = info
+            .iter()
+            .filter(|n| matches!(int(&n["id"]), Some(0 | 1)))
+            .filter_map(|n| num(&n["diameter"]))
+            .filter(|&d| d > 0.0)
+            .collect();
+        if let Some(&first) = sizes.first() {
+            return if sizes.iter().all(|&d| (d - first).abs() < 0.01) { tenth(first) } else { None };
+        }
+    }
+    num(&r["nozzle_diameter"]).and_then(tenth)
 }
 
 /// The door, for models that report it, by serial prefix: X1 / X1C / X1E
@@ -257,7 +278,7 @@ fn tray(t: &Value, unit: Option<i64>, nozzle: Option<i64>) -> Option<Tray> {
     // -1 / "0" when the AMS doesn't know (spools without an RFID tag).
     let remain = int(&t["remain"]).filter(|r| (0..=100).contains(r));
     let weight = int(&t["tray_weight"]).filter(|&w| w > 0);
-    Some(Tray {
+    let mut tray = Tray {
         slot,
         unit,
         index,
@@ -266,12 +287,18 @@ fn tray(t: &Value, unit: Option<i64>, nozzle: Option<i64>) -> Option<Tray> {
             .filter(|c| c.len() >= 6)
             .map(|c| format!("#{}", &c[..6])),
         name: text(&t["tray_sub_brands"]),
+        filament_id: text(&t["tray_info_idx"]),
         remain,
         remain_g: remain.zip(weight).map(|(r, w)| (r * w + 50) / 100),
         nozzle_temp_min: int(&t["nozzle_temp_min"]),
         nozzle_temp_max: int(&t["nozzle_temp_max"]),
         nozzle,
-    })
+        specialty: false,
+        specialty_source: None,
+        specialty_reason: None,
+    };
+    crate::specialty::resolve_tray(&mut tray, None);
+    Some(tray)
 }
 
 /// The `print` object of a report, if the message is a status push (not a
@@ -367,6 +394,25 @@ mod tests {
     }
 
     #[test]
+    fn nozzle_diameter_from_either_protocol() {
+        let size = |r: Value| summarize(true, None, None, &r).nozzle_diameter;
+        assert_eq!(size(json!({"nozzle_diameter": "0.4"})).as_deref(), Some("0.4"));
+        assert_eq!(size(json!({"nozzle_diameter": 0.6000000238418579})).as_deref(), Some("0.6"));
+        assert_eq!(size(json!({"nozzle_diameter": "0"})), None);
+        assert_eq!(size(json!({})), None);
+        // H2D: the mounted nozzles (ids 0, 1), over the old field.
+        let both = |a: f64, b: f64| {
+            json!({"nozzle_diameter": "0.4", "device": {"nozzle": {"info": [
+                {"id": 0, "diameter": a, "type": "HS01"}, {"id": 1, "diameter": b, "type": "HS01"},
+                {"id": 16, "diameter": 0.8, "type": "HS01"}
+            ]}}})
+        };
+        assert_eq!(size(both(0.2, 0.2)).as_deref(), Some("0.2"));
+        // Two sizes: no one profile fits.
+        assert_eq!(size(both(0.2, 0.4)), None);
+    }
+
+    #[test]
     fn hms_list_is_replaced() {
         let mut report = json!({"hms": [{"attr": 1, "code": 2}]});
         merge(&mut report, &json!({"hms": []}));
@@ -382,7 +428,8 @@ mod tests {
             "print_error": 0, "bed_temper": 55.0, "bed_target_temper": 55.0,
             "device": {"extruder": {"info": [{"id": 0, "temp": (220 << 16) | 218}]}},
             "ams": {"tray_now": "255", "ams": [{"id": "0", "info": "2001", "humidity": "3",
-                "tray": [{"id": "2", "tray_type": "PLA", "tray_color": "0A0B0CFF", "remain": -1, "tray_weight": "1000"}]}]},
+                "tray": [{"id": "2", "tray_type": "PLA", "tray_color": "0A0B0CFF", "remain": -1, "tray_weight": "1000",
+                    "tray_info_idx": "GFA00", "tray_sub_brands": "PLA Basic"}]}]},
             "vt_tray": {"id": "254", "tray_type": "TPU", "tray_color": "000000FF", "remain": 37, "tray_weight": "1000"}
         });
         let s = summarize(true, None, None, &report);
@@ -394,10 +441,27 @@ mod tests {
         assert_eq!(s.ams[0].nozzle, None);
         assert_eq!(s.ams[0].trays[0].slot, 2);
         assert_eq!(s.ams[0].trays[0].color.as_deref(), Some("#0A0B0C"));
+        // What the spool is, for matching it to a profile.
+        assert_eq!(s.ams[0].trays[0].filament_id.as_deref(), Some("GFA00"));
+        assert_eq!(s.ams[0].trays[0].name.as_deref(), Some("PLA Basic"));
+        assert_eq!(s.external[0].filament_id, None);
         assert_eq!((s.ams[0].trays[0].remain, s.ams[0].trays[0].remain_g), (None, None));
         assert_eq!(s.external[0].slot, 254);
         // Percent of the spool's weight, in grams.
         assert_eq!((s.external[0].remain, s.external[0].remain_g), (Some(37), Some(370)));
+        assert!(!s.ams[0].trays[0].specialty);
+
+        // Specialty filaments auto-detect on summarize.
+        let glow_report = json!({
+            "ams": {"ams": [{"id": "0", "tray": [
+                {"id": "0", "tray_type": "PLA", "tray_color": "00FF00FF", "remain": 83, "tray_weight": "1000",
+                 "tray_info_idx": "GFA12", "tray_sub_brands": "PLA Glow"}
+            ]}]}
+        });
+        let g = summarize(true, None, None, &glow_report);
+        assert!(g.ams[0].trays[0].specialty);
+        assert_eq!(g.ams[0].trays[0].specialty_source.as_deref(), Some("auto"));
+        assert_eq!(g.ams[0].trays[0].specialty_reason.as_deref(), Some("PLA Glow"));
     }
 
     #[test]

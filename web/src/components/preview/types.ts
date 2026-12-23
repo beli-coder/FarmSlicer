@@ -36,6 +36,8 @@ export interface Extrusions {
    * (`live.ts`). Files past 4 GiB wrap.
    */
   offset: Uint32Array;
+  /** When the segment is done: seconds on the file's clock (`Layers.start`). */
+  end: Float32Array;
 }
 
 export const TRAVEL = 0;
@@ -47,6 +49,9 @@ export interface Travels {
   count: number;
   /** x0, y0, z0, x1, y1, z1 per move. */
   ends: Float32Array;
+  /** When the move is done, and how long it takes: seconds on the file's clock. */
+  end: Float32Array;
+  took: Float32Array;
   /** TRAVEL or WIPE. */
   kind: Uint8Array;
   /** Feedrate, 0.1 mm/s. */
@@ -85,6 +90,12 @@ export interface Layers {
   height: Float32Array;
   /** Seconds (see `GcodeInfo.timeSource`). */
   time: Float32Array;
+  /**
+   * When each layer starts on the file's clock, and when the last one ends
+   * (`count + 1` entries). The clock is our own estimate of every move; `time`
+   * is that scaled to the slicer's total.
+   */
+  start: Float32Array;
   extrusionStart: Uint32Array;
   travelStart: Uint32Array;
   retractStart: Uint32Array;

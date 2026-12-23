@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BUILD_COMMIT, BUILD_TIME, BUILD_VERSION } from "../build";
 import { CHANGELOG, type ChangelogEntry } from "../changelog";
+import { InfoTip } from "./Tip";
 
 function entryDate(day: string): string {
   // Noon, so no time zone moves it to another day.
@@ -32,7 +33,7 @@ function Entry({ entry }: { entry: ChangelogEntry }) {
   );
 }
 
-/** This build, for the footer: local time first, UTC on hover. */
+/** This build, for the footer: the local time, with UTC in its tip. */
 function BuildLine() {
   const built = BUILD_TIME ? new Date(BUILD_TIME) : null;
   // (dateStyle/timeStyle can't be combined with timeZoneName.)
@@ -46,11 +47,21 @@ function BuildLine() {
   });
   return (
     <p className="hint whats-new-build">
-      Version <span className="mono" title={BUILD_COMMIT || undefined}>{BUILD_VERSION}</span>
+      Version{" "}
+      {BUILD_COMMIT ? (
+        <InfoTip className="mono info-tip-text" text={<span className="mono">{BUILD_COMMIT}</span>}>
+          {BUILD_VERSION}
+        </InfoTip>
+      ) : (
+        <span className="mono">{BUILD_VERSION}</span>
+      )}
       {built && local && (
         <>
           {" "}
-          · built <span title={built.toISOString().replace(/\.\d+Z$/, "Z")}>{local}</span>
+          · built{" "}
+          <InfoTip className="info-tip-text" text={built.toISOString().replace(/\.\d+Z$/, "Z")}>
+            {local}
+          </InfoTip>
         </>
       )}
     </p>

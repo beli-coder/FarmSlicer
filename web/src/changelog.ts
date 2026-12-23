@@ -21,6 +21,144 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23b",
+    date: "2026-12-23",
+    title: "Jump to layers printed over air",
+    highlights: [
+      "Layers printed over air are now marked on the recording's time bar. A finished print's recording opens just before the first one, with buttons underneath to jump to them.",
+    ],
+  },
+  {
+    id: "2026-12-23",
+    date: "2026-12-23",
+    title: "Search every print setting",
+    highlights: [
+      "On the Slice page, open More settings and type what you want to change: brim, retraction, or ironing. Names from other slicers work too, such as perimeters or vase mode.",
+      "Filter by Common, All, or Changed. The profile editor has the same search.",
+    ],
+    fixes: "Archimedean chords and octagram spiral infill, all-surface ironing, and the grid support pattern now apply instead of falling back to the default. Line widths can be set as a percentage. Combine infill layers is now an on/off choice.",
+  },
+  {
+    id: "2026-12-22",
+    date: "2026-12-22",
+    title: "More accurate nozzle tracking",
+    highlights: [
+      "In Compare and the live layer view, the nozzle marker now stays closer to the real nozzle, slowing down for corners and following trips to the wiper and back.",
+    ],
+    fixes: "Long recordings stay in sync with the clock, and opening a print mid-layer now picks up where the print is instead of at the beginning of the layer.",
+  },
+  {
+    id: "2026-12-21e",
+    date: "2026-12-21",
+    title: "Watch video and layers together",
+    highlights: [
+      "The print page has one switch: Video, Both, or Layers. Both puts the live video next to the layer view as it follows the print, or above it on a phone. Turning on Compare hides the separate layer view and switches to Video.",
+      "A printer's camera window has the same switch while printing, and Open print takes you to the print page.",
+    ],
+    fixes: "In Both, and in the camera window, the layer view's colours and options are behind the Legend button.",
+  },
+  {
+    id: "2026-12-21d",
+    date: "2026-12-21",
+    title: "The same form fields on every page",
+    highlights: [
+      "Pick a due date or an expiry date from a calendar, or type it.",
+      "When something is missing or wrong in a form, the field says so right below it.",
+      "In the G-code preview, Colour by Filament now shows a print in the colours of the spools it was sent to. Filaments with no colour set get a bright stand-in instead of grey. Turn on False colours to tell similar spools apart.",
+    ],
+    fixes: "When filament colours aren't set, jobs with several filaments now purge enough for any colour, and spool suggestions no longer favour grey. Set the colours to avoid extra waste. The label picker is no longer cut off in short lists, a join link's code only allows characters that work in a web address, and the Account page fits on a phone.",
+  },
+  {
+    id: "2026-12-21c",
+    date: "2026-12-21",
+    title: "Tips on every page, on phones too",
+    highlights: [
+      "Hover over a button or badge for details. On a phone, press and hold a button, or tap a badge.",
+      "In the queue, hover over or tap what's under Fits to see which printers are free, which need a filament change, or why none fit.",
+    ],
+    fixes: "Long print and slice names wrap instead of being cut off. When a printer's last print fails, its card shows which one it was. Click or tap an event in the webhook log to see what was sent.",
+  },
+  {
+    id: "2026-12-21b",
+    date: "2026-12-21",
+    title: "Set exact numbers in the 3D view",
+    highlights: [
+      "Type a part's position, rotation, scale, or size, such as 12.345 mm, and press Enter. It stays as you typed it. Press Esc to go back to the old number. Holding an arrow key counts as one step for Undo.",
+      "On phones, the Cut and painting panels now fit the screen. Scroll inside a long panel to see the rest.",
+    ],
+    fixes: "On phones, scale numbers are no longer cut off, and the Objects button no longer covers other buttons.",
+  },
+  {
+    id: "2026-12-21",
+    date: "2026-12-21",
+    title: "See which printers you can use before you slice",
+    highlights: [
+      "Print on shows whether each printer is open to you, needs someone's approval, or isn't open to you, with your farm's note on who to ask or why.",
+      "Hover over a button in the 3D view, or press and hold it on a phone, to see what it does.",
+    ],
+    fixes: "Quick Settings keeps the exact number you type, and settings given as a percentage stay a percentage. On phones, the 3D view stays put while you swipe through its buttons.",
+  },
+  {
+    id: "2026-12-20b",
+    date: "2026-12-20",
+    title: "Go back in time, and compare a print with its model",
+    highlights: [
+      "A print's live camera and its recording now share one player. Open a print and click Video. On a Bambu printer, drag the time bar back to see what happened earlier. The live view stays in the corner. Click it to go back to live.",
+      "On the X1 Carbon and H2D, you can compare a print with its model. Click Compare in the player, then drag the divider to slide between the video and the model at the same layer and camera angle. It works live, in the recording, and in the timelapse. In the 3D preview, click Camera view to see the model from where the printer's camera sits.",
+    ],
+  },
+  {
+    id: "2026-12-20",
+    date: "2026-12-20",
+    title: "Camera previews on every printer, and specialty spools stay saved",
+    highlights: [
+      "Printer cards now show a camera preview that refreshes up to twice a second, or less often when many people are watching or your connection is slow. You can turn them off with the Previews button at the top of the Printers page.",
+      "Click any preview for live video, then make it larger or full screen, zoom in and drag to look around, or save a snapshot. You can do the same on any print's page.",
+      "Specialty filaments such as Glow, Silk, Marble, Sparkle, Galaxy, Wood, Metal, Translucent, Aero and CF/GF-filled spools are spotted automatically and never chosen by tray suggestions, the print queue, automatic send modes or AI agents.",
+      "Click any loaded spool on a printer card to mark a reserved colour or personal spool as specialty (with a short note such as \"Sam's spool\"), or allow auto-pick on a specific spool.",
+      "Specialty trays are marked in the AMS picker and filament list; choosing one when printing asks you to confirm before sending.",
+    ],
+  },
+  {
+    id: "2026-12-18",
+    date: "2026-12-18",
+    title: "Watch the video of a print",
+    highlights: [
+      "Bambu printers record their prints, and now you can watch that without a trip to the SD card: open a print and click Video. The full recording plays as one video, however long the print was, and you can skip to any point or download it. Nothing is loaded from the printer until you ask.",
+      "If the print was sent with Timelapse on, its timelapse is there too.",
+    ],
+  },
+  {
+    id: "2026-12-14",
+    date: "2026-12-14",
+    title: "Say where it prints before you slice",
+    highlights: [
+      "The Slice page starts with Print on: pick a printer, or any free printer of one model, and the slice matches its nozzle and plate. Each printer shows whether it's free, and the Slice button names what it's slicing for. If your farm has one kind of printer it's picked for you, and the page remembers your last choice. Not sure yet? No particular printer lets you pick a model and nozzle yourself.",
+      "Choosing a filament is one searchable list now: the spools loaded on the printer you're slicing for come first, with what's left on each, and picking one sets its colour too. If a filament isn't loaded there, the page says so and can switch you to a printer that has it. Print then starts with that printer and those trays already chosen.",
+      "Slice it again for another printer, right from Print: your parts and settings carry over to that printer's own profiles and the spools it has loaded, and the Slice page shows what changed. A printer without the right spools offers Use its spools, to pick from what it has. Job pages link to the same parts sliced for other printers.",
+      "Switching printers on the Slice page now keeps your quality and material instead of resetting them.",
+      "Queue prints straight from the Slice page: a slice for one printer waits for that printer, and a slice for any printer of a model goes to the first one free. In Print, a busy printer lets you queue the plate for when it's done.",
+      "Cleaner Slice settings: qualities read plainly (0.20 mm Standard), finest first. Quick Settings, changes by height, project, and where it slices sit under More settings, which sums up what's set while it's closed.",
+    ],
+  },
+  {
+    id: "2026-12-13",
+    date: "2026-12-13",
+    title: "Pick spools the way the AMS holds them",
+    highlights: [
+      "When you print, choosing which spool each filament comes from now shows the printer's AMS units, AMS HT and external spools as they sit, each tray with its colour, material and what's left, and on dual-nozzle printers which nozzle they feed. Click a filament, then its tray. Only trays holding the material it was sliced for are offered to start with; All materials shows the rest.",
+    ],
+  },
+  {
+    id: "2026-12-12",
+    date: "2026-12-12",
+    title: "Swapped a plate? Say so on the Slice page",
+    highlights: [
+      "Changed a printer's build plate or nozzle? Pick the printer on the Slice page and change it right there: it's saved on the printer for everyone, no admin needed. Admins choose who may (Settings): the printer's operators, anyone who may print on it, or printer managers only.",
+      "Bambu, Klipper and Prusa printers now tell FarmSlicer which nozzle they have, so a nozzle swap is picked up by itself.",
+    ],
+  },
+  {
     id: "2026-11-15b",
     date: "2026-11-15",
     title: "Find by label, and more say over sharing",

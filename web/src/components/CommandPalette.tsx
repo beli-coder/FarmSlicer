@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Input } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useJson } from "../api";
 import type { NavSection } from "../nav";
@@ -190,7 +191,7 @@ export default function CommandPalette({
       <div className="palette" role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKeyDown}>
         <div className="palette-input">
           <Icon name="search" size={18} />
-          <input
+          <Input
             ref={input}
             value={query}
             onChange={(e) => {

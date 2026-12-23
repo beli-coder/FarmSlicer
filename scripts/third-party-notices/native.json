@@ -16,7 +16,7 @@
     "dep_JPEG dep_MPFR dep_NLopt dep_OCCT dep_OpenCV dep_OpenEXR dep_OpenVDB dep_PNG",
     "dep_Qhull dep_TBB dep_libnoise; no OpenSSL or curl) and build.rs; wasm versions",
     "follow wasm/toolchain/build-deps.sh and bootstrap.sh. Update this file when",
-    "either changes, then run harvest-native.mjs and third-party-notices.mjs."
+    "either changes, then run harvest-native.mjs."
   ],
   "components": [
     {

@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { formatDuration, useJson } from "../api";
+import { jobColors, type ColoredJob } from "../jobConfig";
 import { formatCost, packageVerdict, type Prices } from "../printers";
 import { deleteSlice, updateSlice } from "../sliceCache";
 import { changeSummary, inputsDiff, type SliceEntry } from "../sliceHistory";
@@ -17,18 +18,20 @@ import SliceView from "./preview/SliceView";
 import type { LiveSlice } from "./preview/liveSlice";
 import { useServerLiveSlice } from "./preview/useLiveSlice";
 import SliceCompare from "./preview/SliceCompare";
+import QueueButton from "./QueueButton";
 import SendDialog from "./SendDialog";
 import SliceHistory from "./SliceHistory";
 import { sliceTime } from "../useSliceHistory";
 import { useSliceGcode } from "./sliceGcode";
 import type { BedShape } from "./ModelViewer";
 
-interface ResultJob {
+interface ResultJob extends ColoredJob {
   id: string;
   model_name: string;
+  /** The printer it was sliced for. */
+  printer_id?: string | null;
+  printer_name?: string | null;
   status: string;
-  /** "server" or "browser". */
-  source?: string;
   progress: number;
   progress_message: string | null;
   print_time_sec: number | null;
@@ -70,8 +73,11 @@ export default function SliceResult({
   onBack,
   history,
   local,
+  preferTrays,
 }: {
   jobId: string;
+  /** The spools picked for it on the Slice page (SendDialog `preferTrays`). */
+  preferTrays?: (number | null)[];
   /** Plate 1's G-code, when this browser sliced it (no download needed). */
   gcode?: Uint8Array | null;
   bed: BedShape | null;
@@ -98,6 +104,7 @@ export default function SliceResult({
   }, [packageJson]);
   const plate = plates.length > 1 ? (plates.find((p) => p.index === plateChoice) ?? plates[0]) : null;
   const plateIndex = plate?.index ?? 1;
+  const filamentColors = useMemo(() => (job ? jobColors(job, null) : undefined), [job]);
   const several = plates.length > 1;
   const gcodeSource = useSliceGcode(jobId, plateIndex, several, gcode);
   const currency = useJson<Prices>("/api/prices").data?.currency ?? "$";
@@ -190,6 +197,7 @@ export default function SliceResult({
               {plates.length > 1 && `${plates.length} plates: `}
               {formatDuration(job.print_time_sec)} · {(job.filament_used_g ?? 0).toFixed(1)} g ·{" "}
               {formatCost(job.estimated_cost, currency)}
+              {plate && ` · plate ${plate.index}: ${formatDuration(plate.print_time_sec)} · ${(plate.weight_g ?? 0).toFixed(1)} g`}
             </span>
             {job.package_json && <GcodeChip {...packageVerdict(job.package_json)} />}
             {warnings > 0 && (
@@ -210,7 +218,6 @@ export default function SliceResult({
                     aria-selected={p.index === plate.index}
                     className={p.index === plate.index ? "active" : ""}
                     onClick={() => setPlateChoice(p.index)}
-                    title={`${formatDuration(p.print_time_sec)} · ${(p.weight_g ?? 0).toFixed(1)} g`}
                   >
                     Plate {p.index}
                   </button>
@@ -221,6 +228,14 @@ export default function SliceResult({
               <Link className="btn-sm" to={`/jobs/${jobId}`}>
                 Job page
               </Link>
+              {/* Sliced for a printer: queued for it; for a model, any that fits takes it. */}
+              {job.package_json && (
+                <QueueButton
+                  jobId={jobId}
+                  plates={plates.map((p) => p.index)}
+                  printer={job.printer_id ? { id: job.printer_id, name: job.printer_name ?? "its printer" } : null}
+                />
+              )}
               {job.package_json && (
                 <button className="btn-primary btn-inline" onClick={() => setSending(true)}>
                   Send to printer…
@@ -290,7 +305,14 @@ export default function SliceResult({
             }}
             finished={
               gcodeSource ? (
-                <GcodePreview key={plateIndex} source={gcodeSource.source} cacheKey={gcodeSource.cacheKey} onBytes={gcodeSource.onBytes} bed={bed} />
+                <GcodePreview
+                  key={plateIndex}
+                  source={gcodeSource.source}
+                  cacheKey={gcodeSource.cacheKey}
+                  onBytes={gcodeSource.onBytes}
+                  bed={bed}
+                  filamentColors={filamentColors}
+                />
               ) : (
                 <GcodeLoading load={{ status: "loading", progress: null }} />
               )
@@ -304,6 +326,8 @@ export default function SliceResult({
         <SendDialog
           jobId={jobId}
           jobName={job.model_name}
+          preferPrinter={job.printer_id}
+          preferTrays={preferTrays}
           onClose={() => setSending(false)}
           onSent={() => {
             setSending(false);

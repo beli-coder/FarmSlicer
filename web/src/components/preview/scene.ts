@@ -51,6 +51,8 @@ export interface ViewRange {
   top: number;
   /** Chain segments of the top layer shown: up to this index (exclusive). */
   upTo: number;
+  /** Where the nozzle is, when it isn't at the end of that. */
+  nozzle?: [number, number, number] | null;
   /** Feature indexes not drawn. */
   hidden: ReadonlySet<number>;
   travel: boolean;
@@ -386,7 +388,7 @@ export class Toolpaths {
 
     // The tool head where the scrubbed path ends.
     this.head.visible = scrubbing && hi > 0;
-    if (this.head.visible) this.head.position.fromArray(extrusions.points, hi * 3);
+    if (this.head.visible) this.head.position.fromArray(v.nozzle ?? extrusions.points, v.nozzle ? 0 : hi * 3);
     for (const draw of this.drawers) draw();
   }
 

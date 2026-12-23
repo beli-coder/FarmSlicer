@@ -1,6 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useMemo } from "react";
+import { useJson } from "../api";
 import ProfileEditor from "../components/ProfileEditor";
 import PageHeader from "../components/PageHeader";
+import { ComboField, InputField } from "../components/FormFields";
+import { Choice, SelectField } from "../components/Choice";
 
 interface CustomProfile {
   id: string;
@@ -25,23 +28,23 @@ interface ProfileEntry {
 }
 
 type ViewMode = "browse" | "custom";
+// One empty list while loading, so memos keyed on the lists stay put.
+const NONE: never[] = [];
 
 export default function ProfilesPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("browse");
 
   // -- Browse state --
-  const [models, setModels] = useState<MachineModel[]>([]);
   const [selectedVendor, setSelectedVendor] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [selectedNozzle, setSelectedNozzle] = useState("");
   const [browseType, setBrowseType] = useState<"process" | "filament">(
     "process",
   );
-  const [browseProfiles, setBrowseProfiles] = useState<ProfileEntry[]>([]);
   const [viewingProfile, setViewingProfile] = useState<string | null>(null);
 
   // -- Custom profiles state --
-  const [profiles, setProfiles] = useState<CustomProfile[]>([]);
+  const [profilesRev, setProfilesRev] = useState(0);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -51,18 +54,8 @@ export default function ProfilesPage() {
   const [error, setError] = useState("");
 
   // -- Load machine models + custom profiles --
-  const fetchProfiles = useCallback(async () => {
-    const res = await fetch("/api/custom-profiles");
-    setProfiles(await res.json());
-  }, []);
-
-  useEffect(() => {
-    fetchProfiles();
-    fetch("/api/profiles/machine-models")
-      .then((r) => r.json())
-      .then(setModels)
-      .catch(() => {});
-  }, [fetchProfiles]);
+  const profiles = useJson<CustomProfile[]>("/api/custom-profiles", profilesRev).data ?? NONE;
+  const models = useJson<MachineModel[]>("/api/profiles/machine-models").data ?? NONE;
 
   // -- Manufacturer / model / nozzle cascade --
   const vendors = useMemo(() => {
@@ -104,21 +97,13 @@ export default function ProfilesPage() {
     }
   };
 
-  // -- Fetch profiles for selected machine --
-  useEffect(() => {
-    if (!resolvedMachine) {
-      setBrowseProfiles([]);
-      return;
-    }
-    const endpoint =
-      browseType === "process"
-        ? `/api/profiles/processes?machine=${encodeURIComponent(resolvedMachine)}`
-        : `/api/profiles/filaments?machine=${encodeURIComponent(resolvedMachine)}`;
-    fetch(endpoint)
-      .then((r) => r.json())
-      .then((data: ProfileEntry[]) => setBrowseProfiles(data))
-      .catch(() => setBrowseProfiles([]));
-  }, [resolvedMachine, browseType]);
+  // -- Profiles for the selected machine --
+  const browseProfiles =
+    useJson<ProfileEntry[]>(
+      resolvedMachine
+        ? `/api/profiles/${browseType === "process" ? "processes" : "filaments"}?machine=${encodeURIComponent(resolvedMachine)}`
+        : null,
+    ).data ?? NONE;
 
   // -- Custom profile CRUD --
   const resetForm = () => {
@@ -182,7 +167,7 @@ export default function ProfilesPage() {
     }
 
     resetForm();
-    fetchProfiles();
+    setProfilesRev((r) => r + 1);
   };
 
   const handleEdit = (p: CustomProfile) => {
@@ -202,7 +187,7 @@ export default function ProfilesPage() {
 
   const handleDelete = async (id: string) => {
     await fetch(`/api/custom-profiles/${id}`, { method: "DELETE" });
-    fetchProfiles();
+    setProfilesRev((r) => r + 1);
   };
 
   const overrideCount = (raw: string): number => {
@@ -242,68 +227,43 @@ export default function ProfilesPage() {
       {viewMode === "browse" && (
         <div className="browse-section">
           <div className="browse-filters">
-            <label>
-              Manufacturer
-              <input
-                type="text"
-                list="profile-vendor-list"
-                value={selectedVendor}
-                onChange={(e) => handleVendorChange(e.target.value)}
-                placeholder="Type to search..."
-              />
-              <datalist id="profile-vendor-list">
-                {vendors.map((v) => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
-            </label>
+            <ComboField
+              label="Manufacturer"
+              value={selectedVendor}
+              onChange={handleVendorChange}
+              options={vendors}
+              placeholder="Type to search…"
+            />
 
             {vendorModels.length > 0 && (
-              <label>
-                Printer Model
-                <select
-                  value={selectedModel}
-                  onChange={(e) => handleModelChange(e.target.value)}
-                >
-                  <option value="">Select model...</option>
-                  {vendorModels.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Printer Model"
+                value={selectedModel}
+                onChange={handleModelChange}
+                placeholder="Choose…"
+                options={vendorModels.map((m) => ({ id: m.name, label: m.name }))}
+              />
             )}
 
             {nozzleOptions.length > 0 && (
-              <label>
-                Nozzle Size
-                <select
-                  value={selectedNozzle}
-                  onChange={(e) => setSelectedNozzle(e.target.value)}
-                >
-                  {nozzleOptions.map((n) => (
-                    <option key={n} value={n}>
-                      {n}mm
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Choice
+                label="Nozzle Size"
+                value={selectedNozzle}
+                onChange={setSelectedNozzle}
+                options={nozzleOptions.map((n) => ({ id: n, label: `${n}mm` }))}
+              />
             )}
 
             {resolvedMachine && (
-              <label>
-                Profile Type
-                <select
-                  value={browseType}
-                  onChange={(e) =>
-                    setBrowseType(e.target.value as "process" | "filament")
-                  }
-                >
-                  <option value="process">Process (print quality)</option>
-                  <option value="filament">Filament</option>
-                </select>
-              </label>
+              <Choice
+                label="Profile Type"
+                value={browseType}
+                onChange={(v) => setBrowseType(v as "process" | "filament")}
+                options={[
+                  { id: "process", label: "Process (print quality)" },
+                  { id: "filament", label: "Filament" },
+                ]}
+              />
             )}
           </div>
 
@@ -418,44 +378,28 @@ export default function ProfilesPage() {
               style={{ marginBottom: "1.5rem", maxWidth: 720 }}
             >
               <div className="printer-form">
-                <label>
-                  Name
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="My Fast PLA"
-                  />
-                </label>
+                <InputField label="Name" value={name} onChange={setName} placeholder="My Fast PLA" />
 
                 {!editingId && (
-                  <label>
-                    Type
-                    <select
-                      value={profileType}
-                      onChange={(e) => setProfileType(e.target.value)}
-                    >
-                      <option value="process">Process (print quality)</option>
-                      <option value="filament">Filament</option>
-                    </select>
-                  </label>
+                  <Choice
+                    label="Type"
+                    value={profileType}
+                    onChange={setProfileType}
+                    options={[
+                      { id: "process", label: "Process (print quality)" },
+                      { id: "filament", label: "Filament" },
+                    ]}
+                  />
                 )}
 
-                <label>
-                  Base Profile
-                  <input
-                    type="text"
-                    value={baseProfile}
-                    readOnly={!!editingId}
-                    onChange={(e) => setBaseProfile(e.target.value)}
-                    placeholder="e.g. 0.20mm Standard @BBL X1C"
-                  />
-                  {editingId && (
-                    <span className="hint" style={{ fontSize: "0.75rem" }}>
-                      Base profile cannot be changed after creation
-                    </span>
-                  )}
-                </label>
+                <InputField
+                  label="Base Profile"
+                  value={baseProfile}
+                  onChange={setBaseProfile}
+                  readOnly={!!editingId}
+                  placeholder="e.g. 0.20mm Standard @BBL X1C"
+                  hint={editingId ? "Base profile cannot be changed after creation" : undefined}
+                />
 
                 <ProfileEditor
                   baseProfile={baseProfile}

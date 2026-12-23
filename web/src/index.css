@@ -16,6 +16,7 @@
   --bg-elevated: #1c2433;
   --border: #283246;
   --border-strong: #37435c;
+  --border-control: #71809e;
 
   /* Text */
   --text: #e7eaf0;
@@ -86,6 +87,7 @@
     --bg-elevated: #ffffff;
     --border: #dfe4ec;
     --border-strong: #c5cdda;
+    --border-control: #7f8a9d;
     --text: #182031;
     --text-dim: #586377;
     --text-faint: #8a93a5;
@@ -128,6 +130,7 @@
   --bg-elevated: #ffffff;
   --border: #dfe4ec;
   --border-strong: #c5cdda;
+  --border-control: #7f8a9d;
   --text: #182031;
   --text-dim: #586377;
   --text-faint: #8a93a5;
@@ -205,6 +208,12 @@ pre,
   font-family: var(--font-mono);
 }
 
+/* A command to copy wraps rather than widening the page. */
+pre.hint {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 ::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
@@ -215,7 +224,7 @@ pre,
   outline-offset: 2px;
 }
 
-:where(input, select, textarea):focus-visible {
+:where(input, textarea):focus-visible {
   outline: none;
   border-color: var(--accent) !important;
   box-shadow: var(--ring);
@@ -223,11 +232,7 @@ pre,
 
 /* Form controls everywhere share one look. `:where` keeps this at zero
    specificity, so a component's own rules still win. */
-:where(
-    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
-    select,
-    textarea
-  ) {
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea) {
   background-color: var(--bg-inset);
   color: var(--text);
   border: 1px solid var(--border);
@@ -241,11 +246,11 @@ pre,
     background-color 0.12s;
 }
 
-:where(input, select, textarea):hover:not(:disabled, :focus) {
+:where(input, textarea):hover:not(:disabled, :focus) {
   border-color: var(--border-strong);
 }
 
-:where(input, select, textarea):disabled {
+:where(input, textarea):disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -254,23 +259,7 @@ pre,
   color: var(--text-faint);
 }
 
-/* A select draws its own chevron, the same on every browser and theme. */
-select:not([multiple], [size]) {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 2rem !important;
-  background-image: var(--chevron) !important;
-  background-repeat: no-repeat !important;
-  background-position: right 0.55rem center !important;
-  background-size: 14px !important;
-}
-
-select option {
-  background: var(--bg-elevated);
-  color: var(--text);
-}
-
-:where(input[type="checkbox"], input[type="radio"], input[type="range"], progress) {
+:where(progress) {
   accent-color: var(--accent);
 }
 
@@ -299,7 +288,9 @@ select option {
 .gp-viewport,
 .cmp-pane,
 .slice-result-waiting,
-.camera-view {
+.print-player,
+.camera-view,
+.dark-popover {
   color-scheme: dark;
   --bg-surface: #131823;
   --bg-card: #19202d;
@@ -308,6 +299,7 @@ select option {
   --bg-elevated: #1c2433;
   --border: #283246;
   --border-strong: #37435c;
+  --border-control: #71809e;
   --text: #e7eaf0;
   --text-dim: #98a2b6;
   --text-faint: #6b7488;
@@ -627,8 +619,7 @@ kbd {
   /* iOS zooms the page into any field whose text is under 16 px when it is
      focused, and doesn't zoom back. `!important` because many components
      set their own smaller sizes. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
-  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
   textarea {
     font-size: max(16px, 1em) !important;
   }
@@ -639,11 +630,6 @@ kbd {
     font-size: 0.875rem;
   }
 
-  input[type="checkbox"],
-  input[type="radio"] {
-    width: 1.15rem;
-    height: 1.15rem;
-  }
 }
 
 .page {
@@ -771,12 +757,12 @@ a.card:hover {
     color 0.12s;
 }
 
-.btn-sm:hover:not(:disabled) {
+.btn-sm:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-card-hover);
   border-color: var(--border-strong);
 }
 
-.btn-sm:disabled {
+.btn-sm:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -788,7 +774,7 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.btn-sm.btn-ghost:hover:not(:disabled) {
+.btn-sm.btn-ghost:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--text);
   background: var(--tone-neutral);
   border-color: transparent;
@@ -941,8 +927,10 @@ a.card:hover {
   }
 
   .data-table.cards td > .progress-bar,
-  .data-table.cards td > select {
+  .data-table.cards td > :is(.select-field, .combo-field) {
     flex: 1 1 8rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .data-table.cards td.cell-title {
@@ -958,7 +946,7 @@ a.card:hover {
     padding: 0;
   }
 
-  .data-table.cards td.cell-select input {
+  .data-table.cards td.cell-select .check-box {
     width: 1.4rem;
     height: 1.4rem;
   }
@@ -1053,7 +1041,8 @@ a.card:hover {
   height: 100%;
   min-height: 400px;
   border-radius: 8px;
-  overflow: hidden;
+  /* Not hidden: focusing something past the edge would scroll the view. */
+  overflow: clip;
   background: var(--viewer-bg);
   border: 2px solid transparent;
   transition: border-color 0.15s;
@@ -1159,13 +1148,6 @@ a.card:hover {
   color: var(--error);
 }
 
-.plate-tabs .plate-move {
-  width: auto;
-  margin: 0 2px;
-  padding: 0.25rem 0.4rem;
-  font-size: 0.8rem;
-}
-
 .viewer-hint {
   font-size: 0.75rem;
   color: var(--text-dim);
@@ -1194,11 +1176,15 @@ a.card:hover {
   font-size: 0.8rem;
 }
 
+.viewer-hint:empty {
+  display: none;
+}
+
 .viewer-hint-error {
   color: var(--error);
 }
 
-.viewer-toolbar button:disabled {
+.viewer-toolbar button:is(:disabled, [aria-disabled="true"]) {
   opacity: 0.4;
   cursor: default;
   background: transparent;
@@ -1252,48 +1238,64 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.placement-field {
+/* Fields in the 3D view's panels: small, for the plate's sake. */
+.placement-panel .number-field,
+.object-panel .number-field {
+  width: 4.6rem;
+}
+
+.placement-panel .number-axis {
   display: flex;
   align-items: center;
   gap: 0.2rem;
-  margin: 0;
+  width: auto;
 }
 
-.placement-field span {
+.placement-panel .number-axis .number-group {
+  width: 4.6rem;
+}
+
+.number-axis-name {
   font-weight: 600;
   color: var(--text-dim);
 }
 
-.placement-field input {
-  width: 4.6rem;
-  padding: 0.15rem 0.3rem;
+.placement-panel input,
+.object-panel input {
+  padding: 0.15rem 0.35rem;
   font-size: 0.8rem;
-  margin: 0;
+  text-align: left;
+}
+
+.placement-panel .rac-check,
+.object-panel .rac-check {
+  gap: 0.35rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.object-panel .select-field {
+  flex: 1 1 0;
+}
+
+.object-panel .select-button,
+.object-panel .menu-button {
+  min-height: 1.6rem;
+  padding: 0.1rem 1.4rem 0.1rem 0.4rem;
+  background-position: right 0.3rem center;
+  background-size: 12px;
+  font-size: 0.78rem;
+}
+
+.object-panel .segmented.chips .chip {
+  min-height: 1.5rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.78rem;
 }
 
 .placement-unit,
 .placement-size {
   color: var(--text-dim);
-}
-
-.placement-check {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin: 0;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.placement-check input {
-  margin: 0;
-}
-
-.filament-select {
-  width: 4.6rem;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
 }
 
 /* Paint panel (in the placement panel's place while painting). Leaves
@@ -1319,27 +1321,48 @@ a.card:hover {
   color: var(--accent);
 }
 
-.paint-panel input[type="range"] {
+.paint-panel .slider-field {
   flex: 1 1 auto;
   min-width: 6rem;
-  margin: 0;
 }
 
 .paint-hint {
   color: var(--text-dim);
-  flex-wrap: wrap;
 }
 
-/* Object inspector lives beside the plate, not on top of it. */
+/* One width, so the sliders and boxes above each other line up. */
+.cut-panel .placement-unit {
+  width: 1.5rem;
+  flex-shrink: 0;
+}
+
+/* Object panel (bottom right of the viewer, clear of the toolbars): the
+   models, their parts and settings. */
 .object-panel {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.5rem;
+  z-index: 2;
+  width: 17rem;
+  max-height: calc(100% - 10rem);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.35rem;
+  padding: 0.4rem 0.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
   font-size: 0.8rem;
 }
 
-.object-panel-heading { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1rem; }
-.object-panel-heading span { font-size: 0.75rem; color: var(--text-dim); font-weight: 400; }
+.object-panel.collapsed {
+  width: auto;
+}
+
+.object-panel-toggle {
+  align-self: flex-start;
+}
 
 .object-list,
 .volume-list {
@@ -1349,14 +1372,6 @@ a.card:hover {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-}
-
-/* Keep model settings reachable even when a plate has many objects. */
-.object-list {
-  max-height: 9rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: none;
 }
 
 .object-list li,
@@ -1402,15 +1417,6 @@ a.card:hover {
   gap: 0.25rem;
 }
 
-.object-filament select,
-.object-add select,
-.object-settings select,
-.object-rename select {
-  padding: 0.1rem 0.25rem;
-  font-size: 0.78rem;
-  margin: 0;
-}
-
 .object-detail {
   display: flex;
   flex-direction: column;
@@ -1432,18 +1438,14 @@ a.card:hover {
   margin: 0;
 }
 
-.object-rename span {
+.object-rename > span {
   width: 3rem;
   color: var(--text-dim);
 }
 
-.object-rename input,
-.object-rename select {
+.object-rename .text-field {
   flex: 1 1 auto;
   min-width: 0;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
 }
 
 .object-add {
@@ -1452,80 +1454,40 @@ a.card:hover {
   align-items: center;
 }
 
-.object-add select {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.object-settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.65rem;
-  background: var(--bg-card);
-  border-radius: 4px;
-}
-
-.object-settings-heading,
-.object-setting-heading {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-
-.object-settings-heading > div { flex: 1; min-width: 0; }
-.object-settings-title { color: var(--text); font-weight: 600; font-size: 0.9rem; }
-.object-settings-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
-.object-settings-count, .object-setting-category { color: var(--text-dim); font-size: 0.75rem; white-space: nowrap; }
-.object-settings-empty { margin: 0; color: var(--text-dim); font-size: 0.78rem; }
-
-.object-settings-browser { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; }
-.object-settings-search input { width: 100%; min-width: 0; }
-.object-settings-filter { display: flex; align-items: center; gap: 0.4rem; color: var(--text-dim); }
-.object-settings-group { border-top: 1px solid var(--border); }
-.object-settings-group > summary { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; padding: 0.55rem 0; font-weight: 600; list-style: none; }
-.object-settings-group > summary::before { content: "▸"; color: var(--text-dim); }
-.object-settings-group[open] > summary::before { content: "▾"; }
-.object-settings-group > summary span { margin-left: auto; font-size: 0.72rem; color: var(--text-dim); font-weight: 400; }
-.object-settings-group .object-settings { padding: 0.2rem 0 0.7rem; }
-.object-setting-overridden { border-left: 2px solid var(--accent); padding-left: 0.4rem; }
-.object-setting-reset { color: var(--accent); }
-
 .object-settings {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.2rem;
 }
 
 .object-setting {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.3rem;
 }
 
-.object-setting-heading > label {
+.object-setting > span:first-child {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.object-setting-reset { flex: none; }
-.object-setting-control { display: flex; align-items: center; gap: 0.5rem; }
-.object-setting-control select,
-.object-setting-control input[type="text"] {
-  width: 100%;
-  min-width: 0;
-  padding: 0.4rem 0.5rem;
-  font-size: 0.8rem;
-  margin: 0;
+.object-setting .text-field {
+  width: 4.6rem;
 }
 
-.object-number {
-  width: 4.2rem;
-  padding: 0.15rem 0.3rem;
-  font-size: 0.8rem;
-  margin: 0;
+.object-settings .menu-button {
+  align-self: flex-start;
+}
+
+.object-volume {
+  border-top: 1px solid var(--border);
+  padding-top: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
 .object-volume .placement-label {
@@ -1538,6 +1500,12 @@ a.card:hover {
     left: 0.5rem;
     width: auto;
     max-height: 50%;
+  }
+
+  /* In the corner, clear of the placement panel's fields. */
+  .object-panel.collapsed {
+    left: auto;
+    padding: 0.2rem;
   }
 }
 
@@ -1553,20 +1521,6 @@ a.card:hover {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-}
-
-.filament-slot select {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-}
-
-.filament-slot input[type="color"] {
-  width: 2rem;
-  height: 1.8rem;
-  padding: 0.1rem;
-  margin: 0;
-  flex-shrink: 0;
 }
 
 .filament-slot-number {
@@ -1588,13 +1542,137 @@ a.card:hover {
   align-self: flex-start;
 }
 
+/* A change by height: height, what happens, which plate, Remove; wraps
+   in a narrow panel. */
+.height-changes .filament-slot {
+  flex-wrap: wrap;
+}
+
+.height-changes .height-change {
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
 .filament-slot .height-change-z {
-  width: 5rem;
+  width: 6.5rem;
+  flex-shrink: 0;
+}
+
+.filament-slot .select-field {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.height-changes {
+  margin-bottom: 0;
+}
+
+.height-changes .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+/* One filament: its profile and where it comes from; Change opens the
+   list (components/FilamentPicker.tsx). */
+.filament-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.filament-field .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.filament-field .filament-slots {
+  margin-bottom: 0;
+}
+
+.filament-field .hint.warn {
   margin: 0;
 }
 
-.filament-slot select[aria-invalid="true"] {
-  border-color: var(--error);
+.filament-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filament-pick[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.filament-pick[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.filament-pick[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.filament-pick-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.filament-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.filament-pick-main .hint {
+  font-size: 0.78rem;
+}
+
+.filament-slot-support {
+  padding-left: 1.6rem;
+}
+
+.filament-swatch {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+}
+
+.filament-search {
+  display: flex;
+  padding: 0.5rem 0.5rem 0;
+}
+
+.filament-search input {
+  flex: 1;
+  min-width: 0;
+}
+
+.filament-popover-note {
+  margin: 0.5rem 0.75rem 0;
+}
+
+.target-option.is-current {
+  background: var(--tone-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* Ctrl-drag in the viewer: the box that selects the parts inside it. */
@@ -1629,25 +1707,76 @@ a.card:hover {
 @media (max-width: 800px) {
   .placement-panel {
     right: 0.5rem;
+    max-width: none;
+    max-height: 60%;
+    overflow-y: auto;
+  }
+
+  /* A tool panel's last row stays in view, with room at its right for the
+     folded object panel: the ::after takes its place, on the row where the
+     buttons end. */
+  .placement-panel .placement-foot {
+    position: sticky;
+    bottom: -0.45rem;
+    z-index: 1;
+    flex-wrap: wrap;
+    margin-bottom: -0.45rem;
+    padding-block: 0.35rem 0.45rem;
+    background: var(--bg-surface);
+    /* Rounding can leave a line of what scrolls behind. */
+    box-shadow: 0 1px 0 var(--bg-surface);
+  }
+
+  .placement-foot::after {
+    content: "";
+    width: 6.6rem;
+    height: 2.1rem;
+    margin-left: auto;
+  }
+
+  /* So does the open object panel's button to fold it. */
+  .object-panel:not(.collapsed) .object-panel-toggle {
+    position: sticky;
+    top: -0.4rem;
+    z-index: 1;
+    align-self: stretch;
+    margin-top: -0.4rem;
+    border-radius: 0;
+    background: var(--bg-surface);
+    justify-content: flex-start;
+  }
+
+  .placement-panel .placement-row {
+    gap: 0.25rem;
   }
 
   .placement-label {
-    width: 3.6rem;
+    width: 3rem;
     flex-shrink: 0;
   }
 
-  .placement-field {
+  /* "Uniform" goes under the scale: beside it there's no room for "100". */
+  .placement-row:has(.number-axis + .placement-unit + .rac-check) {
+    flex-wrap: wrap;
+  }
+
+  .placement-row .number-axis ~ .rac-check {
+    flex-basis: 100%;
+    margin-left: 3.25rem;
+  }
+
+  .placement-panel .number-axis {
     flex: 1 1 0;
     min-width: 0;
   }
 
-  .placement-field input {
+  .placement-panel .number-axis .number-group {
     width: 100%;
-    min-width: 0;
   }
 
   /* One row per toolbar, scrolled sideways, so the plate keeps the room. */
   .viewer-toolbar {
+    max-width: 100%;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
@@ -1671,6 +1800,26 @@ a.card:hover {
   }
 }
 
+@media (max-width: 800px), (pointer: coarse) {
+  .placement-panel input,
+  .object-panel input {
+    min-height: 2.1rem;
+    padding-inline: 0.2rem;
+    font-size: 16px;
+  }
+
+  .object-panel .select-button,
+  .object-panel .menu-button,
+  .object-panel .segmented.chips .chip {
+    min-height: 2.1rem;
+    font-size: 0.85rem;
+  }
+
+  .slider-track {
+    height: 2.1rem;
+  }
+}
+
 /* Gizmo readouts (drag distance, angle) */
 .gizmo-readout {
   pointer-events: none;
@@ -1686,7 +1835,7 @@ a.card:hover {
 /* Slice page layout */
 .slice-layout {
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr) 300px;
+  grid-template-columns: 1fr 300px;
   /* One row the height of the window: the viewer fits on screen (its
      placement panel sits at the bottom) and the settings scroll. */
   grid-template-rows: minmax(0, 1fr);
@@ -1696,19 +1845,6 @@ a.card:hover {
   /* A short window scrolls the page rather than crushing the viewer. */
   min-height: 480px;
 }
-
-.object-sidebar {
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-
-.object-sidebar h3 { margin: 0 0 0.75rem; }
 
 .viewer-panel {
   min-height: 0;
@@ -1821,8 +1957,22 @@ a.card:hover {
 .slice-result-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 0.4rem;
+}
+
+/* The queue form takes a line of its own under Job page and Send. */
+.slice-result-actions .add-item {
+  flex-basis: 100%;
+  order: 1;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.add-item .queue-plate {
+  width: 9.5rem;
 }
 
 .btn-primary.btn-inline {
@@ -1849,6 +1999,8 @@ a.card:hover {
 }
 
 .settings-panel {
+  /* Holds React Aria's hidden inputs: they'd make the page itself scroll. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -1895,7 +2047,7 @@ a.card:hover {
 }
 
 /* Items keep their natural height so the panel scrolls. Shrinking them
-   squashed Quick Settings (overflow: hidden lets it shrink to nothing) and
+   squashed the settings (overflow: hidden lets it shrink to nothing) and
    cut off the settings below the fold. */
 .settings-panel > * {
   flex-shrink: 0;
@@ -1906,14 +2058,10 @@ a.card:hover {
 @media (max-width: 1000px) {
   .slice-layout {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(400px, 65vh) auto auto;
+    grid-template-rows: minmax(400px, 65vh) auto;
     height: auto;
     min-height: 0;
   }
-
-  .viewer-panel { order: 0; }
-  .object-sidebar { order: 1; overflow-y: visible; }
-  .settings-panel { order: 2; }
 
   .settings-panel {
     overflow-y: visible;
@@ -1922,7 +2070,7 @@ a.card:hover {
   /* The last slice's preview stacks its panels under the view
      (.gcode-preview below), taller than the plate's row: the row grows. */
   .slice-layout:has(.slice-result-preview) {
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
   }
 
   .slice-result {
@@ -1938,24 +2086,12 @@ a.card:hover {
    it), leaving a strip to scroll the page by: the canvas takes every swipe. */
 @media (max-width: 800px) {
   .slice-layout {
-    grid-template-rows: minmax(360px, 75svh) auto auto;
+    grid-template-rows: minmax(360px, 75svh) auto;
   }
 }
 
 .settings-panel h3 {
   margin-bottom: 0.25rem;
-}
-
-.settings-panel label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.settings-panel select {
-  font-size: 0.9rem;
 }
 
 /* Reports: how often a default is changed. */
@@ -1995,14 +2131,26 @@ a.card:hover {
 }
 
 .supports-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: end;
-  gap: 0.75rem;
+  gap: 0.5rem 0.75rem;
 }
 
-.supports-row select {
-  width: 100%;
+.supports-row .segmented.chips {
+  flex-wrap: nowrap;
+}
+
+.supports-row .rac-check {
+  min-height: 2.25rem;
+}
+
+/* Rows taller than their one line keep the box in the middle. */
+.supports-row .rac-check > .check-box:not(:last-child),
+.gp-options .rac-check > .check-box:not(:last-child),
+.label-menu-item.rac-check > .check-box:not(:last-child) {
+  align-self: center;
+  margin-top: 0;
 }
 
 .support-check.bad {
@@ -2054,18 +2202,6 @@ a.card:hover {
   color: var(--error);
 }
 
-/* A checkbox and its label on one line. */
-.settings-panel label.check-row {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-}
-
-.settings-panel label.check-row input {
-  width: auto;
-}
-
 /* Model and nozzle side by side; the nozzle list is short. */
 .settings-panel .machine-row {
   display: grid;
@@ -2073,8 +2209,149 @@ a.card:hover {
   gap: 0.75rem;
 }
 
-.settings-panel .machine-row select {
+.settings-panel .machine-row:empty {
+  display: none;
+}
+
+/* "Print on" (components/TargetPicker.tsx): the chosen target as a card,
+   Change opens the list. */
+.target-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.target-field .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.target-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.target-card[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.target-card[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.target-card[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Nothing chosen yet: asks for a choice. */
+.target-card-unset {
+  border-style: dashed;
+  border-color: var(--accent);
+  background: var(--tone-accent);
+}
+
+.target-card-body {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.target-card-main,
+.target-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+}
+
+/* A name and its state pill; the pill wraps under a long name. */
+.target-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.target-card-main .hint,
+.target-option-main .hint {
+  overflow-wrap: anywhere;
+}
+
+.target-card-change {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+.target-popover {
+  width: min(26rem, calc(100vw - 1rem));
+  max-height: min(70vh, 32rem);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.target-dialog {
+  outline: none;
+}
+
+.target-list-box {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  outline: none;
+}
+
+.target-list-header {
+  padding: 0.6rem 0.6rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.target-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  outline: none;
+}
+
+.target-option[data-hovered],
+.target-option[data-focused] {
+  background: var(--bg-card-hover);
+}
+
+.target-option[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.target-option[data-selected] {
+  background: var(--tone-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .model-info {
@@ -2106,19 +2383,6 @@ a.card:hover {
   width: 100%;
 }
 
-.card label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-  margin-bottom: 0.5rem;
-}
-
-.card select {
-  font-size: 0.9rem;
-}
-
 .printer-header {
   display: flex;
   justify-content: space-between;
@@ -2129,7 +2393,7 @@ a.card:hover {
 
 /* Printer cards (live status) */
 .printer-grid {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
 
 .status-dot.status-paused { background: var(--warning); }
@@ -2328,6 +2592,16 @@ a.card:hover {
   color: var(--text);
 }
 
+.summary-chip-toggle {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .summary-chip-toggle {
+    margin-left: 0;
+  }
+}
+
 .summary-count {
   font-weight: 700;
   color: var(--text);
@@ -2369,6 +2643,7 @@ a.card:hover {
 
 .printer-error a {
   color: inherit;
+  opacity: 1;
 }
 
 .printer-error-code {
@@ -2380,14 +2655,49 @@ a.card:hover {
 .printer-job {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.printer-job-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.printer-job-thumb-link {
+  flex-shrink: 0;
+  display: block;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.printer-job-thumb {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--bg-inset, var(--bg-card));
+  border: 1px solid var(--border);
+  display: block;
+  flex-shrink: 0;
+}
+
+.printer-job-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .printer-job-name {
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .printer-temps {
@@ -2423,6 +2733,104 @@ a.card:hover {
 
 .tray-active {
   border-color: var(--accent);
+}
+
+.tray-specialty {
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--border));
+  border-style: dashed;
+  background: var(--tone-warning);
+}
+
+.tray-editing {
+  border-color: var(--accent);
+  border-style: solid;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.tray-btn {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tray-btn.tray-specialty {
+  background: var(--tone-warning);
+}
+
+.tray-btn:hover {
+  border-color: var(--text-dim);
+}
+
+.tray-swatch-head {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tray-specialty-icon {
+  color: var(--warning);
+}
+
+.tray-swatch-head .tray-specialty-icon {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.45rem;
+}
+
+.tray-specialty-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  font-size: 0.84rem;
+}
+
+.tray-specialty-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tray-specialty-header strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-specialty-editor .text-field input {
+  background: var(--bg-surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  width: 100%;
+}
+
+.tray-specialty-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.specialty-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: var(--tone-warning);
+  color: var(--warning);
+  font-size: 0.68rem;
+  font-weight: 600;
+  vertical-align: middle;
 }
 
 .tray-color {
@@ -2590,11 +2998,6 @@ a.card:hover {
   margin-top: 0.35rem;
 }
 
-.file-button {
-  cursor: pointer;
-  display: inline-block;
-}
-
 /* Printer areas, reports, pre-heat */
 .printer-area {
   margin-bottom: 1.5rem;
@@ -2609,7 +3012,7 @@ a.card:hover {
 }
 
 .preheat,
-.card label.preheat {
+.card .preheat {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -2618,28 +3021,10 @@ a.card:hover {
   color: #fb923c;
 }
 
-.preheat select {
-  flex: 1;
-}
-
-.preheat select,
-.speed-select,
-.report-form textarea {
-  font-size: 0.85rem;
-  padding-top: 0.32rem;
-  padding-bottom: 0.32rem;
-}
-
 .report-form {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-}
-
-.report-form textarea {
-  width: 100%;
-  resize: vertical;
-  font-family: inherit;
 }
 
 .printer-actions {
@@ -2662,16 +3047,227 @@ a.card:hover {
 }
 
 /* Printer cameras */
+.printer-camera-preview {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  background: #0b0e14;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.printer-camera-preview:hover,
+.printer-camera-preview:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  outline: none;
+}
+
+.printer-camera-preview .camera-view {
+  border-radius: 0;
+}
+
+.printer-camera-preview .camera-media {
+  transition: transform 0.25s ease;
+}
+
+.printer-camera-preview:hover .camera-media {
+  transform: scale(1.015);
+}
+
+.printer-camera-expand {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.78);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eef2f8;
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.82;
+  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  pointer-events: none;
+}
+
+.printer-camera-preview:hover .printer-camera-expand,
+.printer-camera-preview:focus-visible .printer-camera-expand {
+  opacity: 1;
+  background: rgba(24, 32, 46, 0.92);
+  border-color: rgba(74, 158, 255, 0.55);
+}
+
+.printer-camera-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+
+.printer-camera-unavailable-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.printer-camera-unavailable-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-backdrop.modal-backdrop-theater {
+  padding: 0.75rem;
+  align-items: center;
+}
+
 .modal.camera-modal {
-  width: min(1100px, 100%);
+  width: min(1120px, 100%);
+  max-height: calc(100dvh - 6vh);
+  gap: 0.65rem;
+  transition: width 0.18s ease, height 0.18s ease;
+}
+
+.modal.camera-modal .camera-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-height: calc(100dvh - 10rem);
+}
+
+.modal.camera-modal.camera-modal-large {
+  width: calc(100vw - 1.5rem);
+  height: calc(100dvh - 1.5rem);
+  max-width: none;
+  max-height: none;
+  padding: 0.85rem 1rem;
+}
+
+.modal.camera-modal.camera-modal-large .camera-view {
+  aspect-ratio: auto;
+  max-height: none;
+}
+
+.camera-modal-views {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+.camera-modal-views > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.modal.camera-modal .camera-modal-both .camera-view {
+  flex: 1 1 0;
+  width: 0;
+}
+
+/* The video above the layers where the window is taller than it's wide. */
+@media (max-aspect-ratio: 1/1) {
+  .camera-modal-both {
+    flex-direction: column;
+  }
+
+  .modal.camera-modal.camera-modal-large .camera-modal-both .camera-view {
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+}
+
+.camera-modal-header {
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.camera-modal-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.65rem;
+  min-width: 0;
+}
+
+.camera-modal-telemetry {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-modal-telemetry strong {
+  color: var(--text);
+}
+
+.camera-modal-telemetry .icon {
+  vertical-align: -2px;
+  opacity: 0.8;
+}
+
+.camera-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
 }
 
 .camera-view {
   position: relative;
-  background: #000;
+  background: #07090d;
   border-radius: 6px;
   overflow: hidden;
   aspect-ratio: 16 / 9;
+  user-select: none;
+}
+
+.camera-view-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-height: none !important;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.camera-view-zoomed .camera-stage {
+  cursor: grab;
+  touch-action: none;
+}
+
+.camera-view-dragging .camera-stage {
+  cursor: grabbing;
+}
+
+.camera-media {
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .camera-view canvas,
@@ -2691,7 +3287,169 @@ a.card:hover {
   color: var(--text-dim);
   text-align: center;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.85rem;
+  background: rgba(7, 9, 13, 0.65);
+  pointer-events: none;
+}
+
+.camera-status-loading {
+  background:
+    linear-gradient(110deg, rgba(25, 32, 45, 0.35) 30%, rgba(45, 58, 82, 0.45) 50%, rgba(25, 32, 45, 0.35) 70%),
+    rgba(7, 9, 13, 0.72);
+  background-size: 220% 100%;
+  animation: camera-shimmer 1.8s ease-in-out infinite;
+}
+
+@keyframes camera-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+
+.camera-preview-rate {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dfe6f2;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.camera-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.camera-live-dot.active {
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.7);
+}
+
+.camera-hud {
+  position: absolute;
+  left: 0.65rem;
+  right: 0.65rem;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.camera-hud-top {
+  top: 0.65rem;
+  justify-content: space-between;
+}
+
+.camera-hud-bottom {
+  bottom: 0.65rem;
+  justify-content: flex-end;
+  opacity: 0.85;
+}
+
+.camera-view:hover .camera-hud-bottom,
+.camera-view:focus-within .camera-hud-bottom {
+  opacity: 1;
+}
+
+.camera-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.76);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #eef2f8;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.camera-pill-meta {
+  color: #98a2b6;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: rgba(16, 20, 28, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+}
+
+.camera-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.55rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #e7eaf0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.camera-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.camera-ctrl-btn.active {
+  background: rgba(74, 158, 255, 0.28);
+  color: #7cb8ff;
+}
+
+@media (max-width: 640px) {
+  .camera-ctrl-label {
+    display: none;
+  }
+
+  /* The window is as wide as the screen already; Close stays in its corner. */
+  .camera-modal .camera-ctrl-size {
+    display: none;
+  }
+
+  .camera-modal-header {
+    position: relative;
+  }
+
+  .camera-modal-title {
+    flex: 1 0 100%;
+    padding-right: 2.75rem;
+  }
+
+  .camera-modal-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .modal.camera-modal.camera-modal-large {
+    width: calc(100vw - 0.75rem);
+    height: calc(100dvh - 0.75rem);
+    padding: 0.65rem;
+  }
 }
 
 /* Guide */
@@ -2839,18 +3597,116 @@ a.card:hover {
 
 .target {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  justify-content: flex-end;
+  gap: 0.35rem 0.75rem;
+  padding-right: 0.75rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg-card);
+}
+
+.target:has(.target-radio[data-selected]) {
+  border-color: var(--accent);
+}
+
+.target-radio {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+  padding: 0.5rem 0 0.5rem 0.75rem;
   cursor: pointer;
 }
 
-.target-disabled {
-  opacity: 0.55;
+.target:has(.target-radio[data-focus-visible]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Dimmed, all but the offer to slice it for that printer, and why not. */
+.target-radio[data-disabled] {
   cursor: not-allowed;
+}
+
+.target-radio[data-disabled] > .radio-dot,
+.target-radio[data-disabled] > .printer-state,
+.target-radio[data-disabled] .target-main > :not(.target-access) {
+  opacity: 0.55;
+}
+
+.radio-dot {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--bg-inset);
+}
+
+[data-selected] > .radio-dot {
+  border: 0.33rem solid var(--accent);
+}
+
+/* Why this account can't just print there (Slice's picker, Print). */
+.target-access {
+  display: block;
+  color: var(--warning);
+  font-size: 0.85rem;
+}
+
+.target-access-closed {
+  color: var(--text-dim);
+}
+
+.target-option[data-disabled] {
+  cursor: default;
+}
+
+.target-option[data-disabled] [slot="label"] {
+  color: var(--text-dim);
+}
+
+.send-heading {
+  margin-top: 0.5rem;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.target-side {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.35rem;
+  padding-block: 0.5rem;
+}
+
+.target-side .btn-sm {
+  white-space: nowrap;
+}
+
+/* Phones: a printer's buttons go under its name. */
+@media (max-width: 480px) {
+  .target-side {
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+}
+
+/* Slicing the job again for another printer: asked inline (SendDialog). */
+.send-retarget h4 {
+  margin: 0 0 0.5rem;
+}
+
+.send-retarget p {
+  margin: 0 0 0.75rem;
 }
 
 .target-main {
@@ -2858,11 +3714,6 @@ a.card:hover {
   flex-direction: column;
   flex: 1;
   min-width: 0;
-}
-
-.mapping-table td {
-  padding: 0.25rem 0.4rem;
-  vertical-align: middle;
 }
 
 /* What to load, for printers that don't map filaments to trays. */
@@ -2879,22 +3730,250 @@ a.card:hover {
   padding: 0.2rem 0;
 }
 
-.mapping-table select {
+/* The Send dialog's tray picker (components/TrayPicker.tsx): the printer's
+   AMS units, AMS HT and external spools laid out as they sit. */
+.tray-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.tray-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.filament-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.filament-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
   background: var(--bg-card);
   color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.35rem;
-  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.filament-chip.active {
+  border-color: var(--accent);
+  background: var(--tone-accent);
+}
+
+.filament-chip .tray-color {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.tray-picker .tray-short {
+  color: var(--warning);
+}
+
+.ams-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  /* One height for every tray (its six rows), so every panel matches. */
+  --ams-slot-rows: 0.85rem 2rem 1rem 0.85rem 1.1rem 0.85rem;
+  --ams-slot-height: calc(0.6rem + 5 * 0.15rem + 0.85rem + 2rem + 1rem + 0.85rem + 1.1rem + 0.85rem + 2px);
+}
+
+.ams-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
   max-width: 100%;
 }
 
-/* What's left on the chosen spool, under its picker. */
-.mapping-table select + .hint {
-  display: block;
-  margin-top: 0.15rem;
+.ams-side-label,
+.ams-box-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
 }
 
-.mapping-table .tray-short {
+.ams-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* One holder: an AMS's four trays side by side in a housing. */
+.ams-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* No tray with the material: the panel keeps its height, says so. */
+.ams-box-body {
+  display: grid;
+  place-items: center;
+  height: var(--ams-slot-height);
+  padding: 0 0.6rem;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.ams-slots {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ams-slot {
+  display: grid;
+  grid-template-rows: var(--ams-slot-rows);
+  justify-items: center;
+  align-items: center;
+  height: var(--ams-slot-height);
+  gap: 0.15rem;
+  flex: 0 1 4.6rem;
+  width: 4.6rem;
+  min-width: 0;
+  padding: 0.3rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ams-slot:hover:not(:disabled) {
+  border-color: var(--text-dim);
+}
+
+.ams-slot.specialty {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--warning) 60%, var(--border));
+}
+
+.ams-slot.checked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--tone-accent);
+  border-style: solid;
+}
+
+.ams-slot.checked.poor-fit {
+  border-color: var(--warning);
+  box-shadow: 0 0 0 1px var(--warning);
+  background: var(--tone-warning);
+  border-style: solid;
+}
+
+.ams-slot:disabled {
+  cursor: default;
+}
+
+.ams-slot.empty,
+.ams-slot.filtered {
+  opacity: 0.4;
+}
+
+.ams-slot-pos {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  min-height: 0.85rem;
+}
+
+/* The spool, in its colour; the numbers of the filaments mapped to it on top. */
+.ams-spool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--border) 3px 4px);
+}
+
+.ams-spool::after {
+  content: "";
+  position: absolute;
+  inset: 32%;
+  border-radius: 50%;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.ams-spool-users {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+}
+
+.ams-spool-users > span {
+  min-width: 0.95rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 0.95rem;
+  text-align: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.ams-spool-users > span.current {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.ams-slot .tray-material {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ams-slot.empty .tray-material {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.ams-slot-amount {
+  display: flex;
+  justify-content: center;
+}
+
+.ams-slot-name,
+.ams-slot-warn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+}
+
+.ams-slot-warn {
+  font-size: 0.65rem;
   color: var(--warning);
 }
 
@@ -2920,82 +3999,34 @@ a.card:hover {
   font-size: 0.9rem;
 }
 
+.send-specialty {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--tone-warning);
+  font-size: 0.88rem;
+}
+
+.send-specialty strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--warning);
+}
+
+.send-specialty ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
 /* Printer form */
 .printer-form {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-}
-
-.printer-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.printer-form input,
-.printer-form select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
-}
-
-/* Searchable select */
-.search-select {
-  position: relative;
-}
-
-.search-select input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
-}
-
-.search-select-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  max-height: 240px;
-  overflow-y: auto;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-top: none;
-  border-radius: 0 0 4px 4px;
-  z-index: 10;
-}
-
-.search-select-group {
-  padding: 0.4rem 0.5rem 0.2rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.search-select-option {
-  padding: 0.4rem 0.5rem;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.search-select-option.highlighted {
-  background: var(--bg-card-hover);
-}
-
-.search-select-option.selected {
-  color: var(--accent);
 }
 
 .search-select-empty {
@@ -3127,15 +4158,6 @@ a.card:hover {
   gap: 1rem;
 }
 
-.login-card label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-  text-align: left;
-}
-
 .login-card input {
   padding: 0.6rem 0.7rem;
   font-size: 1rem;
@@ -3166,31 +4188,6 @@ a.card:hover {
 }
 
 /* Overrides panel */
-.overrides-panel {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.overrides-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.6rem 0.75rem;
-  background: var(--bg-card);
-  border: none;
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  cursor: pointer;
-  text-align: left;
-}
-
-.overrides-toggle:hover {
-  color: var(--text);
-  background: var(--bg-card-hover);
-}
-
 .override-badge {
   background: var(--accent);
   color: white;
@@ -3200,20 +4197,79 @@ a.card:hover {
   font-weight: 600;
 }
 
-.chevron {
-  margin-left: auto;
-  transition: transform 0.15s;
-  font-size: 0.7rem;
+/* components/SettingsBrowser.tsx */
+.settings-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
 
-.chevron.open {
-  transform: rotate(180deg);
+/* In a column, its width isn't a height. */
+.settings-browser .search-field {
+  flex: none;
+  max-width: none;
 }
 
-.overrides-body {
-  padding: 0.5rem 0.75rem 0.75rem;
+.settings-browser > .hint {
+  margin: 0;
+}
+
+/* Still there for screen readers to hear a change, without a gap. */
+.settings-browser > .settings-status:empty {
+  margin-bottom: -0.6rem;
+}
+
+.settings-empty {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-group + .settings-group {
   border-top: 1px solid var(--border);
-  background: var(--bg-surface);
+}
+
+.page .settings-group-heading {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.settings-group .more-settings-trigger {
+  align-items: center;
+  padding-inline: 0.2rem;
+}
+
+.settings-group .more-settings-chevron {
+  margin-top: 0;
+}
+
+.settings-group[data-expanded] .more-settings-chevron {
+  transform: none;
+}
+
+.settings-group[data-expanded] .settings-group-panel {
+  padding-bottom: 0.5rem;
+}
+
+.setting-value {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.setting-other-key {
+  overflow-wrap: anywhere;
+}
+
+/* It can be a page of G-code. */
+.setting-other-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: "Consolas", "Monaco", monospace;
+  font-size: 0.8rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .overrides-category {
@@ -3229,7 +4285,7 @@ a.card:hover {
   padding: 0.4rem 0 0.2rem;
 }
 
-.setting-row {
+.override-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3238,7 +4294,7 @@ a.card:hover {
   font-size: 0.85rem;
 }
 
-.setting-row.setting-modified {
+.override-row.setting-modified {
   color: var(--accent);
 }
 
@@ -3261,39 +4317,24 @@ a.card:hover {
   gap: 0.3rem;
 }
 
-.setting-control input[type="number"] {
-  width: 70px;
+.setting-number {
+  width: 5rem;
+}
+
+.setting-number input {
   padding: 0.25rem 0.4rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
   text-align: right;
 }
 
-.setting-control select {
-  max-width: 120px;
-  padding: 0.25rem 0.3rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.8rem;
-}
-
-.setting-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  cursor: pointer;
+.setting-control .select-button {
+  width: 9.5rem;
+  min-height: 2rem;
+  padding-block: 0.25rem;
   font-size: 0.85rem;
-  color: var(--text);
-  flex-direction: row;
 }
 
-.setting-toggle input[type="checkbox"] {
-  width: auto;
+.setting-control .rac-check {
+  color: var(--text);
 }
 
 .btn-reset {
@@ -3327,16 +4368,8 @@ a.card:hover {
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--bg-card);
-}
-
-.save-profile-form input,
-.save-profile-form select {
-  padding: 0.35rem 0.5rem;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
+  /* Clear of the sticky Slice button when it opens. */
+  scroll-margin-bottom: 5.5rem;
 }
 
 /* Custom profiles page */
@@ -3441,26 +4474,11 @@ a.card:hover {
   margin-bottom: 1rem;
 }
 
-.browse-filters label {
+.browse-filters > .form-field,
+.browse-filters > .select-field {
   flex: 1;
   min-width: 180px;
   max-width: 280px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.browse-filters input,
-.browse-filters select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.5rem;
-  border-radius: 4px;
-  font-size: 0.9rem;
-  width: 100%;
 }
 
 /* Profile list (browse view) */
@@ -3544,17 +4562,6 @@ a.card:hover {
   background: var(--bg-surface);
 }
 
-.editor-search {
-  width: 100%;
-  padding: 0.4rem 0.6rem;
-  background: var(--bg-card);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  font-size: 0.85rem;
-  margin-bottom: 0.5rem;
-}
-
 .editor-categories {
   display: flex;
   flex-wrap: wrap;
@@ -3586,7 +4593,8 @@ a.card:hover {
   background: var(--bg-card-hover);
 }
 
-.editor-settings-list {
+.editor-settings .settings-list {
+  position: relative;
   max-height: 400px;
   overflow-y: auto;
   padding-right: 0.25rem;
@@ -3595,31 +4603,6 @@ a.card:hover {
 .editor-json {
   padding: 0.75rem;
   background: var(--bg-surface);
-}
-
-.editor-diff {
-  margin-top: 0.75rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
-}
-
-.diff-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.2rem 0;
-  font-size: 0.8rem;
-}
-
-.diff-key {
-  flex: 1;
-  color: var(--accent);
-}
-
-.diff-val {
-  color: var(--text);
-  font-family: "Consolas", "Monaco", monospace;
-  font-size: 0.8rem;
 }
 
 /* Compute location (Slice page) and job source (Jobs page) */
@@ -3874,17 +4857,15 @@ a.btn-sm {
 }
 
 .inline-form {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  align-items: end;
   max-width: 900px;
 }
 
-.inline-form label {
-  flex: 1 1 180px;
-}
-
-.inline-form .btn-primary {
+:is(.inline-form, .printer-form.inline-form) .btn-primary {
+  align-self: end;
+  justify-self: start;
   width: auto;
 }
 
@@ -3899,17 +4880,6 @@ a.btn-sm {
 .settings-form .btn-primary {
   width: auto;
   align-self: flex-start;
-}
-
-.printer-form .checkbox-label {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-}
-
-.printer-form .checkbox-label input {
-  width: auto;
 }
 
 .row-disabled td {
@@ -3935,17 +4905,7 @@ a.btn-sm {
   flex-wrap: wrap;
 }
 
-.quota-rule select,
-.quota-rule input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.35rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
-}
-
-.quota-rule input {
+.quota-rule .number-field {
   width: 6rem;
 }
 
@@ -4053,15 +5013,6 @@ a.btn-sm {
 
 .btn-primary.btn-inline {
   width: auto;
-}
-
-.data-table select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.25rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
 }
 
 .join-option,
@@ -4200,52 +5151,6 @@ a.btn-sm {
   gap: 0.75rem;
 }
 
-.feedback-refs label,
-.feedback-message,
-.feedback-triage label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.feedback-refs label {
-  flex: 1;
-  min-width: 200px;
-}
-
-.feedback-refs select,
-.feedback-message textarea,
-.feedback-triage select,
-.feedback-triage textarea {
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.45rem 0.6rem;
-  font: inherit;
-  font-size: 0.9rem;
-}
-
-.feedback-message textarea,
-.feedback-triage textarea {
-  resize: vertical;
-  width: 100%;
-}
-
-.feedback-dialog .checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  color: var(--text);
-}
-
-.feedback-dialog .checkbox-label input {
-  margin-top: 0.15rem;
-}
-
 .feedback-preview summary,
 .feedback-block summary {
   cursor: pointer;
@@ -4285,16 +5190,6 @@ a.btn-sm {
 .feedback-intro {
   max-width: 60rem;
   margin: -0.75rem 0 1.25rem;
-}
-
-.feedback-filters select {
-  width: 100%;
-  margin-top: 0.3rem;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.4rem;
 }
 
 .feedback-list {
@@ -4509,28 +5404,38 @@ a.btn-sm {
   text-align: center;
 }
 
-.gp-readout {
+/* Over the view: the layer, "Camera view", a notice. What doesn't fit next
+   to the layer goes under it, clear of the layer slider. */
+.gp-top {
   position: absolute;
   top: 0.5rem;
   left: 0.5rem;
+  right: 7.5rem; /* clear of the layer slider's label */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.gp-top button {
+  pointer-events: auto;
+}
+
+.gp-readout {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  max-width: calc(100% - 7rem);
   padding: 0.3rem 0.6rem;
   border-radius: 6px;
   background: rgba(13, 17, 23, 0.8);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
 }
 
 .gp-notice,
 .gp-stats {
-  position: absolute;
-  top: 2.6rem;
-  left: 0.5rem;
-  max-width: calc(100% - 7rem);
   padding: 0.2rem 0.6rem;
   border-radius: 6px;
   background: rgba(13, 17, 23, 0.8);
@@ -4540,8 +5445,10 @@ a.btn-sm {
 }
 
 .gp-stats {
-  top: auto;
+  position: absolute;
+  left: 0.5rem;
   bottom: 3.2rem;
+  max-width: calc(100% - 7rem);
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -4549,7 +5456,7 @@ a.btn-sm {
 /* Following a print: a badge (or "Follow the printer") over the view. */
 .gp-live {
   position: absolute;
-  bottom: 3.4rem;
+  bottom: 4.6rem;
   left: 0.5rem;
   display: flex;
   flex-wrap: wrap;
@@ -4587,9 +5494,381 @@ a.btn-sm {
   animation: none;
 }
 
-.print-camera {
-  max-width: 720px;
+/* A print's video, live and recorded (components/PrintPlayer.tsx). */
+.print-videos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  max-width: 960px;
   margin-bottom: 1rem;
+}
+
+.print-videos p {
+  margin: 0;
+}
+
+/* As large as fits the screen under the page's header, with the controls and
+   the download row (18rem). On a short screen that is hardly larger, so there
+   up to 1280 px, as long as the player alone still fits (6rem: its controls). */
+.print-videos-wide {
+  max-width: min(100%, max(960px, min(1280px, (100dvh - 6rem) * 16 / 9), (100dvh - 18rem) * 16 / 9));
+}
+
+.print-player {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #000;
+}
+
+.print-player-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  container-type: size;
+}
+
+.print-player-full {
+  height: 100%;
+  border-radius: 0;
+}
+
+.print-player-full .print-player-stage {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.print-player-live,
+.print-player-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.print-player-stage video {
+  object-fit: contain;
+  cursor: pointer;
+}
+
+/* The player says "Live" itself. */
+.print-player .camera-hud-top {
+  display: none;
+}
+
+.print-player .camera-view {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+/* The sliced model over the picture, right of a divider to swipe. It covers
+   just the picture, whose shape isn't quite the stage's. */
+.compare {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.compare-model {
+  position: absolute;
+  inset: 0;
+}
+
+.compare-label,
+.compare-note {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  margin: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.8);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  margin-left: -22px;
+  outline: none;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.compare-divider::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 21px;
+  width: 2px;
+  background: var(--text);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+  content: "";
+}
+
+.compare-grip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+}
+
+.compare-grip::before,
+.compare-grip::after {
+  position: absolute;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border: solid #131823;
+  border-width: 0 0 2px 2px;
+  content: "";
+}
+
+.compare-grip::before {
+  left: 8px;
+  transform: rotate(45deg);
+}
+
+.compare-grip::after {
+  right: 8px;
+  transform: rotate(-135deg);
+}
+
+.compare-divider:focus-visible .compare-grip {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.print-player-buttons [aria-pressed="true"]:not(.live-mark),
+.gp-from-camera[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+/* Now, in the corner, while the recording plays. */
+.print-player-pip {
+  inset: auto 0.6rem 0.6rem auto;
+  z-index: 2;
+  width: clamp(6.5rem, 26%, 17rem);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.print-player-pip .camera-status {
+  padding: 0.25rem;
+  font-size: 0.7rem;
+}
+
+.print-player-return {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.print-player-return .live-mark {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(13, 17, 23, 0.8);
+  font-size: 0.7rem;
+}
+
+.print-player-return:hover,
+.print-player-return:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.live-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.live-mark::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--error);
+  content: "";
+}
+
+.live-mark-off::before {
+  background: var(--text-faint);
+}
+
+.print-player-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: min(26rem, 90%);
+  padding: 0.5rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: rgba(13, 17, 23, 0.8);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.print-player-controls {
+  padding: 0.2rem 0.6rem 0.4rem;
+  background: var(--bg-surface);
+}
+
+.print-player-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.2rem;
+}
+
+.print-player-buttons .btn-sm {
+  flex: none;
+  padding-inline: 0.45rem;
+}
+
+.print-player-time {
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.print-player-gap {
+  flex: 1;
+}
+
+/* A phone's player is as wide as the page already. */
+@media (max-width: 800px) {
+  .print-player-wider {
+    display: none;
+  }
+}
+
+.time-bar {
+  padding: 0.7rem 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.time-bar-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border-strong);
+}
+
+/* Not saved by the printer yet, so it can't be played. */
+.time-bar-unsaved {
+  position: absolute;
+  inset: 0 0 0 auto;
+  border-radius: 0 3px 3px 0;
+  background: repeating-linear-gradient(-45deg, var(--bg-surface) 0 3px, var(--border-strong) 3px 5px);
+}
+
+.time-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+/* A layer that printed over air. */
+.time-bar-mark {
+  position: absolute;
+  /* Taller than the handle, which may be right on it. */
+  inset: -8px auto;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+.time-bar-mark-key {
+  display: inline-block;
+  width: 3px;
+  height: 0.9em;
+  margin-right: 0.45rem;
+  border-radius: 2px;
+  background: var(--warning);
+  vertical-align: -0.1em;
+}
+
+.time-bar-handle {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text);
+  outline: none;
+}
+
+.time-bar-handle:focus-visible {
+  box-shadow: var(--ring);
+}
+
+.time-bar-bubble {
+  position: absolute;
+  bottom: 1.1rem;
+  z-index: 3;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(13, 17, 23, 0.9);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.print-video-facts {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
+.print-video-facts .btn-sm {
+  flex: none;
+}
+
+.print-video-facts .hint {
+  flex: 1 1 16rem;
 }
 
 .gp-live .hint {
@@ -4746,11 +6025,6 @@ a.btn-sm {
   background: rgba(13, 17, 23, 0.8);
 }
 
-.gp-scrub input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
-}
-
 .gp-scrub-label {
   font-size: 0.75rem;
   color: var(--text-dim);
@@ -4779,22 +6053,23 @@ a.btn-sm {
 }
 
 .gp-color-mode {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   margin-bottom: 0.5rem;
-  color: var(--text-dim);
 }
 
-.gp-color-mode select {
-  flex: 1;
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.3rem;
-  font-size: 0.85rem;
+/* Two by two: four don't fit the panel in one row. */
+.gp-color-mode .segmented.chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: stretch;
+}
+
+.gp-color-mode .chip {
+  justify-content: center;
+}
+
+.gp-color-mode .segmented.chips .chip[data-selected] {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .gp-legend-list {
@@ -4876,17 +6151,25 @@ a.btn-sm {
   font-variant-numeric: tabular-nums;
 }
 
+.gp-false-colors {
+  margin-top: 0.5rem;
+}
+
 .gp-options {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
-.gp-options label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
+@media (max-width: 800px), (pointer: coarse) {
+  .gp-options {
+    gap: 0;
+  }
+
+  .gp-options .rac-check,
+  .gp-false-colors {
+    min-height: 2.1rem;
+  }
 }
 
 .gp-summary h4 {
@@ -4919,6 +6202,160 @@ a.btn-sm {
   }
 }
 
+/* Little room (GcodePreview's `folded`): the view fills its box, and the
+   side panel opens over it. */
+.gcode-preview.gp-folded {
+  position: relative;
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.gp-folded .gp-top {
+  right: 7rem;
+  justify-content: flex-start;
+}
+
+.gp-folded .gp-top button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* One card down to the view's edge, scrolling inside, clear of the layer
+   slider's labels. */
+.gp-folded .gp-side {
+  position: absolute;
+  top: 3.2rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  gap: 0;
+  width: min(270px, calc(100% - 7.25rem));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+}
+
+/* The buttons are on a second row here. */
+@container (max-width: 480px) {
+  .gp-folded .gp-top {
+    right: 5.5rem;
+  }
+
+  .gp-folded .gp-side {
+    top: 5.6rem;
+  }
+}
+
+.gp-folded .gp-side > section {
+  border: 0;
+  border-radius: 0;
+}
+
+.gp-folded .gp-side > section + section {
+  border-top: 1px solid var(--border);
+}
+
+.gp-side[hidden] {
+  display: none;
+}
+
+/* In a printer card's camera window the card's label margins would apply. */
+.watch-switch .chip {
+  margin: 0;
+}
+
+/* A print's video and layers (components/PrintWatch.tsx). */
+.print-watch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  container-type: inline-size;
+}
+
+.print-watch-views {
+  width: 100%;
+}
+
+.print-watch-views > .job-preview[hidden] {
+  display: none;
+}
+
+/* Side by side, the layers as tall as the player; its notes and downloads go
+   under it. No wider than fits the screen under the header. */
+.print-watch-both {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem 1rem;
+  max-width: max(1100px, (100dvh - 14rem) * 32 / 9);
+}
+
+.print-watch-both .gp-viewport {
+  border: 1px solid var(--border);
+}
+
+.print-watch-both > .print-videos {
+  display: contents;
+}
+
+.print-watch-both > .print-videos > * {
+  grid-column: 1;
+}
+
+.print-watch-both > .print-videos > .print-player,
+.print-watch-both > .job-preview {
+  grid-row: 1;
+}
+
+.print-watch-both > .job-preview {
+  position: relative;
+  grid-column: 2;
+  align-self: stretch;
+  height: auto;
+  min-height: 340px;
+  margin-bottom: 0;
+}
+
+/* Out of the flow: the player alone sets the row's height. */
+.print-watch-both > .job-preview > .gcode-preview.gp-folded {
+  position: absolute;
+  inset: 0;
+}
+
+/* The choice of videos has a row of its own above. */
+.print-watch-both > .print-videos > .segmented {
+  grid-row: 1;
+  justify-self: start;
+}
+
+.print-watch-both > .print-videos > .segmented ~ .print-player,
+.print-watch-both:has(> .print-videos > .segmented) > .job-preview {
+  grid-row: 2;
+}
+
+@container (max-width: 760px) {
+  .print-watch-both {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .print-watch-both > .job-preview {
+    grid-row: 2;
+    grid-column: 1;
+    height: clamp(300px, 48dvh, 520px);
+    min-height: 0;
+  }
+
+  .print-watch-both:has(> .print-videos > .segmented) > .job-preview {
+    grid-row: 3;
+  }
+}
+
 /* Recent slices (components/SliceHistory.tsx) */
 .slice-history {
   flex-shrink: 0;
@@ -4946,6 +6383,7 @@ a.btn-sm {
 
 .slice-history-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   border-radius: 4px;
@@ -4961,11 +6399,12 @@ a.btn-sm {
 }
 
 .slice-history-pick {
-  flex: 1;
+  flex: 1 1 18rem;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: 0.1rem 0.75rem;
   padding: 0.25rem 0.4rem;
   border: none;
   background: transparent;
@@ -4991,11 +6430,9 @@ a.btn-sm {
 }
 
 .slice-history-what {
-  flex: 1;
+  flex: 1 1 9rem;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .slice-history-stats {
@@ -5023,8 +6460,13 @@ a.btn-sm {
   margin-top: 0.4rem;
 }
 
-.slice-history-limits input {
+.slice-history-limits .number-field {
+  display: inline-block;
   width: 4.5em;
+  vertical-align: middle;
+}
+
+.slice-history-limits input {
   padding: 0.1rem 0.3rem;
 }
 
@@ -5196,6 +6638,7 @@ a.btn-sm {
 
 .job-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   margin-left: auto;
@@ -5337,25 +6780,13 @@ a.btn-sm {
 .outcome-unchecked { border: 1px dashed var(--warning); color: var(--warning); }
 .outcome-none { color: var(--text-dim); }
 
-.page > .checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-.page > .checkbox-label input { width: auto; }
-
 .outcome-quick {
   display: flex;
   gap: 0.5rem;
 }
-.outcome-lines input[type="number"] {
+.outcome-lines .number-field {
   width: 5rem;
 }
-.outcome-dialog textarea {
-  width: 100%;
-}
-
 /* Projects (pages/Projects.tsx, pages/Project.tsx) */
 .page-header {
   display: flex;
@@ -5412,6 +6843,7 @@ a.btn-sm {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
   gap: 0.5rem;
 }
 
@@ -5465,10 +6897,6 @@ a.btn-sm {
   flex-wrap: wrap;
   margin: 0.75rem 0;
 }
-.filters input[type="search"] {
-  flex: 1;
-  min-width: 12rem;
-}
 .project-bar {
   display: flex;
   height: 0.6rem;
@@ -5521,7 +6949,7 @@ a.btn-sm {
   flex-wrap: wrap;
   margin: 0.5rem 0;
 }
-.add-item input[type="number"] { width: 5rem; }
+.add-item .number-field { width: 5rem; }
 .job-projects ul { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
 
 /* The queue (pages/Queue.tsx) */
@@ -5611,45 +7039,14 @@ a.btn-sm {
 .queue-unchecked ul { margin: 0; padding-left: 1.25rem; }
 .queue-unchecked li { margin: 0.3rem 0; }
 .queue-priority { display: inline-flex; gap: 0.35rem; align-items: center; }
-.queue-priority input { width: 4.5rem; }
+.queue-priority .number-field { width: 4.5rem; }
 .queue-queued { background: var(--tone-neutral); color: var(--text-dim); }
 .queue-sent { background: var(--tone-accent); color: var(--accent); }
 .queue-printed { background: var(--tone-success); color: var(--success); }
 .queue-failed { background: var(--tone-error); color: var(--error); }
 .queue-cancelled { background: var(--tone-neutral); color: var(--text-dim); }
-.inline-label { display: inline-flex; align-items: center; gap: 0.25rem; }
-.inline-label input { width: 4.5rem; }
 .project-plate-text { flex: 1; }
 
-/* Fields on the farm pages (queue, projects, outcomes) */
-.data-table input,
-.filters select,
-.filters input,
-.add-item input,
-.add-item select,
-.outcome-dialog textarea,
-.project-form textarea,
-.job-projects select,
-.job-projects input {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  padding: 0.3rem 0.45rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  font-family: inherit;
-}
-.project-form textarea { width: 100%; }
-@media (max-width: 800px), (pointer: coarse) {
-  .data-table input,
-  .filters select,
-  .filters input,
-  .add-item input,
-  .add-item select,
-  .outcome-dialog textarea {
-    font-size: 16px;
-  }
-}
 .project-job h4 a,
 .page > p.hint a { color: var(--accent); }
 
@@ -5674,6 +7071,7 @@ a.btn-sm {
   gap: 0.5rem;
 }
 .pool-form fieldset {
+  padding: 0.4rem 0.75rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   display: flex;
@@ -5691,6 +7089,7 @@ a.btn-sm {
   margin: 0.75rem 0 1rem;
 }
 .integration-form fieldset {
+  padding: 0.4rem 0.75rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   display: flex;
@@ -5710,7 +7109,14 @@ a.btn-sm {
 .webhook-row { align-items: flex-start; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .webhook-main { flex: 1; min-width: 16rem; word-break: break-all; }
 .deliveries { margin-top: 0.5rem; font-size: 0.85rem; }
-.filters input[type="date"] { min-width: 9.5rem; }
+.delivery-payload {
+  max-height: 16rem;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
 .send-mode-confirm {
   margin-left: 0.4rem;
   padding: 0.05rem 0.35rem;
@@ -5720,14 +7126,6 @@ a.btn-sm {
   font-size: 0.7rem;
   font-weight: 600;
 }
-.send-mode-select {
-  background: var(--bg-surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.2rem 0.3rem;
-  font-size: 0.8rem;
-}
 .queue-bed {
   color: var(--warning);
   font-size: 0.85rem;
@@ -5736,9 +7134,6 @@ a.btn-sm {
   align-items: center;
   flex-wrap: wrap;
 }
-.outcome-dialog .checkbox-label { display: flex; gap: 0.5rem; align-items: center; }
-.outcome-dialog .checkbox-label input { width: auto; }
-
 /* Updates (appUpdate.ts, components/UpdateBanner.tsx) and What's new
    (components/WhatsNewDialog.tsx) */
 .update-banner {
@@ -6037,12 +7432,6 @@ a.btn-sm:hover {
   border-color: var(--accent);
 }
 
-select.select-sm {
-  padding-top: 0.32rem;
-  padding-bottom: 0.32rem;
-  font-size: 0.82rem;
-}
-
 .list-toolbar {
   display: flex;
   align-items: center;
@@ -6073,6 +7462,7 @@ select.select-sm {
 
 .segmented {
   display: inline-flex;
+  max-width: 100%;
   padding: 3px;
   gap: 2px;
   border: 1px solid var(--border);
@@ -6103,6 +7493,854 @@ select.select-sm {
   background: var(--bg-card);
   color: var(--text);
   box-shadow: var(--shadow-sm);
+}
+
+/* components/Choice.tsx: chips, lists, colours, on React Aria. */
+.choice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.choice-field .field-label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+/* Chips: a segmented control of radios. */
+.segmented.chips {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+/* Nozzle sizes: one row, shared out evenly. */
+.machine-row .segmented.chips {
+  align-self: stretch;
+  flex-wrap: nowrap;
+}
+
+.machine-row .segmented.chips .chip {
+  flex: 1;
+  justify-content: center;
+  padding-inline: 0.3rem;
+}
+
+.segmented.chips .chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.segmented.chips .chip[data-hovered] {
+  color: var(--text);
+}
+
+.segmented.chips .chip[data-selected] {
+  background: var(--bg-card);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+.segmented.chips .chip[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.segmented.chips .chip[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A list behind a button, drawn like the app's other fields. */
+.select-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.45rem 2rem 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset) var(--chevron) no-repeat right 0.55rem center / 14px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s;
+}
+
+.select-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.select-button[data-focus-visible] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.select-button[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.select-field[data-invalid] .select-button {
+  border-color: var(--error);
+}
+
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-value[data-placeholder] {
+  color: var(--text-faint);
+}
+
+.select-popover {
+  min-width: var(--trigger-width);
+  max-width: calc(100vw - 1rem);
+  max-height: min(60vh, 26rem);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.select-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  outline: none;
+}
+
+.select-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 40px;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+  outline: none;
+}
+
+/* Small like the 3D view's panels, except for fingers. */
+@media (min-width: 801px) and (pointer: fine) {
+  .dark-popover .select-option {
+    min-height: 1.9rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.84rem;
+  }
+}
+
+.select-option[data-hovered],
+.select-option[data-focused] {
+  background: var(--bg-card-hover);
+}
+
+.select-option[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.select-option[data-selected] {
+  background: var(--tone-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.select-option[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.select-option-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A button that opens a list of things to do. */
+.menu-button {
+  min-height: 2.25rem;
+  padding: 0.3rem 1.8rem 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card) var(--chevron) no-repeat right 0.5rem center / 14px;
+  color: var(--text);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.viewer-toolbar .menu-button {
+  min-height: 0;
+  padding-right: 1.6rem;
+  border: none;
+  background: transparent var(--chevron) no-repeat right 0.4rem center / 12px;
+}
+
+/* A slider: drawn like the preview's layer slider. The padding is for
+   fingers, and keeps the handle inside at either end. */
+.slider-field {
+  min-width: 0;
+}
+
+.slider-track {
+  height: 1.5rem;
+  margin: 0 9px;
+  cursor: pointer;
+}
+
+/* (React Aria makes the fill as tall as the track.) */
+.slider-track::before,
+.slider-fill::before {
+  position: absolute;
+  inset: calc(50% - 3px) 0;
+  border-radius: 3px;
+  background: var(--accent);
+  content: "";
+}
+
+.slider-track::before {
+  inset-inline: -9px;
+  background: var(--border-strong);
+}
+
+.slider-thumb {
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* A bigger target than it looks. */
+.slider-thumb::after {
+  position: absolute;
+  inset: -12px;
+  content: "";
+}
+
+.slider-thumb[data-focus-visible] {
+  box-shadow: var(--ring);
+}
+
+/* Number and text fields: the app's field look on React Aria's input. */
+.number-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.number-group input,
+.text-field input,
+.text-field textarea,
+.combo-group input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* components/FormFields.tsx: a label above, a hint or a mistake below. */
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.form-field .field-label {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.form-field textarea {
+  resize: vertical;
+}
+
+/* With a list's height, so they line up in a row. */
+.form-field input {
+  min-height: 2.25rem;
+}
+
+:is(.form-field, .choice-field)[data-invalid] :is(input, textarea, .date-group, .select-button) {
+  border-color: var(--error);
+}
+
+.field-error {
+  color: var(--error);
+  font-size: 0.8rem;
+}
+
+.feedback-refs > .select-field {
+  flex: 1 1 200px;
+}
+
+/* The label beside the control, in a line of other things. */
+.inline-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.inline-field .field-label {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* A small list, for toolbars and tables. */
+:is(.select-sm, .speed-select, .send-mode-select, .data-table .select-field) .select-button {
+  min-height: 2rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.84rem;
+}
+
+.data-table .select-field {
+  max-width: 14rem;
+}
+
+.data-table .number-field {
+  width: 5.5rem;
+}
+
+.search-clear {
+  position: absolute;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.search-clear[data-hovered] {
+  color: var(--text);
+}
+
+/* Ours is the clear button. */
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Text with a list to pick from. */
+.combo-group {
+  position: relative;
+}
+
+.combo-group input {
+  padding-right: 2.2rem;
+}
+
+.combo-button {
+  border: none;
+  background: var(--chevron) no-repeat center / 14px;
+  cursor: pointer;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 2.2rem;
+}
+
+/* A day: its parts to type in, and a calendar. */
+.date-group {
+  display: flex;
+  align-items: stretch;
+  min-height: 2.33rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+/* As tall as the text fields, whose text is larger on a phone. */
+@media (max-width: 800px), (pointer: coarse) {
+  .form-field .date-group,
+  .select-field:not(.data-table *, .placement-panel *, .object-panel *, .select-sm) > .select-button {
+    min-height: 2.475rem;
+  }
+}
+
+.date-group[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.date-group[data-focus-within] {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.date-input {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  padding: 0 0.6rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.date-segment {
+  padding: 0.1rem 0.12rem;
+  border-radius: 3px;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-segment[data-placeholder] {
+  color: var(--text-faint);
+}
+
+.date-segment[data-focused] {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.date-button {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.date-button[data-hovered] {
+  color: var(--text);
+}
+
+.date-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  outline: none;
+}
+
+.date-popover {
+  min-width: 0;
+}
+
+.calendar-header .btn-ghost {
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.calendar-heading {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.calendar-grid {
+  border-collapse: collapse;
+}
+
+.calendar-grid th {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.calendar-cell {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: var(--radius-sm);
+  outline: none;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.calendar-cell[data-outside-month] {
+  display: none;
+}
+
+.calendar-cell[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.calendar-cell[data-selected] {
+  background: var(--accent);
+  color: var(--bg-card);
+}
+
+.calendar-cell[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A few choices with a line each (RadioRows). */
+.radio-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.radio-dot {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.1rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--bg-inset);
+}
+
+.radio-row[data-selected] .radio-dot {
+  border: 0.35rem solid var(--accent);
+}
+
+.radio-row[data-focus-visible] .radio-dot {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.radio-row[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.count-field {
+  width: 5.5rem;
+}
+
+/* Tips (components/Tip.tsx). */
+.tip {
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.tip-lines {
+  display: grid;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+
+/* A long press shows the tip, not the browser's text selection. */
+[data-tip] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* (Zero specificity: a badge or chip that is one keeps its own look.) */
+:where(.info-tip) {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: help;
+}
+
+.info-tip-text {
+  text-decoration: underline dotted var(--text-faint);
+  text-underline-offset: 0.2em;
+}
+
+/* A checkbox (React Aria): the box, then its label. */
+.rac-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.page > .rac-check {
+  margin-bottom: 0.75rem;
+}
+
+/* A label that wraps: the box goes with its first line. */
+.rac-check > .check-box:not(:last-child) {
+  align-self: flex-start;
+  margin-top: calc((1lh - 1.1rem) / 2);
+}
+
+.rac-check .check-box {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1.5px solid var(--border-control);
+  border-radius: 4px;
+  background: var(--bg-inset);
+}
+
+.rac-check .check-box svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: var(--bg-card);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  visibility: hidden;
+}
+
+.rac-check[data-selected] .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.rac-check[data-selected] .check-box svg {
+  visibility: visible;
+}
+
+.rac-check[data-focus-visible] .check-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rac-check[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* A colour: the swatch opens the picker. */
+.color-button {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  cursor: pointer;
+}
+
+.color-button[data-hovered] {
+  border-color: var(--border-strong);
+}
+
+.color-button[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.color-button[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.color-swatch {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.color-popover {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.color-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(15rem, calc(100vw - 2rem));
+  padding: 0.75rem;
+  outline: none;
+}
+
+.color-area {
+  width: calc(100% - 1rem);
+  margin: 0.5rem;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.color-slider {
+  width: 100%;
+}
+
+.color-track {
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
+}
+
+.color-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    inset 0 0 0 1px rgb(0 0 0 / 0.4);
+  top: 50%;
+}
+
+.color-thumb[data-focus-visible] {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.color-field {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.color-field input {
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.35rem;
+}
+
+.color-swatch-item {
+  aspect-ratio: 1;
+  padding: 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+}
+
+.color-swatch-item .color-swatch {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.color-swatch-item[data-selected] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.color-swatch-item[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The Slice page's More settings (a React Aria disclosure). */
+.more-settings {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.page .settings-panel .more-settings-heading {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.more-settings-trigger {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-settings-trigger[data-hovered] {
+  background: var(--bg-card-hover);
+}
+
+.more-settings-trigger[data-focus-visible] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.more-settings-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.more-settings-title .hint {
+  font-weight: 400;
+}
+
+/* Something inside is set: the summary says so in the text colour. */
+.more-settings-title .more-settings-set {
+  color: var(--text);
+}
+
+.more-settings-chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  margin-top: 0.2rem;
+  background: var(--chevron) no-repeat center / 14px;
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+
+.more-settings[data-expanded] > .more-settings-heading .more-settings-chevron {
+  transform: none;
+}
+
+.more-settings[data-expanded] .more-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 0.8rem 0.9rem;
 }
 
 .segmented-count {
@@ -6142,6 +8380,13 @@ select.select-sm {
 @media (min-width: 801px) {
   .data-table td.cell-actions {
     text-align: right;
+  }
+
+  /* Too many buttons for one line. */
+  .data-table td.cell-wrap {
+    min-width: 13rem;
+    line-height: 2.4;
+    white-space: normal;
   }
 
   .data-table td.cell-actions details {
@@ -6231,6 +8476,10 @@ select.select-sm {
 
   .list-toolbar .job-selection {
     margin-left: 0;
+  }
+
+  .list-toolbar .segmented {
+    flex-wrap: wrap;
   }
 }
 
@@ -6446,13 +8695,9 @@ select.select-sm {
 .cap-option {
   align-items: flex-start;
 }
-.cap-option > span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-.cap-option.is-disabled {
-  opacity: 0.55;
+.cap-option .hint {
+  display: block;
+  margin-top: 0.1rem;
 }
 .role-editor-actions {
   display: flex;
@@ -6501,7 +8746,8 @@ select.select-sm {
   flex-wrap: wrap;
   gap: 0.75rem;
 }
-.access-form-row > label {
+.access-form-row > .form-field,
+.access-form-row > .choice-field {
   flex: 1 1 200px;
 }
 .cert-card {
@@ -6564,44 +8810,34 @@ select.select-sm {
   position: relative;
   display: inline-block;
 }
-.label-picker > summary {
-  list-style: none;
-  cursor: pointer;
-}
-.label-picker > summary::-webkit-details-marker {
-  display: none;
-}
 .label-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 240px;
-  max-width: min(320px, calc(100vw - 32px));
-  max-height: 320px;
-  overflow: auto;
-  padding: 0.5rem;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  font-weight: normal;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 32px));
+  padding: 0.5rem;
+  outline: none;
 }
-.label-menu-item {
+.label-menu-item > span:last-child {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  cursor: pointer;
+}
+.label-menu-item {
+  min-height: 2rem;
+}
+@media (max-width: 800px), (pointer: coarse) {
+  .label-menu-item {
+    min-height: 2.5rem;
+  }
 }
 .label-menu-new {
   display: flex;
   gap: 0.3rem;
   margin-top: 0.3rem;
 }
-.label-menu-new input {
+.label-menu-new .form-field {
   flex: 1;
   min-width: 0;
 }
@@ -6720,14 +8956,6 @@ tr[draggable="true"] {
 }
 .share-url code {
   font-size: 0.78rem;
-}
-.share-levels {
-  border: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
 }
 .shared-page {
   min-height: 100vh;

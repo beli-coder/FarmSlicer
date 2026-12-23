@@ -10,6 +10,7 @@ import {
   type Device,
   type NotificationSettings as Settings,
 } from "../notifications";
+import { CheckField } from "./Choice";
 
 /** The Account page's Notifications: this device on or off, what to be told about, the devices. */
 export default function NotificationSettings() {
@@ -136,14 +137,9 @@ export default function NotificationSettings() {
                 // Approval requests come only for groups one manages (or every print, for admins).
                 .filter((r) => e.event !== "print.approval_requested" || r.relation === "managed" || r.relation === "all")
                 .map((r) => (
-                  <label key={r.relation} className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={(settings.prefs[e.event] ?? []).includes(r.relation)}
-                      onChange={(ev) => toggle(e.event, r.relation, ev.target.checked)}
-                    />
+                  <CheckField key={r.relation} selected={(settings.prefs[e.event] ?? []).includes(r.relation)} onChange={(v) => toggle(e.event, r.relation, v)}>
                     {r.label}
-                  </label>
+                  </CheckField>
                 ))}
             </fieldset>
           ))}

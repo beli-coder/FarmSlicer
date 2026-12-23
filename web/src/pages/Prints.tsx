@@ -7,6 +7,7 @@ import OutcomeDialog from "../components/OutcomeDialog";
 import PrintControls from "../components/PrintControls";
 import { ACTIVE_PRINT, formatCost, outcomeText, type Prices, type Printer, type PrintRecord } from "../printers";
 import PageHeader, { EmptyState } from "../components/PageHeader";
+import { CheckField } from "../components/Choice";
 
 const STATUS_LABELS: Record<PrintRecord["status"], string> = {
   pending_approval: "Waiting for approval",
@@ -38,7 +39,17 @@ export default function PrintsPage() {
     setError("");
     try {
       if (approve) {
-        await apiJson(`/api/prints/${p.id}/approve`, "POST", {});
+        try {
+          await apiJson(`/api/prints/${p.id}/approve`, "POST", {});
+        } catch (err) {
+          const msg = errorText(err);
+          if (/specialty spool/i.test(msg)) {
+            if (!window.confirm(`${msg}\n\nApprove and print with the specialty spool?`)) return;
+            await apiJson(`/api/prints/${p.id}/approve`, "POST", { allow_specialty: true });
+          } else {
+            throw err;
+          }
+        }
       } else {
         const own = !p.can_approve;
         const note = own ? "" : (window.prompt(`Why not? (shown to ${p.username ?? "the sender"}; optional)`) ?? null);
@@ -62,10 +73,9 @@ export default function PrintsPage() {
         Jobs sent to printers. Send one from the Jobs page; prints of jobs you can't see show only
         their printer and status.
       </PageHeader>
-      <label className="checkbox-label">
-        <input type="checkbox" checked={uncheckedOnly} onChange={(e) => setUncheckedOnly(e.target.checked)} />
+      <CheckField selected={uncheckedOnly} onChange={setUncheckedOnly}>
         Only finished prints nobody has checked yet
-      </label>
+      </CheckField>
       {error && <p className="login-error">{error}</p>}
       {prints && prints.length === 0 && (
         <EmptyState icon={uncheckedOnly ? "check" : "prints"} title={uncheckedOnly ? "All checked" : "Nothing printed yet"}>
@@ -104,7 +114,7 @@ export default function PrintsPage() {
                 <td className="cell-title">
                   <div className="job-name">
                     {p.job_id && p.name && (
-                      <Link to={printPath(p.id)} tabIndex={-1} aria-hidden title="Preview">
+                      <Link to={printPath(p.id)} tabIndex={-1} aria-hidden>
                         <img
                           className="job-thumb"
                           src={`/api/jobs/${p.job_id}/thumbnail?plate=${p.plate}`}
@@ -115,9 +125,7 @@ export default function PrintsPage() {
                       </Link>
                     )}
                     {p.name ? (
-                      <Link to={printPath(p.id)} title={ACTIVE_PRINT.includes(p.status) ? "Watch it print, layer by layer" : "Preview, details and outcome"}>
-                        {p.name}
-                      </Link>
+                      <Link to={printPath(p.id)}>{p.name}</Link>
                     ) : (
                       <span className="hint">(not visible to you)</span>
                     )}

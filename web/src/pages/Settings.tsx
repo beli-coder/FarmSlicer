@@ -7,6 +7,8 @@ import PrintRulesEditor from "../components/PrintRulesEditor";
 import PoolsEditor from "../components/PoolsEditor";
 import { UPLOAD_POLICIES, type GcodeLimits, type Prices, type PrintRules, type UploadPolicy } from "../printers";
 import PageHeader from "../components/PageHeader";
+import { InputField, NumberInput } from "../components/FormFields";
+import { CheckField, Choice, RadioRows, SelectField } from "../components/Choice";
 
 interface SiteSettings {
   season_start: string;
@@ -22,6 +24,7 @@ interface SiteSettings {
   requeue_failed: boolean;
   mixing: "none" | "group" | "any";
   public_shares: boolean;
+  equipment_editors: "operators" | "printers" | "managers";
 }
 
 /** /settings (admins): site-wide defaults. Group-level settings live on each group's page. */
@@ -58,16 +61,14 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: ()
         changed on the Users page.
       </PageHeader>
       <form className="printer-form settings-form" onSubmit={save}>
-        <label>
-          Season starts (MM-DD)
-          <input
-            value={s.season_start}
-            onChange={(e) => setS({ ...s, season_start: e.target.value })}
-            pattern="[0-1][0-9]-[0-3][0-9]"
-            required
-          />
-          <span className="hint">For per-season limits and libraries, unless a group sets its own.</span>
-        </label>
+        <InputField
+          label="Season starts (MM-DD)"
+          value={s.season_start}
+          onChange={(v) => setS({ ...s, season_start: v })}
+          required
+          pattern="[0-1][0-9]-[0-3][0-9]"
+          hint="For per-season limits and libraries, unless a group sets its own."
+        />
 
         <h3>Default limits for every account</h3>
         <p className="hint">Each account's own jobs, wherever they're charged. Empty = no limit.</p>
@@ -77,72 +78,70 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: ()
         <p className="hint">Replace the above for guests (accounts without a passkey).</p>
         <QuotaRulesEditor rules={s.default_guest_quotas} onChange={(r) => setS({ ...s, default_guest_quotas: r })} />
 
-        <label>
-          Guests stay signed in for (days)
-          <input
-            type="number"
-            min={1}
-            max={3650}
-            value={s.guest_session_days}
-            onChange={(e) => setS({ ...s, guest_session_days: Number(e.target.value) })}
-          />
-          <span className="hint">Applies to new guest sign-ins.</span>
-        </label>
+        <NumberInput
+          label="Guests stay signed in for (days)"
+          value={s.guest_session_days}
+          onChange={(v) => v !== null && setS({ ...s, guest_session_days: v })}
+          min={1}
+          max={3650}
+          whole
+          hint="Applies to new guest sign-ins."
+        />
 
         <h3>Print rules</h3>
         <p className="hint">For personal jobs and for groups that set none.</p>
         <PrintRulesEditor rules={s.print_rules ?? {}} onChange={(r) => setS({ ...s, print_rules: r })} />
 
         <h3>Prints and the queue</h3>
-        <label>
-          When a print finishes
-          <select
-            value={s.finished_outcome}
-            onChange={(e) => setS({ ...s, finished_outcome: e.target.value as SiteSettings["finished_outcome"] })}
-          >
-            <option value="ask">Ask someone how it came out (unchecked until then)</option>
-            <option value="good">Count every copy as good</option>
-          </select>
-          <span className="hint">
-            Prints the printer stops or fails are recorded as failed either way; anyone who may control a print
-            can correct its record on the Prints page.
-          </span>
-        </label>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={s.requeue_failed}
-            onChange={(e) => setS({ ...s, requeue_failed: e.target.checked })}
-          />
+        <Choice
+          label="When a print finishes"
+          value={s.finished_outcome}
+          onChange={(v) => setS({ ...s, finished_outcome: v as SiteSettings["finished_outcome"] })}
+          options={[
+            { id: "ask", label: "Ask someone how it came out (unchecked until then)" },
+            { id: "good", label: "Count every copy as good" },
+          ]}
+          hint="Prints the printer stops or fails are recorded as failed either way; anyone who may control a print can correct its record on the Prints page."
+        />
+        <CheckField selected={s.requeue_failed} onChange={(v) => setS({ ...s, requeue_failed: v })}>
           Put a plate back in the queue when its print fails
-        </label>
+        </CheckField>
         <span className="hint">
           Otherwise the project shows the copies as missing, and someone queues them again (Projects page).
         </span>
-        <label>
-          Parts of different projects on one plate
-          <select value={s.mixing} onChange={(e) => setS({ ...s, mixing: e.target.value as SiteSettings["mixing"] })}>
-            <option value="none">Never</option>
-            <option value="group">Same group and client only</option>
-            <option value="any">Any</option>
-          </select>
-          <span className="hint">For plates FarmSlicer makes from projects' missing parts; a pool can set its own.</span>
-        </label>
+        <Choice
+          label="Parts of different projects on one plate"
+          value={s.mixing}
+          onChange={(v) => setS({ ...s, mixing: v as SiteSettings["mixing"] })}
+          options={[
+            { id: "none", label: "Never" },
+            { id: "group", label: "Same group and client only" },
+            { id: "any", label: "Any" },
+          ]}
+          hint="For plates FarmSlicer makes from projects' missing parts; a pool can set its own."
+        />
 
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={s.public_shares}
-            onChange={(e) => setS({ ...s, public_shares: e.target.checked })}
-          />
+        <CheckField selected={s.public_shares} onChange={(v) => setS({ ...s, public_shares: v })}>
           Allow public share links
-        </label>
+        </CheckField>
         <span className="hint">
           People may then share a job, project or folder with anyone holding a link, even from outside the local
           network and without an account: names, facts and plate pictures only, no files. Groups can set their own (a
           group's Settings tab); this is the default, and the rule for personal jobs. Turning it off stops every link
           that follows it.
         </span>
+
+        <RadioRows
+          label="Who may change a printer's plate and nozzle"
+          value={s.equipment_editors}
+          onChange={(v) => setS({ ...s, equipment_editors: v as SiteSettings["equipment_editors"] })}
+          options={[
+            { id: "operators", label: "Its operators" },
+            { id: "printers", label: "Anyone who may print on it" },
+            { id: "managers", label: "Printer managers only" },
+          ]}
+          hint="From the Slice page, when someone swaps them. Printers that report their nozzle (Bambu, Klipper, PrusaLink) set it themselves. Printer managers always may."
+        />
 
         <h3>Printer pools</h3>
         <PoolsEditor />
@@ -154,31 +153,25 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: ()
           own G-code does. Plates it can't read safely are never sent; plates that do something unusual wait for
           an admin's approval.
         </p>
-        <label>
-          Uploaded sliced files (.gcode.3mf)
-          <select value={s.uploads} onChange={(e) => setS({ ...s, uploads: e.target.value as UploadPolicy })}>
-            {UPLOAD_POLICIES.map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <span className="hint">For personal jobs and groups that set none. Admins and group managers are exempt.</span>
-        </label>
+        <SelectField
+          label="Uploaded sliced files (.gcode.3mf)"
+          value={s.uploads}
+          onChange={(v) => setS({ ...s, uploads: v as UploadPolicy })}
+          options={UPLOAD_POLICIES.map(([v, label]) => ({ id: v, label }))}
+          hint="For personal jobs and groups that set none. Admins and group managers are exempt."
+        />
         <GcodeLimitsEditor limits={s.gcode_limits} onChange={(l) => setS({ ...s, gcode_limits: l })} />
 
         <h3>Guide</h3>
-        <label>
-          Notes for the Guide page
-          <textarea
-            rows={8}
-            maxLength={20000}
-            value={s.guide_notes ?? ""}
-            onChange={(e) => setS({ ...s, guide_notes: e.target.value })}
-            placeholder="Opening hours, who to ask, where the build plates live, which printers are for what…"
-          />
-          <span className="hint">Plain text; blank lines start paragraphs, links work.</span>
-        </label>
+        <InputField
+          label="Notes for the Guide page"
+          value={s.guide_notes ?? ""}
+          onChange={(v) => setS({ ...s, guide_notes: v })}
+          rows={8}
+          placeholder="Opening hours, who to ask, where the build plates live, which printers are for what…"
+          maxLength={20000}
+          hint="Plain text; blank lines start paragraphs, links work."
+        />
 
         <h3>Filament prices</h3>
         <p className="hint">Per kilogram, for the cost estimates on jobs and prints.</p>
@@ -196,18 +189,15 @@ function SettingsForm({ initial, onSaved }: { initial: SiteSettings; onSaved: ()
 
 function GcodeLimitsEditor({ limits, onChange }: { limits: GcodeLimits; onChange: (l: GcodeLimits) => void }) {
   const field = (key: keyof GcodeLimits, label: string, hint: string, unit: string, scale: number, min: number, max: number) => (
-    <label key={key}>
-      {label} ({unit})
-      <input
-        type="number"
-        min={min}
-        max={max}
-        step="any"
-        value={Math.round((limits[key] / scale) * 100) / 100}
-        onChange={(e) => onChange({ ...limits, [key]: Number(e.target.value) * scale })}
-      />
-      <span className="hint">{hint}</span>
-    </label>
+    <NumberInput
+      key={key}
+      label={`${label} (${unit})`}
+      value={Math.round((limits[key] / scale) * 100) / 100}
+      onChange={(v) => v !== null && onChange({ ...limits, [key]: v * scale })}
+      min={min}
+      max={max}
+      hint={hint}
+    />
   );
   return (
     <>
@@ -256,20 +246,19 @@ function PricesEditor({ prices, onChange }: { prices: Prices; onChange: (p: Pric
   };
   return (
     <div className="prices-editor">
-      <label>
-        Currency symbol
-        <input value={prices.currency} maxLength={8} onChange={(e) => onChange({ ...prices, currency: e.target.value })} />
-      </label>
-      <label>
-        Any other material ({prices.currency}/kg)
-        <input
-          type="number"
-          min={0}
-          step={0.01}
-          value={prices.default_per_kg}
-          onChange={(e) => onChange({ ...prices, default_per_kg: Number(e.target.value) })}
-        />
-      </label>
+      <InputField
+        label="Currency symbol"
+        value={prices.currency}
+        onChange={(v) => onChange({ ...prices, currency: v })}
+        maxLength={8}
+      />
+      <NumberInput
+        label={`Any other material (${prices.currency}/kg)`}
+        value={prices.default_per_kg}
+        onChange={(v) => v !== null && onChange({ ...prices, default_per_kg: v })}
+        min={0}
+        step={0.01}
+      />
       <table className="data-table">
         <thead>
           <tr>
@@ -283,13 +272,7 @@ function PricesEditor({ prices, onChange }: { prices: Prices; onChange: (p: Pric
             <tr key={material}>
               <td>{material}</td>
               <td>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={price}
-                  onChange={(e) => setPrice(material, Number(e.target.value))}
-                />
+                <NumberInput ariaLabel={`${material} per kilogram`} value={price} onChange={(v) => v !== null && setPrice(material, v)} min={0} step={0.01} />
               </td>
               <td>
                 <button type="button" className="btn-sm" onClick={() => remove(material)}>
@@ -300,7 +283,7 @@ function PricesEditor({ prices, onChange }: { prices: Prices; onChange: (p: Pric
           ))}
           <tr>
             <td>
-              <input value={newMaterial} placeholder="e.g. PETG-HF" onChange={(e) => setNewMaterial(e.target.value)} />
+              <InputField ariaLabel="New material" value={newMaterial} onChange={setNewMaterial} placeholder="e.g. PETG-HF" />
             </td>
             <td colSpan={2}>
               <button

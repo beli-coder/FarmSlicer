@@ -21,6 +21,9 @@ struct SettingDef {
     max: Option<f64>,
     #[serde(default)]
     options: Vec<String>,
+    /// A size that may also be a share of another setting ("105%").
+    #[serde(default)]
+    share: bool,
 }
 
 fn schema() -> &'static HashMap<String, SettingDef> {
@@ -113,6 +116,13 @@ fn check_value(def: &SettingDef, value: &Value) -> Result<(), String> {
                     return Err(format!("{v:?} isn't one of {}", def.options.join(", ")));
                 }
             }
+            // Its limits are for the size; libslic3r's own cap for a share is 1000.
+            "float" if def.share && v.ends_with('%') => {
+                let n: f64 = v[..v.len() - 1].trim().parse().map_err(|_| format!("{v:?} isn't a number"))?;
+                if !(0.0..=1000.0).contains(&n) {
+                    return Err(format!("{v} is outside 0%..1000%"));
+                }
+            }
             "float" | "int" | "percent" => {
                 let number = if def.kind == "percent" { v.strip_suffix('%').unwrap_or(&v) } else { &v };
                 let n: f64 = number.trim().parse().map_err(|_| format!("{v:?} isn't a number"))?;
@@ -172,6 +182,16 @@ mod tests {
         assert!(check(&obj(json!({"layer_height": {"x": 1}})), false).is_err());
         // Schema keys are range-checked for admins too.
         assert!(check(&obj(json!({"layer_height": "5"})), true).is_err());
+    }
+
+    #[test]
+    fn some_sizes_may_be_shares() {
+        assert!(check(&obj(json!({"line_width": "105%"})), false).is_ok());
+        assert!(check(&obj(json!({"bridge_acceleration": "50%"})), false).is_ok());
+        assert!(check(&obj(json!({"line_width": "2000%"})), false).is_err());
+        assert!(check(&obj(json!({"line_width": "NaN%"})), false).is_err());
+        assert!(check(&obj(json!({"line_width": "5"})), false).is_err());
+        assert!(check(&obj(json!({"layer_height": "105%"})), false).is_err());
     }
 
     #[test]

@@ -81,9 +81,11 @@ describe("base", () => {
   test("a PLA-CF part: itself, then plain PLA, the same vendor's Basic before others", () => {
     expect(baseCandidates(PLA_CF, ALL).slice(0, 2)).toEqual([PLA_CF, PLA]);
   });
-  test("never a support material, or another filled one", () => {
-    const names = baseCandidates(PLA_CF, ALL).map((x) => x.name);
+  test("never a support material, or another filled or specialty one", () => {
+    const glow = f("Bambu PLA Glow @BBL X1C", "PLA", { price_per_kg: 10, specialty: true });
+    const names = baseCandidates(PLA_CF, [...ALL, glow]).map((x) => x.name);
     expect(names).not.toContain(SUP_PLA.name);
+    expect(names).not.toContain(glow.name);
     expect(names.filter((n) => n === PLA_CF.name)).toHaveLength(1);
   });
 });

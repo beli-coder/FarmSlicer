@@ -79,6 +79,12 @@ pub struct FilamentInfo {
     /// Which nozzles of a dual-nozzle printer may print it
     /// (`filament_printable`): bit 0 the left, bit 1 the right; 3 = either.
     pub printable: u8,
+    /// `filament_id`: the id printers report for a loaded spool ("GFA00"),
+    /// "" when the profile has none.
+    pub filament_id: String,
+    /// Auto-detected specialty filament (glow, silk, marble, sparkle, CF/GF,
+    /// ...): never picked automatically as a default.
+    pub specialty: bool,
 }
 
 impl ProfileStore {
@@ -273,7 +279,9 @@ impl ProfileStore {
             material.clone()
         };
         let printable = first("filament_printable").parse().ok().filter(|&p: &u8| p & 3 != 0).unwrap_or(3);
-        let info = FilamentInfo { material, support, soluble, tray_material, printable };
+        let filament_id = first("filament_id");
+        let specialty = crate::specialty::detect_preset(name, &material, &filament_id, support);
+        let info = FilamentInfo { material, support, soluble, tray_material, printable, filament_id, specialty };
         self.filament_info.lock().unwrap().insert(name.to_string(), info.clone());
         Some(info)
     }
@@ -639,7 +647,7 @@ fn merge_filaments(merged: &mut Map<String, Value>, filaments: &[Map<String, Val
     // A colour per filament (OrcaSlicer keeps them in the project, not the
     // presets): libslic3r sizes its filament grouping by this list and
     // works out purge volumes from it. The profile's own colour when it has
-    // one, white for support materials, else grey.
+    // one, else "": not known (slice_core purges for any colour then).
     if filaments.len() > 1 && !filaments.iter().any(|f| f.contains_key("filament_colour")) {
         let colours: Vec<Value> = filaments
             .iter()
@@ -649,14 +657,7 @@ fn merge_filaments(merged: &mut Map<String, Value>, filaments: &[Map<String, Val
                     Some(Value::String(s)) => s.as_str(),
                     _ => "",
                 };
-                let support = matches!(f.get("filament_is_support"), Some(Value::Array(a)) if a.first().and_then(Value::as_str) == Some("1"));
-                json!(if own.starts_with('#') {
-                    own
-                } else if support {
-                    "#FFFFFF"
-                } else {
-                    "#808080"
-                })
+                json!(if own.starts_with('#') { own } else { "" })
             })
             .collect();
         merged.insert("filament_colour".into(), Value::Array(colours));
@@ -864,8 +865,8 @@ mod tests {
         assert_eq!(two["filament_ids"], json!(["A01", "S01"]));
         assert_eq!(two["filament_map"], json!(["1", "1"]));
         assert_eq!(two["layer_height"], json!("0.2"));
-        // A colour each: libslic3r counts the filaments by them.
-        assert_eq!(two["filament_colour"], json!(["#808080", "#FFFFFF"]));
+        // An entry each (libslic3r counts the filaments by them), "" = not known.
+        assert_eq!(two["filament_colour"], json!(["", ""]));
         assert!(one.get("filament_colour").is_none());
         assert!(store.resolve_config("Acme H2 0.4 nozzle", "0.20mm @Acme H2", &[]).is_err());
     }
@@ -885,7 +886,8 @@ mod tests {
             "filament_type": ["PET-CF"], "filament_printable": ["2"]
         }));
         write(&root, "BBL/filament/Bambu PLA @BBL H9.json", json!({
-            "type": "filament", "name": "Bambu PLA @BBL H9", "instantiation": "true", "filament_type": ["PLA"]
+            "type": "filament", "name": "Bambu PLA @BBL H9", "instantiation": "true", "filament_type": ["PLA"],
+            "filament_id": "GFA00"
         }));
         let store = ProfileStore::load(&root);
         assert_eq!(store.machine_model("Bambu Lab H9").map(|m| m.nozzles), Some(2));
@@ -898,6 +900,9 @@ mod tests {
         // Right nozzle only; unset = either.
         assert_eq!(store.filament_info("Bambu PET-CF @BBL H9").map(|f| f.printable), Some(2));
         assert_eq!(store.filament_info("Bambu PLA @BBL H9").map(|f| f.printable), Some(3));
+        // The id a loaded spool reports for it; none set = "".
+        assert_eq!(store.filament_info("Bambu PLA @BBL H9").map(|f| f.filament_id), Some("GFA00".into()));
+        assert_eq!(store.filament_info("Bambu PET-CF @BBL H9").map(|f| f.filament_id), Some(String::new()));
         std::fs::remove_dir_all(&root).ok();
     }
 

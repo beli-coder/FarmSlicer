@@ -119,6 +119,18 @@ without the UI.
   (exit 0) on the branch replayed onto master; the browser checks re-run
   there too.
 
+- [x] 2026-12-21: filament colours. Files of jobs without colours carry
+  placeholders (`#808080`, `#FFFFFF`, libslic3r's `#F2754E`), shown as if
+  real. Now: real colours from the job or the sent spools
+  (`prints.filament_colors`), false ones where unknown, and a "False
+  colours" checkbox. Prints sent before this have no spool colours.
+
+- [x] 2026-12-21: the placeholders are out of slicing too. An unknown
+  colour is "" in the config; slice_core purges for the worst case. Real
+  X1C slices, purge volume between two PLAs: 217 with no colours (37
+  before, as grey to grey), black to white 187. Tray suggestions ignore
+  unknown colours (`server::known_colours`).
+
 ## Open questions for the user
 
 (none)

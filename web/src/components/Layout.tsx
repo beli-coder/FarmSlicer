@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { VisuallyHidden } from "react-aria-components";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth";
 import { useJson } from "../api";
@@ -9,7 +10,8 @@ import InstallApp from "./InstallApp";
 import CommandPalette from "./CommandPalette";
 import Icon, { BrandMark } from "./Icon";
 import { pageTitle, visibleSections } from "../nav";
-import { nextTheme, useTheme } from "../theme";
+import { nextTheme, THEME_LABELS, useTheme } from "../theme";
+import { InfoTip, Tip } from "./Tip";
 import UpdateBanner from "./UpdateBanner";
 import WhatsNewDialog from "./WhatsNewDialog";
 import { notifyLocation, reloadedQuietly } from "../appUpdate";
@@ -103,7 +105,6 @@ export default function Layout() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  const themeLabel = theme === "system" ? "System theme" : theme === "light" ? "Light theme" : "Dark theme";
 
   return (
     <div className={`app${menuOpen ? " menu-open" : ""}`}>
@@ -160,8 +161,9 @@ export default function Layout() {
                       <Icon name={item.icon} className="nav-icon" />
                       <span className="nav-label">{item.label}</span>
                       {item.to === "/feedback" && fresh > 0 && (
-                        <span className="feedback-count" title={`${fresh} new`}>
+                        <span className="feedback-count">
                           {fresh}
+                          <VisuallyHidden elementType="span"> new</VisuallyHidden>
                         </span>
                       )}
                     </NavLink>
@@ -182,7 +184,11 @@ export default function Layout() {
             >
               <Icon name="sparkles" />
               What's new
-              {unseen && <span className="whats-new-dot" title="Something changed since you last looked" />}
+              {unseen && (
+                <span className="whats-new-dot">
+                  <VisuallyHidden elementType="span">(changed since you last looked)</VisuallyHidden>
+                </span>
+              )}
             </button>
             <button
               className="sidebar-action"
@@ -190,7 +196,6 @@ export default function Layout() {
                 setMenuAt(null);
                 setFeedback(prefillFor(location.pathname, location.search));
               }}
-              title="Report a problem or suggest something"
             >
               <Icon name="feedback" />
               Send feedback
@@ -205,20 +210,21 @@ export default function Layout() {
           </div>
           <div className="sidebar-account">
             {status?.auth_disabled ? (
-              <span className="sidebar-who" title="FARMSLICER_NO_AUTH is set on the server">
+              <span className="sidebar-who">
                 <span className="avatar">
                   <Icon name="user" size={16} />
                 </span>
                 <span className="sidebar-who-text">
                   <span className="sidebar-who-name">dev</span>
-                  <span className="sidebar-who-role">auth disabled</span>
+                  <InfoTip className="sidebar-who-role info-tip-text" text="FARMSLICER_NO_AUTH is set on the server">
+                    auth disabled
+                  </InfoTip>
                 </span>
               </span>
             ) : (
               <NavLink
                 to="/account"
                 className={({ isActive }) => `sidebar-who ${isActive ? "active" : ""}`}
-                title="Your account"
               >
                 <span className="avatar">{(user?.username ?? "?").slice(0, 1).toUpperCase()}</span>
                 <span className="sidebar-who-text">
@@ -227,36 +233,29 @@ export default function Layout() {
                 </span>
               </NavLink>
             )}
-            <button
-              className="btn-sm btn-ghost btn-icon"
-              onClick={() => setTheme(nextTheme(theme))}
-              title={`${themeLabel} (click to change)`}
-              aria-label={themeLabel}
-            >
-              <Icon name={theme === "system" ? "monitor" : theme === "light" ? "sun" : "moon"} />
-            </button>
-            {!status?.auth_disabled && (
-              <button className="btn-sm btn-ghost btn-icon" onClick={() => logout()} title="Log out" aria-label="Log out">
-                <Icon name="logout" />
+            <Tip text={`${THEME_LABELS[theme]}. Next: ${THEME_LABELS[nextTheme(theme)].toLowerCase()}.`}>
+              <button
+                className="btn-sm btn-ghost btn-icon"
+                onClick={() => setTheme(nextTheme(theme))}
+                aria-label={THEME_LABELS[theme]}
+              >
+                <Icon name={theme === "system" ? "monitor" : theme === "light" ? "sun" : "moon"} />
               </button>
+            </Tip>
+            {!status?.auth_disabled && (
+              <Tip text="Log out">
+                <button className="btn-sm btn-ghost btn-icon" onClick={() => logout()} aria-label="Log out">
+                  <Icon name="logout" />
+                </button>
+              </Tip>
             )}
           </div>
           <div className="sidebar-source">
-            <a
-              href={sourceUrl(status?.source_url)}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="FarmSlicer is free software (AGPL): the source code of this version"
-            >
+            <a href={sourceUrl(status?.source_url)} target="_blank" rel="noopener noreferrer">
               Source code
             </a>
             <span aria-hidden="true">·</span>
-            <a
-              href="/THIRD-PARTY-NOTICES.txt"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="FarmSlicer's licence and those of the software it includes"
-            >
+            <a href="/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener noreferrer">
               Licences
             </a>
           </div>

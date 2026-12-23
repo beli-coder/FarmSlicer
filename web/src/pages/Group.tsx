@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, FileTrigger } from "react-aria-components";
 import PrintRulesEditor from "../components/PrintRulesEditor";
 import { describeRules, UPLOAD_POLICIES, type UploadPolicy } from "../printers";
 import { Link, useNavigate, useParams } from "react-router";
@@ -22,6 +23,8 @@ import type {
   SubgroupPolicy,
 } from "../groups";
 import { ruleText, usageText } from "../groups";
+import { InputField, NumberInput } from "../components/FormFields";
+import { CheckField, Choice, SelectField } from "../components/Choice";
 
 type Tab = "library" | "members" | "subgroups" | "links" | "settings" | "quotas";
 
@@ -150,6 +153,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
   const [role, setRole] = useState("member");
   const roles = useRoles().data?.roles;
   const givable = assignableGroupRoles(roles, group.my_caps);
+  const roleHint = givable.find((r) => r.id === role)?.description;
   const managesMembers = group.my_caps.includes("members");
   /** A member's role can be changed only by someone who could give it. */
   const changeable = (r: string) => givable.some((x) => x.id === r);
@@ -186,7 +190,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
           {pending.length} waiting for approval (join policy: {group.effective.join_policy}).
         </p>
       )}
-      <table className="data-table">
+      <table className="data-table cards">
         <thead>
           <tr>
             <th>User</th>
@@ -200,29 +204,22 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
         <tbody>
           {list.map((m) => (
             <tr key={m.user_id}>
-              <td>
+              <td className="cell-title">
                 {m.username}
                 {m.kind === "guest" && <span className="source-badge"> guest</span>}
               </td>
-              <td>
+              <td data-label="Role">
                 {managesMembers && changeable(m.role) ? (
-                  <select
-                    value={m.role}
-                    onChange={(e) =>
-                      act(() => apiJson(`/api/groups/${group.id}/members/${m.user_id}`, "PUT", { role: e.target.value }))
-                    }
-                  >
-                    {givable.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name.toLowerCase()}
-                      </option>
-                    ))}
-                  </select>
+                  <SelectField
+                    ariaLabel={`${m.username}'s role`} value={m.role}
+                    onChange={(v) => act(() => apiJson(`/api/groups/${group.id}/members/${m.user_id}`, "PUT", { role: v }))}
+                    options={givable.map((r) => ({ id: r.id, label: r.name.toLowerCase() }))}
+                  />
                 ) : (
                   roleName(roles, m.role).toLowerCase()
                 )}
               </td>
-              <td>
+              <td data-label="Status">
                 {m.status === "pending" ? (
                   managesMembers && changeable(m.role) ? (
                     <button
@@ -240,8 +237,8 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
                   "active"
                 )}
               </td>
-              <td>{localDate(m.joined_at)}</td>
-              <td>
+              <td data-label="Joined">{localDate(m.joined_at)}</td>
+              <td data-label="Limits">
                 {editing === m.user_id ? (
                   <div>
                     <QuotaRulesEditor rules={draft} onChange={setDraft} />
@@ -292,7 +289,7 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
                 )}
               </td>
               {managesMembers && (
-                <td>
+                <td className="cell-actions">
                   {changeable(m.role) && (
                   <button
                     className="btn-sm btn-danger"
@@ -314,24 +311,18 @@ function MembersTab({ group, onChange }: { group: GroupDetail; onChange: () => v
         <>
           <h3>Add a member</h3>
           <form className="printer-form inline-form" onSubmit={add}>
-            <label>
-              Username (an existing account)
-              <input value={username} onChange={(e) => setUsername(e.target.value)} required />
-            </label>
-            <label>
-              Role
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                {givable.map((r) => (
-                  <option key={r.id} value={r.id} title={r.description}>
-                    {r.name.toLowerCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <InputField label="Username (an existing account)" value={username} onChange={setUsername} required />
+            <SelectField
+              label="Role"
+              value={role}
+              onChange={setRole}
+              options={givable.map((r) => ({ id: r.id, label: r.name.toLowerCase() }))}
+            />
             <button className="btn-primary" type="submit">
               Add
             </button>
           </form>
+          {roleHint && <p className="hint">{roleHint}</p>}
           <p className="hint">
             People without an account join through a <strong>join link</strong> (Join links tab) when
             this group allows new accounts or guests.
@@ -370,14 +361,8 @@ function SubgroupsTab({ group, onChange }: { group: GroupDetail; onChange: () =>
       )}
       <h3>New subgroup</h3>
       <form className="printer-form inline-form" onSubmit={create}>
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-        </label>
-        <label>
-          Description
-          <input value={description} onChange={(e) => setDescription(e.target.value)} />
-        </label>
+        <InputField label="Name" value={name} onChange={setName} required maxLength={80} />
+        <InputField label="Description" value={description} onChange={setDescription} />
         <button className="btn-primary" type="submit">
           Create
         </button>
@@ -396,8 +381,8 @@ function LinksTab({ group }: { group: GroupDetail }) {
   const [isPublic, setIsPublic] = useState(false);
   const [code, setCode] = useState("");
   const [bypass, setBypass] = useState<"default" | "yes" | "no">("default");
-  const [maxUses, setMaxUses] = useState("");
-  const [expiresHours, setExpiresHours] = useState("");
+  const [maxUses, setMaxUses] = useState<number | null>(null);
+  const [expiresHours, setExpiresHours] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -418,13 +403,13 @@ function LinksTab({ group }: { group: GroupDetail }) {
         public: isPublic,
         code: isPublic ? code : undefined,
         bypass_approval: bypass === "default" ? undefined : bypass === "yes",
-        max_uses: maxUses ? Number(maxUses) : undefined,
-        expires_hours: expiresHours ? Number(expiresHours) : undefined,
+        max_uses: maxUses ?? undefined,
+        expires_hours: expiresHours ?? undefined,
       });
       setLabel("");
       setCode("");
-      setMaxUses("");
-      setExpiresHours("");
+      setMaxUses(null);
+      setExpiresHours(null);
     });
   };
 
@@ -489,39 +474,51 @@ function LinksTab({ group }: { group: GroupDetail }) {
       </table>
       <h3>New join link</h3>
       <form className="printer-form inline-form" onSubmit={create}>
-        <label>
-          Label (for you)
-          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. mentors, kickoff flyer" />
-        </label>
-        <label>
-          Kind
-          <select value={isPublic ? "public" : "secret"} onChange={(e) => setIsPublic(e.target.value === "public")}>
-            <option value="secret">Secret (random code)</option>
-            <option value="public">Public (a code you choose)</option>
-          </select>
-        </label>
+        <InputField label="Label (for you)" value={label} onChange={setLabel} placeholder="e.g. mentors, kickoff flyer" />
+        <Choice
+          label="Kind"
+          value={isPublic ? "public" : "secret"}
+          onChange={(v) => setIsPublic(v === "public")}
+          options={[
+            { id: "secret", label: "Secret (random code)" },
+            { id: "public", label: "Public (a code you choose)" },
+          ]}
+        />
         {isPublic && (
-          <label>
-            Code (a-z, 0-9, -)
-            <input value={code} onChange={(e) => setCode(e.target.value.toLowerCase())} required pattern="[a-z0-9-]{3,40}" />
-          </label>
+          <InputField
+            label="Code (a-z, 0-9, -)"
+            value={code}
+            onChange={(v) => setCode(v.toLowerCase())}
+            required
+            pattern="[a-z0-9\-]{3,40}"
+          />
         )}
-        <label>
-          Approval
-          <select value={bypass} onChange={(e) => setBypass(e.target.value as "default" | "yes" | "no")}>
-            <option value="default">Default ({isPublic ? "follows the join policy" : "skips approval"})</option>
-            <option value="yes">Skips approval</option>
-            <option value="no">Follows the join policy</option>
-          </select>
-        </label>
-        <label>
-          Max uses
-          <input type="number" min={1} value={maxUses} onChange={(e) => setMaxUses(e.target.value)} placeholder="unlimited" />
-        </label>
-        <label>
-          Expires after (hours)
-          <input type="number" min={1} value={expiresHours} onChange={(e) => setExpiresHours(e.target.value)} placeholder="never" />
-        </label>
+        <Choice
+          label="Approval"
+          value={bypass}
+          onChange={(v) => setBypass(v as "default" | "yes" | "no")}
+          options={[
+            { id: "default", label: `Default (${isPublic ? "follows the join policy" : "skips approval"})` },
+            { id: "yes", label: "Skips approval" },
+            { id: "no", label: "Follows the join policy" },
+          ]}
+        />
+        <NumberInput
+          label="Max uses"
+          value={maxUses}
+          onChange={setMaxUses}
+          min={1}
+          whole
+          placeholder="unlimited"
+        />
+        <NumberInput
+          label="Expires after (hours)"
+          value={expiresHours}
+          onChange={setExpiresHours}
+          min={1}
+          whole
+          placeholder="never"
+        />
         <button className="btn-primary" type="submit">
           Create link
         </button>
@@ -600,15 +597,9 @@ function LogoSetting({ group }: { group: GroupDetail }) {
           </p>
           {group.my_caps.includes("settings") && (
             <span className="logo-actions">
-              <label className="btn-sm file-button">
-                {own ? "Replace…" : "Upload…"}
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg"
-                  hidden
-                  onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
-                />
-              </label>
+              <FileTrigger acceptedFileTypes={["image/png", "image/jpeg"]} onSelect={(files) => files?.[0] && upload(files[0])}>
+                <Button className="btn-sm">{own ? "Replace…" : "Upload…"}</Button>
+              </FileTrigger>
               {own && (
                 <button type="button" className="btn-sm btn-danger" onClick={remove}>
                   Remove
@@ -687,120 +678,83 @@ function SettingsTab({ group, onSaved }: { group: GroupDetail; onSaved: () => vo
   const eff = group.effective;
   return (
     <form className="printer-form settings-form" onSubmit={save}>
-      <label>
-        Name
-        <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-      </label>
-      <label>
-        Description
-        <input value={description} onChange={(e) => setDescription(e.target.value)} />
-      </label>
+      <InputField label="Name" value={name} onChange={setName} required maxLength={80} />
+      <InputField label="Description" value={description} onChange={setDescription} />
       {group.manage_all && (
-        <label>
-          Parent group
-          <select value={parent} onChange={(e) => setParent(e.target.value)}>
-            <option value="">(top level)</option>
-            {(allGroups.data ?? [])
+        <SelectField
+          label="Parent group"
+          value={parent}
+          onChange={setParent}
+          options={[
+            { id: "", label: "(top level)" },
+            ...(allGroups.data ?? [])
               .filter((o) => o.id !== group.id && !o.path.startsWith(`${group.path} / `))
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.path}
-                </option>
-              ))}
-          </select>
-        </label>
+              .map((o) => ({ id: o.id, label: o.path })),
+          ]}
+        />
       )}
 
       <h3>Inherited by subgroups</h3>
       {BOOL_SETTINGS.map(({ key, label, help }) => (
-        <label key={key}>
-          {label}
-          <select value={toTri(s[key])} onChange={(e) => setS({ ...s, [key]: fromTri(e.target.value as TriState) })}>
-            <option value="inherit">{inheritLabel(key, eff[key] ? "on" : "off")}</option>
-            <option value="on" disabled={key === "public_shares" && !siteSettings && s[key] !== true && group.settings.public_shares === undefined && !eff[key]}>
-              On
-            </option>
-            <option value="off">Off</option>
-          </select>
-          <span className="hint">{help}</span>
-        </label>
+        <Choice
+          key={key}
+          label={label}
+          value={toTri(s[key])}
+          onChange={(v) => setS({ ...s, [key]: fromTri(v as TriState) })}
+          options={[
+            { id: "inherit", label: inheritLabel(key, eff[key] ? "on" : "off") },
+            { id: "on", label: "On", disabled: key === "public_shares" && !siteSettings && s[key] !== true && group.settings.public_shares === undefined && !eff[key] },
+            { id: "off", label: "Off" },
+          ]}
+          hint={help}
+        />
       ))}
-      <label>
-        Joining
-        <select
-          value={s.join_policy ?? "inherit"}
-          onChange={(e) =>
-            setS({ ...s, join_policy: e.target.value === "inherit" ? undefined : (e.target.value as "open" | "approval") })
-          }
-        >
-          <option value="inherit">{inheritLabel("join_policy", eff.join_policy)}</option>
-          <option value="open">Open: joiners are members at once</option>
-          <option value="approval">Approval: a manager approves each joiner</option>
-        </select>
-        <span className="hint">Secret links to this exact group skip approval unless set otherwise.</span>
-      </label>
-      <label>
-        Uploaded sliced files
-        <select
-          value={s.uploads ?? "inherit"}
-          onChange={(e) => setS({ ...s, uploads: e.target.value === "inherit" ? undefined : (e.target.value as UploadPolicy) })}
-        >
-          <option value="inherit">
-            {inheritLabel("uploads", UPLOAD_POLICIES.find(([v]) => v === eff.uploads)?.[1] ?? eff.uploads)}
-          </option>
-          {UPLOAD_POLICIES.map(([v, label]) => (
-            <option key={v} value={v}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <span className="hint">
-          .gcode.3mf files from Bambu Studio and the like. Their G-code is checked either way; managers of
-          this group and admins are exempt.
-        </span>
-      </label>
-      <label>
-        Season starts (MM-DD)
-        <input
-          value={s.season_start ?? ""}
-          onChange={(e) => setS({ ...s, season_start: e.target.value.trim() || undefined })}
-          placeholder={inheritLabel("season_start", eff.season_start)}
-          pattern="[0-1][0-9]-[0-3][0-9]"
-        />
-        <span className="hint">The library shows this season first and earlier seasons separately.</span>
-      </label>
-      <label>
-        Thumbnail label
-        <input
-          value={s.thumbnail_label ?? ""}
-          disabled={s.thumbnail_label === ""}
-          onChange={(e) => setS({ ...s, thumbnail_label: e.target.value || undefined })}
-          placeholder={inheritLabel("thumbnail_label", eff.thumbnail_label || "none")}
-          maxLength={64}
-        />
-        <span className="hint">
-          Drawn on the plate thumbnail of every job charged here. <code>{"{key}"}</code> is the
-          identifier the group was created under (e.g. a team number), <code>{"{group}"}</code> its name.
-        </span>
-      </label>
-      <label className="checkbox-label">
-        <input
-          type="checkbox"
-          checked={s.thumbnail_label === ""}
-          onChange={(e) => setS({ ...s, thumbnail_label: e.target.checked ? "" : undefined })}
-        />
+      <Choice
+        label="Joining"
+        value={s.join_policy ?? "inherit"}
+        onChange={(v) => setS({ ...s, join_policy: v === "inherit" ? undefined : (v as "open" | "approval") })}
+        options={[
+          { id: "inherit", label: inheritLabel("join_policy", eff.join_policy) },
+          { id: "open", label: "Open: joiners are members at once" },
+          { id: "approval", label: "Approval: a manager approves each joiner" },
+        ]}
+        hint="Secret links to this exact group skip approval unless set otherwise."
+      />
+      <SelectField
+        label="Uploaded sliced files"
+        value={s.uploads ?? "inherit"}
+        onChange={(v) => setS({ ...s, uploads: v === "inherit" ? undefined : (v as UploadPolicy) })}
+        options={[
+          { id: "inherit", label: inheritLabel("uploads", UPLOAD_POLICIES.find(([v]) => v === eff.uploads)?.[1] ?? eff.uploads) },
+          ...UPLOAD_POLICIES.map(([v, label]) => ({ id: v, label })),
+        ]}
+        hint=".gcode.3mf files from Bambu Studio and the like. Their G-code is checked either way; managers of this group and admins are exempt."
+      />
+      <InputField
+        label="Season starts (MM-DD)"
+        value={s.season_start ?? ""}
+        onChange={(v) => setS({ ...s, season_start: v.trim() || undefined })}
+        placeholder={inheritLabel("season_start", eff.season_start)}
+        pattern="[0-1][0-9]-[0-3][0-9]"
+        hint="The library shows this season first and earlier seasons separately."
+      />
+      <InputField
+        label="Thumbnail label"
+        value={s.thumbnail_label ?? ""}
+        onChange={(v) => setS({ ...s, thumbnail_label: v || undefined })}
+        placeholder={inheritLabel("thumbnail_label", eff.thumbnail_label || "none")}
+        disabled={s.thumbnail_label === ""}
+        maxLength={64}
+        hint={<>Drawn on the plate thumbnail of every job charged here. <code>{"{key}"}</code> is the identifier the group was created under (e.g. a team number), <code>{"{group}"}</code> its name.</>}
+      />
+      <CheckField selected={s.thumbnail_label === ""} onChange={(v) => setS({ ...s, thumbnail_label: v ? "" : undefined })}>
         No label here (don't inherit one)
-      </label>
+      </CheckField>
 
       <LogoSetting group={group} />
 
       <div className="rules-setting">
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={s.print_rules !== undefined}
-            onChange={(e) => setS({ ...s, print_rules: e.target.checked ? { ...eff.print_rules } : undefined })}
-          />
+        <CheckField selected={s.print_rules !== undefined} onChange={(v) => setS({ ...s, print_rules: v ? { ...eff.print_rules } : undefined })}>
           Set print rules here
           {s.print_rules === undefined && (
             <span className="hint">
@@ -808,7 +762,7 @@ function SettingsTab({ group, onSaved }: { group: GroupDetail; onSaved: () => vo
               (inheriting from {sourceName("print_rules")}: {describeRules(eff.print_rules)})
             </span>
           )}
-        </label>
+        </CheckField>
         {s.print_rules !== undefined && (
           <PrintRulesEditor rules={s.print_rules} onChange={(r) => setS({ ...s, print_rules: r })} />
         )}
@@ -816,54 +770,52 @@ function SettingsTab({ group, onSaved }: { group: GroupDetail; onSaved: () => vo
 
       <h3>This group only</h3>
       {group.manage_all && (
-        <label className="checkbox-label">
-          <input type="checkbox" checked={!!s.listed} onChange={(e) => setS({ ...s, listed: e.target.checked || undefined })} />
+        <CheckField selected={!!s.listed} onChange={(v) => setS({ ...s, listed: v || undefined })}>
           Offer “Join {name}” on the sign-in page
-        </label>
+        </CheckField>
       )}
-      <label>
-        Subgroups for joiners
-        <select value={sub.mode} onChange={(e) => setSub({ mode: e.target.value as SubgroupPolicy["mode"] })}>
-          <option value="none">None: join this group itself</option>
-          <option value="choose">Choose one of the existing subgroups</option>
-          <option value="self_service">Type an identifier; a new subgroup is created when needed</option>
-        </select>
-      </label>
+      <Choice
+        label="Subgroups for joiners"
+        value={sub.mode}
+        onChange={(v) => setSub({ mode: v as SubgroupPolicy["mode"] })}
+        options={[
+          { id: "none", label: "None: join this group itself" },
+          { id: "choose", label: "Choose one of the existing subgroups" },
+          { id: "self_service", label: "Type an identifier; a new subgroup is created when needed" },
+        ]}
+      />
       {sub.mode !== "none" && (
         <>
-          <label className="checkbox-label">
-            <input type="checkbox" checked={sub.required} onChange={(e) => setSub({ required: e.target.checked })} />
+          <CheckField selected={sub.required} onChange={(v) => setSub({ required: v })}>
             Joiners must pick a subgroup (they don't join this group itself)
-          </label>
-          <label>
-            What to call the choice
-            <input value={sub.label} onChange={(e) => setSub({ label: e.target.value })} placeholder="e.g. Team number" />
-          </label>
+          </CheckField>
+          <InputField
+            label="What to call the choice"
+            value={sub.label}
+            onChange={(v) => setSub({ label: v })}
+            placeholder="e.g. Team number"
+          />
         </>
       )}
       {sub.mode === "self_service" && (
         <>
-          <label>
-            Allowed identifiers (regular expression, whole value)
-            <input value={sub.pattern} onChange={(e) => setSub({ pattern: e.target.value })} placeholder="[0-9]{1,5}" required />
-          </label>
-          <label>
-            New subgroup name ({"{value}"} = the identifier)
-            <input
-              value={sub.name_template}
-              onChange={(e) => setSub({ name_template: e.target.value })}
-              placeholder="Team {value}"
-              required
-            />
-          </label>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={sub.creator_becomes_manager}
-              onChange={(e) => setSub({ creator_becomes_manager: e.target.checked })}
-            />
+          <InputField
+            label="Allowed identifiers (regular expression, whole value)"
+            value={sub.pattern}
+            onChange={(v) => setSub({ pattern: v })}
+            placeholder="[0-9]{1,5}"
+            required
+          />
+          <InputField
+            label="New subgroup name ({value} = the identifier)"
+            value={sub.name_template}
+            onChange={(v) => setSub({ name_template: v })}
+            placeholder="Team {value}"
+            required
+          />
+          <CheckField selected={sub.creator_becomes_manager} onChange={(v) => setSub({ creator_becomes_manager: v })}>
             Whoever creates a subgroup becomes its manager
-          </label>
+          </CheckField>
         </>
       )}
 
@@ -959,15 +911,9 @@ function QuotasTab({ group, onSaved }: { group: GroupDetail; onSaved: () => void
         </div>
         <div>
           <h4>Per guest</h4>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={q.guest !== undefined}
-              onChange={(e) => setQ({ ...q, guest: e.target.checked ? [...q.member] : undefined })}
-              disabled={!group.can_govern}
-            />
+          <CheckField selected={q.guest !== undefined} onChange={(v) => setQ({ ...q, guest: v ? [...q.member] : undefined })} disabled={!group.can_govern}>
             Guests get different limits from other members
-          </label>
+          </CheckField>
           {q.guest !== undefined && (
             <QuotaRulesEditor rules={q.guest} onChange={(guest) => setQ({ ...q, guest })} disabled={!group.can_govern} />
           )}

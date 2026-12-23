@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import { apiJson } from "../auth";
 import { errorText, useJson } from "../api";
 import type { JobPart, Project } from "../projects";
+import { InputField } from "./FormFields";
+import { SelectField } from "./Choice";
 
 /** On a job's page: which project items its parts count for, and adding
  *  the job to a project (each part not counted yet becomes an item). */
@@ -62,17 +64,24 @@ export default function JobProjects({ jobId }: { jobId: string }) {
       )}
       {adding && (
         <div className="add-item">
-          <select value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="Project">
-            <option value="">Choose a project…</option>
-            <option value="new">New project…</option>
-            {projects?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <SelectField
+            ariaLabel="Project"
+            value={choice}
+            onChange={setChoice}
+            placeholder="Choose a project…"
+            options={[
+              { id: "new", label: "New project…" },
+              ...(projects?.map((p) => ({ id: p.id, label: p.name })) ?? []),
+            ]}
+          />
           {choice === "new" && (
-            <input placeholder="Project name" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={200} aria-label="New project's name" />
+            <InputField
+              ariaLabel="New project's name"
+              value={newName}
+              onChange={setNewName}
+              placeholder="Project name"
+              maxLength={200}
+            />
           )}
           <button className="btn-sm" disabled={!choice || (choice === "new" && !newName.trim())} onClick={add}>
             Add

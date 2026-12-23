@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { baseCandidates, interfaceCandidates, type FilamentOption, type SupportMaterials } from "../supports";
+import { CheckField, Choice, SelectField } from "./Choice";
 import type { SupportCheck } from "./viewer/overhangs";
 
 /** The Slice page's support settings (sent as overrides, plus the filaments they use). */
@@ -11,9 +12,9 @@ export interface SupportSettings {
   buildPlateOnly: boolean | null;
 }
 
-const TYPES: [string, string][] = [
-  ["normal(auto)", "Normal"],
-  ["tree(auto)", "Tree"],
+const TYPES = [
+  { id: "normal(auto)", label: "Normal" },
+  { id: "tree(auto)", label: "Tree" },
 ];
 
 const filamentLabel = (name: string) => name.replace(/@.*$/, "").trim();
@@ -66,19 +67,20 @@ export default function SupportsPanel({
     const f = filaments.find((x) => x.name === name);
     return loaded.size > 0 && f?.tray_material && !loaded.has(f.tray_material.toUpperCase());
   };
+  /** Its line in a list: what choosing it means, and whether it's there. */
+  const detail = (name: string, about?: string) =>
+    [about, notLoaded(name) ? "Not loaded" : null].filter(Boolean).join(" · ") || undefined;
 
   return (
     <div className="supports-panel">
       <div className="supports-title">Supports</div>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={settings.enabled}
-          disabled={disabled}
-          onChange={(e) => onSettings({ ...settings, enabled: e.target.checked })}
-        />
+      <CheckField
+        selected={settings.enabled}
+        disabled={disabled}
+        onChange={(enabled) => onSettings({ ...settings, enabled })}
+      >
         Generate supports where needed
-      </label>
+      </CheckField>
 
       {check && (
         <p className={`hint support-check ${needs && !settings.enabled ? "bad" : ""}`}>
@@ -95,47 +97,38 @@ export default function SupportsPanel({
       {settings.enabled && (
         <>
           <div className="supports-row">
-            <label>
-              Style
-              <select value={type} disabled={disabled} onChange={(e) => onSettings({ ...settings, type: e.target.value })}>
-                {TYPES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-                {!TYPES.some(([v]) => v === type) && <option value={type}>{type}</option>}
-              </select>
-            </label>
-            <label className="check-row">
-              <input
-                type="checkbox"
-                checked={buildPlateOnly}
-                disabled={disabled}
-                onChange={(e) => onSettings({ ...settings, buildPlateOnly: e.target.checked })}
-              />
+            <Choice
+              label="Style"
+              value={type}
+              disabled={disabled}
+              onChange={(id) => onSettings({ ...settings, type: id })}
+              options={TYPES.some((t) => t.id === type) ? TYPES : [...TYPES, { id: type, label: type }]}
+            />
+            <CheckField
+              selected={buildPlateOnly}
+              disabled={disabled}
+              onChange={(on) => onSettings({ ...settings, buildPlateOnly: on })}
+            >
               Only from the plate
-            </label>
+            </CheckField>
           </div>
 
-          <label>
-            Support material
-            <select
-              value={materials.mode}
-              disabled={disabled || interfaces.length === 0}
-              onChange={(e) =>
-                onMaterials(
-                  e.target.value === "same" || !part || interfaces.length === 0
-                    ? { mode: "same" }
-                    : { mode: "separate", interface: interfaces[0].name, base: part.name },
-                )
-              }
-            >
-              <option value="same">Same as the part</option>
-              <option value="separate" disabled={interfaces.length === 0}>
-                Support material for the interface
-              </option>
-            </select>
-          </label>
+          <SelectField
+            label="Support material"
+            value={materials.mode}
+            disabled={disabled || interfaces.length === 0}
+            onChange={(mode) =>
+              onMaterials(
+                mode === "same" || !part || interfaces.length === 0
+                  ? { mode: "same" }
+                  : { mode: "separate", interface: interfaces[0].name, base: part.name },
+              )
+            }
+            options={[
+              { id: "same", label: "Same as the part" },
+              { id: "separate", label: "Interface only", detail: "Support material where supports touch the part" },
+            ]}
+          />
           {interfaces.length === 0 && part && (
             <p className="hint">No support material suits {filamentLabel(part.name)}: supports print in the part's filament.</p>
           )}
@@ -145,40 +138,37 @@ export default function SupportsPanel({
 
           {materials.mode === "separate" && part && (
             <>
-              <label>
-                Interface (touches the part)
-                <select
-                  value={materials.interface}
-                  disabled={disabled}
-                  onChange={(e) => onMaterials({ ...materials, interface: e.target.value })}
-                >
-                  {interfaces.map((f) => (
-                    <option key={f.name} value={f.name}>
-                      {filamentLabel(f.name)}
-                      {notLoaded(f.name) ? " (not loaded)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Base (under the interface)
-                <select
-                  value={materials.base}
-                  disabled={disabled}
-                  onChange={(e) => onMaterials({ ...materials, base: e.target.value })}
-                >
-                  {bases.map((f) => (
-                    <option key={f.name} value={f.name}>
-                      {filamentLabel(f.name)}
-                      {f.name === part.name ? " (the part's)" : " (changes filament every support layer)"}
-                      {notLoaded(f.name) ? " (not loaded)" : ""}
-                    </option>
-                  ))}
-                  {!bases.some((f) => f.name === materials.base) && (
-                    <option value={materials.base}>{filamentLabel(materials.base)}</option>
-                  )}
-                </select>
-              </label>
+              <SelectField
+                label="Interface (touches the part)"
+                value={materials.interface}
+                disabled={disabled}
+                onChange={(name) => onMaterials({ ...materials, interface: name })}
+                options={interfaces.map((f) => ({ id: f.name, label: filamentLabel(f.name), detail: detail(f.name) }))}
+              />
+              <SelectField
+                label="Base (under the interface)"
+                value={materials.base}
+                disabled={disabled}
+                onChange={(name) => onMaterials({ ...materials, base: name })}
+                options={[
+                  ...bases.map((f) => ({
+                    id: f.name,
+                    label: filamentLabel(f.name),
+                    detail: detail(
+                      f.name,
+                      f.name === part.name ? "The part's filament" : "Changes filament on every support layer",
+                    ),
+                  })),
+                  ...(bases.some((f) => f.name === materials.base)
+                    ? []
+                    : [{ id: materials.base, label: filamentLabel(materials.base) }]),
+                ]}
+              />
+              {[...new Set([materials.interface, materials.base])].filter(notLoaded).map((name) => (
+                <p key={name} className="hint warn">
+                  {filamentLabel(name)} isn't loaded.
+                </p>
+              ))}
               <p className="hint">
                 The interface peels off cleanly, and the filament changes only on the few layers where supports meet the
                 part. A base in another filament changes it on every layer with supports: cheaper filament, but much

@@ -19,17 +19,22 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { useJson } from "../../api";
+import { jobColors, type ColoredJob } from "../../jobConfig";
 import { configDiff, firstLayerFrom, heightStops, layerAtZ, percentChange, type Change } from "../../sliceHistory";
 import { useSliceGcode, type SliceGcode } from "../sliceGcode";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
-import { COLOR_MODES, RANGE_COLORS, gradientRange, toolColors, unionRange, type ColorMode } from "./colors";
+import { RANGE_COLORS, gradientRange, toolColors, unionRange, type ColorMode } from "./colors";
+import FalseColorsToggle from "./FalseColorsToggle";
 import { formatSeconds } from "./format";
-import { GcodeLoading } from "./GcodePreview";
+import { ColorModeChips, GcodeLoading } from "./GcodePreview";
+import { useFalseColors } from "./useFalseColors";
 import { useGcode } from "./useGcode";
 import LayerSlider from "./LayerSlider";
 import { autoMode, Toolpaths, type RenderMode, type ViewRange } from "./scene";
 import type { ParsedGcode } from "./types";
+import { CheckField } from "../Choice";
+import { Tip } from "../Tip";
 
 export interface CompareSide {
   jobId: string;
@@ -128,12 +133,18 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
   const bedB = useMemo(() => sceneBed(pb.info.bed ?? bed ?? DEFAULT_BED), [pb, bed]);
   const box = useMemo(() => sceneBox([{ p: pa, bed: bedA }, { p: pb, bed: bedB }]), [pa, pb, bedA, bedB]);
 
+  const [falseColors, setFalseColors] = useFalseColors();
+  const ja = useJson<ColoredJob>(`/api/jobs/${a.jobId}`).data;
+  const jb = useJson<ColoredJob>(`/api/jobs/${b.jobId}`).data;
+  const colorsA = useMemo(() => toolColors(pa, ja ? jobColors(ja, null) : [], falseColors), [pa, ja, falseColors]);
+  const colorsB = useMemo(() => toolColors(pb, jb ? jobColors(jb, null) : [], falseColors), [pb, jb, falseColors]);
+
   // Their own colours, gradients on one scale.
   useEffect(() => {
     const gradient = unionRange(gradientRange(pa, colorMode), gradientRange(pb, colorMode)) ?? undefined;
-    ta.recolor(colorMode, toolColors(pa), gradient);
-    tb.recolor(colorMode, toolColors(pb), gradient);
-  }, [ta, tb, pa, pb, colorMode]);
+    ta.recolor(colorMode, colorsA, gradient);
+    tb.recolor(colorMode, colorsB, gradient);
+  }, [ta, tb, pa, pb, colorMode, colorsA, colorsB]);
 
   const zBottom = stops[range.bottom] ?? 0;
   const zTop = stops[range.top] ?? 0;
@@ -144,7 +155,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
   useLayoutEffect(() => ta.setView(viewA), [ta, viewA]);
   useLayoutEffect(() => tb.setView(viewB), [tb, viewB]);
   // What the canvases draw changed: they draw again when this does.
-  const version = `${zBottom}:${zTop}:${travel}:${colorMode}:${show}:${mode}`;
+  const version = `${zBottom}:${zTop}:${travel}:${colorMode}:${colorsA.join()}:${colorsB.join()}:${show}:${mode}`;
 
   const setLayers = (bottom: number, top: number) => {
     const lo = Math.max(0, Math.min(last, bottom));
@@ -173,10 +184,12 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
         ) : (
           <SideBySide ta={ta} tb={tb} bedA={bedA} bedB={bedB} box={box} version={version} labels={[a.label, b.label]} />
         )}
-        <div className="gp-readout">
-          <strong>Z {zTop.toFixed(2)} mm</strong>
-          <span className="cmp-a">A: {layerOf(pa, viewA)}</span>
-          <span className="cmp-b">B: {layerOf(pb, viewB)}</span>
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>Z {zTop.toFixed(2)} mm</strong>
+            <span className="cmp-a">A: {layerOf(pa, viewA)}</span>
+            <span className="cmp-b">B: {layerOf(pb, viewB)}</span>
+          </div>
         </div>
         {stops.length > 0 && (
           <LayerSlider count={stops.length} bottom={range.bottom} top={range.top} onChange={setLayers} label={(i) => `${stops[i]?.toFixed(2)} mm`} />
@@ -187,9 +200,11 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
         <section className="cmp-controls">
           <div className="cmp-sides">
             <span className="cmp-a">A · {a.label}</span>
-            <button className="btn-sm" onClick={onSwap} title="Swap A and B">
-              ⇄
-            </button>
+            <Tip text="Swap A and B">
+              <button aria-label="Swap A and B" className="btn-sm" onClick={onSwap}>
+                ⇄
+              </button>
+            </Tip>
             <span className="cmp-b">B · {b.label}</span>
           </div>
           <div className="cmp-buttons" role="group" aria-label="Layout">
@@ -209,8 +224,8 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
                   ["b", "B", "2"],
                 ] as const
               ).map(([value, label, k]) => (
-                <button key={value} className={`btn-sm${show === value ? " active" : ""}`} aria-pressed={show === value} onClick={() => setShow(value)} title={`Key ${k}`}>
-                  {label}
+                <button key={value} className={`btn-sm${show === value ? " active" : ""}`} aria-pressed={show === value} onClick={() => setShow(value)}>
+                  {label} <kbd>{k}</kbd>
                 </button>
               ))}
             </div>
@@ -229,22 +244,17 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
             </ul>
           ) : (
             <>
-              <label className="gp-color-mode">
-                Colour by{" "}
-                <select value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)}>
-                  {COLOR_MODES.map((m) => (
-                    <option key={m.mode} value={m.mode}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ColorModeChips value={colorMode} onChange={setColorMode} />
+              {colorMode === "tool" && <FalseColorsToggle on={falseColors} onChange={setFalseColors} />}
               {(colorMode === "speed" || colorMode === "layerTime") && (
-                <div className="gp-gradient-bar" style={{ background: `linear-gradient(to right, ${RANGE_COLORS.join(", ")})` }} title="One scale for both" />
+                <>
+                  <div className="gp-gradient-bar" style={{ background: `linear-gradient(to right, ${RANGE_COLORS.join(", ")})` }} />
+                  <span className="hint">One scale for both</span>
+                </>
               )}
-              <label>
-                <input type="checkbox" checked={travel} onChange={(e) => setTravel(e.target.checked)} /> Travel moves
-              </label>
+              <CheckField selected={travel} onChange={setTravel}>
+                Travel moves
+              </CheckField>
             </>
           )}
           <button className="btn-sm" onClick={onClose}>
@@ -252,7 +262,7 @@ function CompareView({ pa, pb, a, b, bed, onSwap, onClose }: ViewProps) {
           </button>
         </section>
         <Numbers pa={pa} pb={pb} />
-        <SettingsDiff a={a.jobId} b={b.jobId} />
+        <SettingsDiff ja={ja} jb={jb} />
       </aside>
     </div>
   );
@@ -520,21 +530,30 @@ function Numbers({ pa, pb }: { pa: ParsedGcode; pb: ParsedGcode }) {
 /** Settings shown before "N more". */
 const FIRST_SETTINGS = 10;
 
+/** A long value (G-code, a list) is cut until it's clicked. */
+const CUT_AT = 48;
+
 function ChangeRow({ c }: { c: Change }) {
-  const cut = (v: string | null) => (v === null ? "—" : v.length > 48 ? `${v.slice(0, 47)}…` : v);
+  const [whole, setWhole] = useState(false);
+  const long = [c.a, c.b].some((v) => v !== null && v.length > CUT_AT);
+  const shown = (v: string | null) =>
+    v === null ? "not set" : !whole && v.length > CUT_AT ? `${v.slice(0, CUT_AT - 1)}…` : v;
   return (
-    <li title={`${c.key}\nA: ${c.a ?? "(not set)"}\nB: ${c.b ?? "(not set)"}`}>
+    <li className={whole ? "cmp-whole" : undefined}>
       <span className="cmp-setting">{c.label}</span>
-      <span className="cmp-a">{cut(c.a)}</span>
+      <span className="cmp-a">{shown(c.a)}</span>
       <span aria-hidden="true">→</span>
-      <span className="cmp-b">{cut(c.b)}</span>
+      <span className="cmp-b">{shown(c.b)}</span>
+      {long && (
+        <button type="button" className="btn-sm btn-ghost" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? "Less" : "Show all"}
+        </button>
+      )}
     </li>
   );
 }
 
-function SettingsDiff({ a, b }: { a: string; b: string }) {
-  const ja = useJson<{ config_json: string | null }>(`/api/jobs/${a}`).data;
-  const jb = useJson<{ config_json: string | null }>(`/api/jobs/${b}`).data;
+function SettingsDiff({ ja, jb }: { ja?: ColoredJob; jb?: ColoredJob }) {
   const changes = useMemo(() => {
     if (!ja || !jb) return null;
     const parse = (s: string | null): Record<string, unknown> => {

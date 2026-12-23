@@ -214,6 +214,15 @@ function isField(target: EventTarget | null): target is HTMLElement {
   );
 }
 
+/**
+ * An edit in `el`, for controls that aren't native fields and so send no
+ * input or change event (a list, a date). Typing is noticed by itself.
+ */
+export function noteEdit(el: Element | null) {
+  if (!installed || !el || el.closest("[data-autosave]")) return;
+  if (!state.dirty) set({ dirty: true });
+}
+
 /** Start watching for new builds. Once, before React renders. */
 export function installUpdateWatch() {
   if (installed || import.meta.env.DEV) return;
@@ -226,8 +235,7 @@ export function installUpdateWatch() {
     window.addEventListener(type, touched, { capture: true, passive: true });
 
   const edited = (e: Event) => {
-    if (!isField(e.target) || e.target.closest("[data-autosave]")) return;
-    if (!state.dirty) set({ dirty: true });
+    if (isField(e.target)) noteEdit(e.target);
   };
   document.addEventListener("input", edited, true);
   document.addEventListener("change", edited, true);

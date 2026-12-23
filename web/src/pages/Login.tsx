@@ -5,6 +5,7 @@ import Icon from "../components/Icon";
 import SourceFooter from "../components/SourceFooter";
 import RecoveryCode from "../components/RecoveryCode";
 import { browserSupportsWebAuthn, signInWithPasskey } from "../passkeys";
+import { InputField } from "../components/FormFields";
 
 export default function LoginPage() {
   const { refresh, status, logout } = useAuth();
@@ -104,17 +105,14 @@ export default function LoginPage() {
               signIn(username);
             }}
           >
-            <label>
-              Username
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username webauthn"
-                autoFocus
-                required
-              />
-            </label>
+            <InputField
+              label="Username"
+              value={username}
+              onChange={setUsername}
+              required
+              autoFocus
+              autoComplete="username webauthn"
+            />
             <button className="btn-sm" type="submit" disabled={busy}>
               Use this account's passkey
             </button>
@@ -129,14 +127,14 @@ export default function LoginPage() {
 
         {remote ? null : showGuest ? (
           <form onSubmit={guestSignIn}>
-            <label>
-              Guest username
-              <input type="text" value={guestName} onChange={(e) => setGuestName(e.target.value)} autoComplete="username" required />
-            </label>
-            <label>
-              Sign-in code
-              <input type="text" value={guestCode} onChange={(e) => setGuestCode(e.target.value)} autoComplete="off" required />
-            </label>
+            <InputField
+              label="Guest username"
+              value={guestName}
+              onChange={setGuestName}
+              required
+              autoComplete="username"
+            />
+            <InputField label="Sign-in code" value={guestCode} onChange={setGuestCode} required autoComplete="off" />
             <button className="btn-sm" type="submit" disabled={busy}>
               Sign in as a guest
             </button>

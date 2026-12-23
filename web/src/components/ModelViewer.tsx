@@ -1,5 +1,4 @@
 import { useRef, useState, useCallback, useEffect, useMemo, type SetStateAction } from "react";
-import { createPortal } from "react-dom";
 import { Canvas, useFrame, useThree, type RootState, type ThreeEvent } from "@react-three/fiber";
 import { Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -13,6 +12,7 @@ import { arrange, arrangeOnPlates, fillCopies, findFreeSpot, overlapping } from 
 const FIT_MARGIN = 6;
 import type { SupportCheck } from "./viewer/overhangs";
 import { DEFAULT_BED, Part, PartShape, sceneBed, type Bed as BedShape, type Fit, type SceneBed } from "./viewer/part";
+import { TOUCH } from "./viewer/touch";
 import { applyPaint, History, restore, sameSnapshot, snapshot, type Change, type PlateSnapshot } from "./viewer/history";
 import { loadModel, mergeObjects, modelFile } from "../model/load";
 import { usedFilaments, type ModelObject } from "../model/document";
@@ -37,6 +37,9 @@ import { bestOrientation } from "../model/orient";
 import { DEFAULT_PAINT, PAINT_TOOLS, type PaintSettings } from "./viewer/paintSettings";
 import { ENFORCER, type PaintKind } from "../model/paint";
 import type { PaintChange } from "./viewer/history";
+import { ActionMenu, CheckField } from "./Choice";
+import { NumberBox } from "./Fields";
+import { Tip } from "./Tip";
 
 export type { Fit } from "./viewer/part";
 export type { SupportCheck } from "./viewer/overhangs";
@@ -364,50 +367,16 @@ function Scene({
   );
 }
 
-/** A number input that shows `value` until edited, then commits on Enter or blur. */
-function NumberField({
-  value,
-  digits,
-  disabled,
-  onCommit,
-  label,
-}: {
-  value: number;
-  digits: number;
-  disabled?: boolean;
-  onCommit: (v: number) => void;
-  label: string;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (Object.is(Math.round(value * 10 ** digits), -0) ? 0 : value).toFixed(digits);
-  const commit = () => {
-    if (draft === null) return;
-    const v = Number(draft);
-    setDraft(null);
-    if (draft.trim() !== "" && Number.isFinite(v)) onCommit(v);
-  };
-  return (
-    <label className="placement-field">
-      <span>{label}</span>
-      <input
-        type="number"
-        step="any"
-        value={shown}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-          if (e.key === "Escape") {
-            setDraft(null);
-            (e.target as HTMLInputElement).blur();
-          }
-          // Keep the viewer's tool keys out of the field.
-          e.stopPropagation();
-        }}
-      />
-    </label>
-  );
+const EDITS_TEXT = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea';
+/** Controls with keys of their own. Lists and menus open outside the viewer, but their keys get here too. */
+const TAKES_KEYS = 'input, textarea, select, [role="listbox"], [role="menu"], [role="dialog"], [aria-haspopup="listbox"]';
+
+/** Is this key for the control it's pressed in, not for the viewer? */
+function takesKeys(e: KeyboardEvent): boolean {
+  if (!(e.target instanceof Element) || !e.target.closest(TAKES_KEYS)) return false;
+  // Undo right after using a list, a box, or a slider; in a text field it's the field's.
+  const undoes = (e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key);
+  return !undoes || e.target.matches(EDITS_TEXT);
 }
 
 const TOOLS: { tool: Tool; label: string; key: string }[] = [
@@ -437,7 +406,7 @@ const TOUCH_HINTS: Record<Tool, string> = {
   measure: "Tap two points, or two faces in Faces mode",
 };
 
-const TOOL_HINTS = window.matchMedia("(hover: none)").matches ? TOUCH_HINTS : MOUSE_HINTS;
+const TOOL_HINTS = TOUCH ? TOUCH_HINTS : MOUSE_HINTS;
 
 const MODEL_TYPES = ".stl,.3mf";
 
@@ -452,8 +421,6 @@ export default function ModelViewer({
   filamentCount = 1,
   onPalette,
   heightMarks = [],
-  objectPanelTarget,
-  objectSettingDefaults,
 }: {
   /** The selected printer's bed; a 256 mm bed until there is one. */
   bed?: BedShape | null;
@@ -475,8 +442,6 @@ export default function ModelViewer({
   onPalette?: (colors: string[]) => void;
   /** Heights (mm) to show across the bed: the job's changes by height (`plate`: only on that one, 1-based). */
   heightMarks?: { z: number; color: string; plate?: number }[];
-  objectPanelTarget?: HTMLElement | null;
-  objectSettingDefaults?: Record<string, string>;
 }) {
   // Every part on every plate (`Part.plate`); the view shows the active one.
   const [parts, setParts] = useState<Part[]>([]);
@@ -594,7 +559,7 @@ export default function ModelViewer({
   const anchors = useRef<{ at: Map<Part, THREE.Vector2>; moved: THREE.Vector2 }>({ at: new Map(), moved: new THREE.Vector2() });
   useEffect(() => {
     anchors.current = { at: new Map(group.map((p) => [p, p.center.clone()])), moved: new THREE.Vector2() };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [groupKey, settled, parts]);
   const followGroup = useCallback(() => {
     const { at, moved } = anchors.current;
@@ -1221,7 +1186,7 @@ export default function ModelViewer({
     setNotice({
       text: left > 1 ? `Turned: ${Math.round(left)} mm² still overhangs` : "Turned so nothing overhangs",
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [selected, groupKey, supportThreshold, commit]);
 
   // Copy and paste (Ctrl+C, Ctrl+V): more copies of the selected parts, onto the plate shown.
@@ -1232,7 +1197,7 @@ export default function ModelViewer({
     setNotice({
       text: `Copied ${group.length > 1 ? `${group.length} parts` : selected.name}: Ctrl+V puts more on the plate shown`,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [selected, groupKey]);
   /** Copies of `items` in free room on the plate shown (null: no room for them all). */
   const placeCopies = useCallback(
@@ -1396,7 +1361,7 @@ export default function ModelViewer({
     const rest = parts.filter((p) => !group.includes(p));
     setPlate(rest, "Delete");
     setSelectedId(rest.filter((p) => p.plate === active).at(-1)?.id ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [selected, groupKey, parts, active, setPlate, setSelectedId]);
 
   const clear = useCallback(() => {
@@ -1448,18 +1413,13 @@ export default function ModelViewer({
       setActive(next);
       setPlate([...parts], `Move to plate ${target + 1}`);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [selected, groupKey, active, parts, shape, plateCount, setPlate],
   );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
-      )
-        return;
+      if (takesKeys(e)) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
         e.preventDefault();
@@ -1661,7 +1621,14 @@ export default function ModelViewer({
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      onPointerDownCapture={startBoxSelect}
+      onPointerDownCapture={(e) => {
+        // What's being typed is for the part selected now, not for one this
+        // click selects: the field commits before the view sees the click.
+        const field = document.activeElement;
+        if (e.target instanceof HTMLCanvasElement && field instanceof HTMLInputElement && e.currentTarget.contains(field))
+          field.blur();
+        startBoxSelect(e);
+      }}
     >
       {selectBox && (
         <div
@@ -1701,12 +1668,16 @@ export default function ModelViewer({
       {parts.length > 0 && (
         <div className="viewer-top">
           <div className="viewer-toolbar">
-            <button onClick={undo} disabled={!undoable.undo} title={undoable.undo ? `Undo ${undoable.undo} (Ctrl+Z)` : "Undo (Ctrl+Z)"}>
-              Undo
-            </button>
-            <button onClick={redo} disabled={!undoable.redo} title={undoable.redo ? `Redo ${undoable.redo} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}>
-              Redo
-            </button>
+            <Tip text={undoable.undo ? `Undo ${undoable.undo} (Ctrl+Z)` : "Undo (Ctrl+Z)"}>
+              <button onClick={undo} disabled={!undoable.undo}>
+                Undo
+              </button>
+            </Tip>
+            <Tip text={undoable.redo ? `Redo ${undoable.redo} (Ctrl+Shift+Z)` : "Redo (Ctrl+Shift+Z)"}>
+              <button onClick={redo} disabled={!undoable.redo}>
+                Redo
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
             {TOOLS.map((t) => (
               <button
@@ -1730,49 +1701,62 @@ export default function ModelViewer({
             <button onClick={resetOrientation} disabled={!selected}>
               Reset rotation
             </button>
-            <button onClick={autoOrient} disabled={!selected} title="Turn it the way it prints best: least overhang, most on the plate">
-              Auto orient <kbd>O</kbd>
-            </button>
+            <Tip text="Turn it the way it prints best: least overhang, most on the plate">
+              <button onClick={autoOrient} disabled={!selected}>
+                Auto orient <kbd>O</kbd>
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
             {PAINT_TOOLS.map((t) => (
-              <button
-                key={t.kind}
-                className={painting === t.kind ? "active" : ""}
-                disabled={!selected}
-                onClick={() => togglePaint(t.kind)}
-                title={`Paint ${t.label.toLowerCase()} on the selected model`}
-              >
-                {t.label} <kbd>{t.key}</kbd>
-              </button>
+              <Tip key={t.kind} text={`Paint ${t.label.toLowerCase()} on the selected model`}>
+                <button
+                  className={painting === t.kind ? "active" : ""}
+                  disabled={!selected}
+                  onClick={() => togglePaint(t.kind)}
+                >
+                  {t.label} <kbd>{t.key}</kbd>
+                </button>
+              </Tip>
             ))}
           </div>
           <div className="viewer-toolbar">
-            <button onClick={() => inputRef.current?.click()} title="Load more model files onto this plate">
-              {loading ? "Loading…" : "Add parts…"}
-            </button>
-            <button onClick={duplicate} disabled={!selected} title="Another copy of the selected parts, in free space">
-              Duplicate
-            </button>
-            <button onClick={fill} disabled={!selected} title="As many copies of the selected part as fit">
-              Fill plate
-            </button>
-            <button onClick={arrangeAll} title="Pack every part on this plate; what doesn't fit goes onto new plates">
-              Arrange <kbd>A</kbd>
-            </button>
-            <button
-              className={showOverhangs ? "active" : ""}
-              onClick={() => setShowOverhangs((v) => !v)}
-              title="Paint what hangs over nothing: amber where supports will hold it, red where it would print in the air"
-            >
-              Overhangs
-            </button>
+            <Tip text="Load more model files onto this plate">
+              <button onClick={() => inputRef.current?.click()}>
+                {loading ? "Loading…" : "Add parts…"}
+              </button>
+            </Tip>
+            <Tip text="Another copy of the selected parts, in free space">
+              <button onClick={duplicate} disabled={!selected}>
+                Duplicate
+              </button>
+            </Tip>
+            <Tip text="As many copies of the selected part as fit">
+              <button onClick={fill} disabled={!selected}>
+                Fill plate
+              </button>
+            </Tip>
+            <Tip text="Pack every part on this plate; what doesn't fit goes onto new plates">
+              <button onClick={arrangeAll}>
+                Arrange <kbd>A</kbd>
+              </button>
+            </Tip>
+            <Tip text="Highlight overhangs: amber where supports will hold them, red where they would print in mid-air">
+              <button
+                className={showOverhangs ? "active" : ""}
+                onClick={() => setShowOverhangs((v) => !v)}
+              >
+                Overhangs
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
-            <button onClick={remove} disabled={!selected} title="Remove the selected parts">
+            <button onClick={remove} disabled={!selected}>
               Delete <kbd>Del</kbd>
             </button>
-            <button onClick={clear} title="Remove every part from every plate">
-              Clear
-            </button>
+            <Tip text="Remove every part from every plate">
+              <button onClick={clear}>
+                Clear
+              </button>
+            </Tip>
           </div>
           <div className="viewer-toolbar plate-tabs" role="tablist" aria-label="Plates">
             {status.plates.map((facts, i) => (
@@ -1782,37 +1766,31 @@ export default function ModelViewer({
                 aria-selected={i === active}
                 className={`${i === active ? "active" : ""} ${plateProblem(facts, true) ? "plate-bad" : ""}`}
                 onClick={() => showPlate(i)}
-                title={`Plate ${i + 1}: ${facts.parts} ${facts.parts === 1 ? "part" : "parts"}${plateProblem(facts, true) ? ` · ${plateProblem(facts, facts.parts > 1)}` : ""}`}
+                aria-label={`Plate ${i + 1}: ${facts.parts} ${facts.parts === 1 ? "part" : "parts"}${plateProblem(facts, true) ? ` · ${plateProblem(facts, facts.parts > 1)}` : ""}`}
               >
                 Plate {i + 1}
                 {facts.parts > 0 ? <span className="plate-count">{facts.parts}</span> : <span className="plate-count">empty</span>}
               </button>
             ))}
-            <button onClick={addPlate} title="Another plate (sliced and sent with the others)">
-              + Plate
-            </button>
+            <Tip text="Another plate (sliced and sent with the others)">
+              <button onClick={addPlate}>
+                + Plate
+              </button>
+            </Tip>
             {selected && (plateCount > 1 || shown.length > 1) && (
-              <select
-                className="plate-move"
-                value=""
-                aria-label="Move the selected parts to another plate"
-                onChange={(e) => moveToPlate(Number(e.target.value))}
-              >
-                <option value="" disabled>
-                  Move to…
-                </option>
-                {status.plates.map((_, i) =>
-                  i === active ? null : (
-                    <option key={i} value={i}>
-                      Plate {i + 1}
-                    </option>
-                  ),
-                )}
-                <option value={plateCount}>A new plate</option>
-              </select>
+              <ActionMenu
+                dark
+                label="Move to…"
+                ariaLabel="Move to another plate"
+                onAction={(id) => moveToPlate(Number(id))}
+                options={[
+                  ...status.plates.map((_, i) => ({ id: String(i), label: `Plate ${i + 1}` })).filter((_, i) => i !== active),
+                  { id: String(plateCount), label: "A new plate" },
+                ]}
+              />
             )}
             {plateCount > 1 && (
-              <button onClick={deletePlate} title="Delete this plate and its parts">
+              <button onClick={deletePlate}>
                 Delete plate
               </button>
             )}
@@ -1820,7 +1798,8 @@ export default function ModelViewer({
           <div className="viewer-hint">
             {plateCount > 1 && `Plate ${active + 1} of ${plateCount} · `}
             {shown.length > 1 && `${shown.length} parts · `}
-            {shown.length === 0 ? "This plate is empty: add parts, or move a part here" : TOOL_HINTS[tool]}
+            {/* While painting, the paint panel says how. */}
+            {shown.length === 0 ? "This plate is empty: add parts, or move a part here" : !painting && TOOL_HINTS[tool]}
           </div>
           {error && <div className="viewer-hint viewer-hint-error">{error}</div>}
           {problemHere ? (
@@ -1829,9 +1808,11 @@ export default function ModelViewer({
               {(() => {
                 const big = shown.find((p) => tooBig(p));
                 return big ? (
-                  <button onClick={() => cutToFit(big)} title="Cut it into as few pieces as fit, with plugs to join them">
-                    Cut to fit
-                  </button>
+                  <Tip text="Cut it into as few pieces as fit, with plugs to join them">
+                    <button onClick={() => cutToFit(big)}>
+                      Cut to fit
+                    </button>
+                  </Tip>
                 ) : null;
               })()}
               {shown.length > 1 ? (
@@ -1900,8 +1881,8 @@ export default function ModelViewer({
               <>
                 <div className="placement-row">
                   <span className="placement-label">Position</span>
-                  <NumberField label="X" value={mid.x + shape.center.x} digits={2} onCommit={(v) => setGroupPosition(0, v)} />
-                  <NumberField label="Y" value={mid.y + shape.center.y} digits={2} onCommit={(v) => setGroupPosition(1, v)} />
+                  <NumberBox axis="X" label="Position X (mm)" value={mid.x + shape.center.x} onCommit={(v) => setGroupPosition(0, v)} />
+                  <NumberBox axis="Y" label="Position Y (mm)" value={mid.y + shape.center.y} onCommit={(v) => setGroupPosition(1, v)} />
                   <span className="placement-unit">mm</span>
                 </div>
                 <div className="placement-row">
@@ -1913,13 +1894,17 @@ export default function ModelViewer({
               </>
             );
           })()}
-          <div className="placement-row">
-            <button className="btn-sm" onClick={duplicate} title="Another copy of each, in free space">
-              Duplicate
-            </button>
-            <button className="btn-sm" onClick={mergeSelected} title="Make them one model, its parts where they are">
-              Merge into one model
-            </button>
+          <div className="placement-row placement-foot">
+            <Tip text="Another copy of each, in free space">
+              <button className="btn-sm" onClick={duplicate}>
+                Duplicate
+              </button>
+            </Tip>
+            <Tip text="Make them one model, its parts where they are">
+              <button className="btn-sm" onClick={mergeSelected}>
+                Merge into one model
+              </button>
+            </Tip>
             <button className="btn-sm btn-danger" onClick={remove}>
               Delete
             </button>
@@ -1937,16 +1922,17 @@ export default function ModelViewer({
           )}
           <div className="placement-row">
             <span className="placement-label">Position</span>
-            <NumberField label="X" value={selected.center.x + shape.center.x} digits={2} onCommit={(v) => setPosition(0, v)} />
-            <NumberField label="Y" value={selected.center.y + shape.center.y} digits={2} onCommit={(v) => setPosition(1, v)} />
+            <NumberBox axis="X" label="Position X (mm)" value={selected.center.x + shape.center.x} onCommit={(v) => setPosition(0, v)} />
+            <NumberBox axis="Y" label="Position Y (mm)" value={selected.center.y + shape.center.y} onCommit={(v) => setPosition(1, v)} />
             <span className="placement-unit">mm</span>
           </div>
           <div className="placement-row">
             <span className="placement-label">Rotation</span>
             {(["x", "y", "z"] as const).map((a) => (
-              <NumberField
+              <NumberBox
                 key={a}
-                label={a.toUpperCase()}
+                axis={a.toUpperCase()}
+                label={`Rotation ${a.toUpperCase()} (°)`}
                 value={THREE.MathUtils.radToDeg(euler[a])}
                 digits={1}
                 onCommit={(v) => setEuler(a, v)}
@@ -1957,31 +1943,40 @@ export default function ModelViewer({
           <div className="placement-row">
             <span className="placement-label">Scale</span>
             {([0, 1, 2] as const).map((a) => (
-              <NumberField
+              <NumberBox
                 key={a}
-                label={"XYZ"[a]}
+                axis={"XYZ"[a]}
+                label={`Scale ${"XYZ"[a]} (%)`}
                 value={Math.abs(selected.scale.getComponent(a)) * 100}
                 digits={1}
+                min={0}
                 onCommit={(v) => setScale(a, v / 100)}
               />
             ))}
             <span className="placement-unit">%</span>
-            <label className="placement-check" title="Scale every axis together">
-              <input type="checkbox" checked={uniformScale} onChange={(e) => setUniformScale(e.target.checked)} />
+            <CheckField selected={uniformScale} onChange={setUniformScale}>
               Uniform
-            </label>
+            </CheckField>
           </div>
           <div className="placement-row">
             <span className="placement-label">Size</span>
             {([0, 1, 2] as const).map((a) => (
-              <NumberField key={a} label={"XYZ"[a]} value={sizeMm.getComponent(a)} digits={1} onCommit={(v) => setSize(a, v)} />
+              <NumberBox
+                key={a}
+                axis={"XYZ"[a]}
+                label={`Size ${"XYZ"[a]} (mm)`}
+                value={sizeMm.getComponent(a)}
+                digits={1}
+                min={0}
+                onCommit={(v) => setSize(a, v)}
+              />
             ))}
             <span className="placement-unit">mm</span>
           </div>
-          <div className="placement-row">
+          <div className="placement-row placement-foot">
             <span className="placement-label">Mirror</span>
             {([0, 1, 2] as const).map((a) => (
-              <button key={a} className="btn-sm" onClick={() => mirror(a)} title={`Mirror along ${"XYZ"[a]}`}>
+              <button key={a} className="btn-sm" onClick={() => mirror(a)} aria-label={`Mirror along ${"XYZ"[a]}`}>
                 {"XYZ"[a]}
               </button>
             ))}
@@ -1989,8 +1984,7 @@ export default function ModelViewer({
         </div>
       )}
 
-      {objectPanelTarget && createPortal(<ObjectPanel
-        settingDefaults={objectSettingDefaults ?? {}}
+      <ObjectPanel
         models={modelsOnPlates}
         selected={selected?.shape ?? null}
         volumeId={volumeId}
@@ -2001,7 +1995,7 @@ export default function ModelViewer({
         onEdit={editShape}
         onSplit={splitModel}
         onMerge={mergeModels}
-      />, objectPanelTarget)}
+      />
 
       <Canvas
         camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 1, far: 5000 }}

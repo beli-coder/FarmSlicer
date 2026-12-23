@@ -21,7 +21,10 @@ pub use folders::Folder;
 mod shares;
 pub use shares::Share;
 mod sessions;
+mod layers;
 pub use sessions::SessionInfo;
+mod specialty;
+pub use specialty::TraySpecialty;
 pub use access::{AccessRule, Certification, PrintHold, Principal};
 pub use audit::{AuditFilter, NewAudit};
 pub use feedback::{ErrorOccurrence, Feedback, FeedbackFilter, NewFeedback, Recorded};
@@ -127,6 +130,9 @@ pub struct Job {
     /// the user's browser.
     pub model_count: i64,
     pub local_models: i64,
+    /// The job this one was sliced again from for another printer: the
+    /// first of their family (`Db::job_family`).
+    pub retargeted_from: Option<String>,
 }
 
 /// One of a job's source models (table `job_models`).
@@ -166,6 +172,9 @@ pub struct PrintRecord {
     pub name: String,
     /// JSON: the `ams_mapping` sent (tray slot per project filament, -1 unused).
     pub ams_mapping: Option<String>,
+    /// JSON: each filament's spool colour when it was sent (`#RRGGBB`, null
+    /// = not known), index = filament id - 1: what the preview draws.
+    pub filament_colors: Option<String>,
     /// JSON: the print options (src/printing.rs `PrintOptions`).
     pub options: Option<String>,
     /// Why it needs approval (pending_approval), and who decided.
@@ -173,6 +182,9 @@ pub struct PrintRecord {
     pub decided_by: Option<String>,
     /// Its G-code needs review (src/gcode/): only an admin may approve it.
     pub safety_review: bool,
+    /// Caller explicitly opted into using specialty spool(s) named in `ams_mapping`.
+    #[serde(default)]
+    pub allow_specialty: bool,
     /// pending_approval | uploading | starting | printing | paused | finished
     /// | failed | cancelled | rejected
     pub status: String,
@@ -180,6 +192,11 @@ pub struct PrintRecord {
     pub progress: i64,
     pub error: Option<String>,
     pub created_at: String,
+    /// When its file was on the printer: what the printer's own clock is
+    /// measured against (src/bambu/videos.rs). None on prints from before
+    /// this was noted.
+    #[serde(default)]
+    pub uploaded_at: Option<String>,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub updated_at: String,
@@ -593,7 +610,7 @@ impl Db {
             CREATE INDEX IF NOT EXISTS prints_printer ON prints(printer_id, status);
             CREATE INDEX IF NOT EXISTS prints_job ON prints(job_id);"
         ).expect("failed to create prints table");
-        for col in &["options", "approval_reason", "decided_by"] {
+        for col in &["options", "approval_reason", "decided_by", "filament_colors", "uploaded_at"] {
             if conn.prepare(&format!("SELECT {col} FROM prints LIMIT 0")).is_err() {
                 conn.execute_batch(&format!("ALTER TABLE prints ADD COLUMN {col} TEXT;")).ok();
             }
@@ -611,10 +628,12 @@ impl Db {
         roles::migrate(&conn);
         audit::migrate(&conn);
         access::migrate(&conn);
+        layers::migrate(&conn);
         labels::migrate(&conn);
         folders::migrate(&conn);
         shares::migrate(&conn);
         sessions::migrate(&conn);
+        specialty::migrate(&conn);
         // Custom G-code that failed its check or a print (src/incidents.rs).
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS gcode_incidents (
@@ -709,6 +728,15 @@ impl Db {
             if conn.prepare(&format!("SELECT {col} FROM jobs LIMIT 0")).is_err() {
                 conn.execute_batch(&format!("ALTER TABLE jobs ADD COLUMN {col} TEXT;")).ok();
             }
+        }
+        // The job this one was sliced again from for another printer (the
+        // first of the family: every re-target of it points there).
+        if conn.prepare("SELECT retargeted_from FROM jobs LIMIT 0").is_err() {
+            conn.execute_batch(
+                "ALTER TABLE jobs ADD COLUMN retargeted_from TEXT REFERENCES jobs(id) ON DELETE SET NULL;
+                 CREATE INDEX IF NOT EXISTS jobs_retargeted_from ON jobs(retargeted_from);",
+            )
+            .expect("failed to add jobs.retargeted_from");
         }
 
         Db { conn: Mutex::new(conn) }
@@ -1336,7 +1364,8 @@ impl Db {
                 j.package_path, j.package_json, j.placement_json,
                 j.inputs_json, j.proposed_json, j.plate_json, j.nozzle_plan_json,
                 (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id),
-                (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id AND m.path = '')
+                (SELECT COUNT(*) FROM job_models m WHERE m.job_id = j.id AND m.path = ''),
+                j.retargeted_from
          FROM jobs j
          LEFT JOIN printers p ON j.printer_id = p.id
          LEFT JOIN users u ON j.user_id = u.id
@@ -1377,6 +1406,7 @@ impl Db {
             nozzle_plan_json: row.get(30)?,
             model_count: row.get(31)?,
             local_models: row.get(32)?,
+            retargeted_from: row.get(33)?,
         })
     }
 
@@ -1445,6 +1475,28 @@ impl Db {
             params![id, bytes],
         )
         .ok();
+    }
+
+    /// A job and the others sliced from the same one for other printers,
+    /// oldest first (`root` = the first of them).
+    pub fn job_family(&self, root: &str) -> Vec<Job> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(&format!(
+                "{} WHERE j.id = ?1 OR j.retargeted_from = ?1 ORDER BY j.created_at, j.rowid",
+                Self::JOB_SELECT
+            ))
+            .unwrap();
+        stmt.query_map(params![root], Self::job_from_row)
+            .unwrap()
+            .filter_map(|r| r.ok())
+            .collect()
+    }
+
+    pub fn set_job_retargeted_from(&self, id: &str, root: &str) {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("UPDATE jobs SET retargeted_from = ?2 WHERE id = ?1", params![id, root])
+            .unwrap();
     }
 
     pub fn get_job(&self, id: &str) -> Option<Job> {
@@ -1568,6 +1620,15 @@ impl Db {
         files.extend(gcode_path);
         files.extend(package_path);
         tx.execute("DELETE FROM slices WHERE job_id = ?1", params![id]).ok()?;
+        // The first of a re-target family goes: the next oldest leads it.
+        tx.execute(
+            "UPDATE jobs SET retargeted_from = (SELECT id FROM jobs WHERE retargeted_from = ?1
+                                                 ORDER BY created_at, rowid LIMIT 1)
+             WHERE retargeted_from = ?1",
+            params![id],
+        )
+        .ok()?;
+        tx.execute("UPDATE jobs SET retargeted_from = NULL WHERE retargeted_from = id", []).ok()?;
         tx.execute("DELETE FROM jobs WHERE id = ?1", params![id]).ok()?;
         tx.commit().ok()?;
         files.retain(|f| !f.is_empty());
@@ -1798,7 +1859,8 @@ impl Db {
                 p.group_id, p.file_name, p.name, p.ams_mapping, p.status, p.progress, p.error,
                 p.created_at, p.started_at, p.finished_at, p.updated_at,
                 p.options, p.approval_reason, p.decided_by, p.safety_review,
-                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note
+                p.outcome, p.outcome_by, p.outcome_at, p.outcome_note, p.allow_specialty,
+                p.filament_colors, p.uploaded_at
          FROM prints p LEFT JOIN users u ON p.user_id = u.id";
 
     fn print_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<PrintRecord> {
@@ -1829,6 +1891,9 @@ impl Db {
             outcome_by: row.get(23)?,
             outcome_at: row.get(24)?,
             outcome_note: row.get(25)?,
+            allow_specialty: row.get::<_, i64>(26)? != 0,
+            filament_colors: row.get(27)?,
+            uploaded_at: row.get(28)?,
         })
     }
 
@@ -1851,14 +1916,15 @@ impl Db {
         approval_reason: Option<&str>,
         safety_review: bool,
         decided_by: Option<&str>,
+        allow_specialty: bool,
     ) -> PrintRecord {
         let status = if approval_reason.is_some() && decided_by.is_none() { "pending_approval" } else { "uploading" };
         {
             let conn = self.conn.lock().unwrap();
             conn.execute(
-                "INSERT INTO prints (id, job_id, plate, printer_id, printer_name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-                params![id, job_id, plate, printer.id, printer.name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by],
+                "INSERT INTO prints (id, job_id, plate, printer_id, printer_name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by, allow_specialty)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![id, job_id, plate, printer.id, printer.name, user_id, group_id, file_name, name, ams_mapping, options, approval_reason, status, safety_review, decided_by, i64::from(allow_specialty)],
             )
             .unwrap();
         }
@@ -1923,6 +1989,20 @@ impl Db {
             .unwrap()
             .filter_map(|r| r.ok())
             .collect()
+    }
+
+    /// The spools a print goes out with (`PrintRecord::filament_colors`).
+    pub fn set_print_filament_colors(&self, id: &str, colors: &str) {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("UPDATE prints SET filament_colors = ?2 WHERE id = ?1", params![id, colors]).unwrap();
+    }
+
+    /// Its file has just finished uploading.
+    pub fn print_uploaded(&self, id: &str) {
+        let conn = self.conn.lock().unwrap();
+        if let Err(e) = conn.execute("UPDATE prints SET uploaded_at = datetime('now') WHERE id = ?1", [id]) {
+            eprintln!("Print {id}: can't record when it was uploaded: {e}");
+        }
     }
 
     /// Move an active print to `status`; final statuses are never left.

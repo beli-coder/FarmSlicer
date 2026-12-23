@@ -16,7 +16,7 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import Bed from "../viewer/Bed";
 import { DEFAULT_BED, sceneBed, type Bed as BedShape, type SceneBed } from "../viewer/part";
-import { toolColors } from "./colors";
+import { toolColors, type FilamentColors } from "./colors";
 import { STEP_NAMES, exportLayer, messagePlate, type LiveSlice } from "./liveSlice";
 import { Toolpaths, type ViewRange } from "./scene";
 import type { CameraPose, ParsedGcode } from "./types";
@@ -51,7 +51,7 @@ export interface LiveSlicePreviewProps {
   message: string | null;
   /** "Waiting for the slicer…" etc. */
   title: string;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   className?: string;
   /** The camera's pose, whenever it moves (for the preview that takes over). */
   onCamera?: (pose: CameraPose) => void;
@@ -74,10 +74,12 @@ export default function LiveSlicePreview({ live: latest, bed, percent, message, 
         <Canvas frameloop="demand" camera={{ position: [0, -330, 260], up: [0, 0, 1], fov: 45, near: 0.5, far: 5000 }} dpr={[1, 2]}>
           <LiveScene parsed={parsed} bed={shape} exporting={exporting} filamentColors={filamentColors} onCamera={onCamera} />
         </Canvas>
-        <div className="gp-readout">
-          <strong>{title}</strong>
-          {plates.length > 1 && <span>Plate {plate}</span>}
-          {parsed && <span>{parsed.layers.count} layers</span>}
+        <div className="gp-top">
+          <div className="gp-readout">
+            <strong>{title}</strong>
+            {plates.length > 1 && <span>Plate {plate}</span>}
+            {parsed && <span>{parsed.layers.count} layers</span>}
+          </div>
         </div>
       </div>
       <aside className="gp-side">
@@ -129,7 +131,7 @@ function LiveScene({
   parsed: ParsedGcode | null;
   bed: SceneBed;
   exporting: number | null;
-  filamentColors?: string[];
+  filamentColors?: FilamentColors;
   onCamera?: (pose: CameraPose) => void;
 }) {
   const invalidate = useThree((s) => s.invalidate);

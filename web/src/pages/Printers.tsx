@@ -3,8 +3,10 @@ import { useLabelFilter } from "../labels";
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../auth";
 import { localDateTime, useJson } from "../api";
+import { CAMERA_PREVIEWS_KEY, readBoolPref, writeBoolPref } from "../camera";
 import PrinterCard from "../components/PrinterCard";
 import Icon from "../components/Icon";
+import { Tip } from "../components/Tip";
 import PageHeader, { EmptyState, Skeleton } from "../components/PageHeader";
 import {
   BED_TYPES,
@@ -16,6 +18,8 @@ import {
   type PrinterStatus,
   type Protocol,
 } from "../printers";
+import { ComboField, InputField } from "../components/FormFields";
+import { Choice, SelectField } from "../components/Choice";
 
 interface MachineModel {
   name: string;
@@ -137,7 +141,9 @@ export default function PrintersPage() {
   );
   const [show, setShow] = useState<SummaryKey>("all");
   const [labelFilter, setLabelFilter] = useState<string[]>([]);
+  const [previews, setPreviews] = useState(() => readBoolPref(CAMERA_PREVIEWS_KEY, true));
   const labelled = useLabelFilter("printer", labelFilter);
+  const hasCameraPrinter = printers.some((p) => p.capabilities?.camera && p.configured);
   const [discovered, setDiscovered] = useState<DiscoveredPrinter[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
@@ -324,25 +330,43 @@ export default function PrintersPage() {
       >
         {printers.length > 0 ? "Every printer in the farm, live." : "The farm's printers, live, once they're added."}
       </PageHeader>
-      {printers.length > 1 && (
+      {(printers.length > 1 || hasCameraPrinter) && (
         <div className="farm-summary" role="toolbar" aria-label="Show printers">
-          {SUMMARY.map(({ key, label }) => {
-            const n = key === "all" ? printers.length : printers.filter((p) => toneGroup(statuses[p.id]) === key).length;
-            if (key !== "all" && n === 0) return null;
-            return (
-              <button
-                key={key}
-                className={`summary-chip tone-${key}${show === key ? " active" : ""}`}
-                aria-pressed={show === key}
-                onClick={() => setShow(show === key && key !== "all" ? "all" : key)}
-              >
-                {key !== "all" && <span className={`status-dot status-${key === "attention" ? "error" : key}`} />}
-                <span className="summary-count">{n}</span>
-                {label}
-              </button>
-            );
-          })}
-          <LabelFilter value={labelFilter} onChange={setLabelFilter} />
+          {printers.length > 1 &&
+            SUMMARY.map(({ key, label }) => {
+              const n = key === "all" ? printers.length : printers.filter((p) => toneGroup(statuses[p.id]) === key).length;
+              if (key !== "all" && n === 0) return null;
+              return (
+                <button
+                  key={key}
+                  className={`summary-chip tone-${key}${show === key ? " active" : ""}`}
+                  aria-pressed={show === key}
+                  onClick={() => setShow(show === key && key !== "all" ? "all" : key)}
+                >
+                  {key !== "all" && <span className={`status-dot status-${key === "attention" ? "error" : key}`} />}
+                  <span className="summary-count">{n}</span>
+                  {label}
+                </button>
+              );
+            })}
+          {printers.length > 1 && <LabelFilter value={labelFilter} onChange={setLabelFilter} />}
+          {hasCameraPrinter && (
+            <button
+              type="button"
+              className={`summary-chip summary-chip-toggle${previews ? " active" : ""}`}
+              aria-pressed={previews}
+              onClick={() => {
+                setPreviews((prev) => {
+                  const next = !prev;
+                  writeBoolPref(CAMERA_PREVIEWS_KEY, next);
+                  return next;
+                });
+              }}
+            >
+              <Icon name={previews ? "camera" : "eyeOff"} size={14} />
+              {previews ? "Previews on" : "Previews off"}
+            </button>
+          )}
         </div>
       )}
 
@@ -350,138 +374,86 @@ export default function PrintersPage() {
         <div className="card" style={{ marginBottom: "1.5rem", maxWidth: 480 }}>
           <div className="printer-form">
             <h3>{draft.id ? `Edit ${draft.name}` : "Add a printer"}</h3>
-            <label>
-              Name
-              <input
-                type="text"
-                value={draft.name}
-                onChange={(e) => set({ name: e.target.value })}
-                placeholder="X1C #1"
-              />
-            </label>
+            <InputField label="Name" value={draft.name} onChange={(v) => set({ name: v })} placeholder="X1C #1" />
 
-            <label>
-              Manufacturer
-              <input
-                type="text"
-                list="vendor-list"
-                value={draft.vendor}
-                onChange={(e) => handleVendorChange(e.target.value)}
-                placeholder="Type to search..."
-              />
-              <datalist id="vendor-list">
-                {vendors.map((v) => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
-            </label>
+            <ComboField
+              label="Manufacturer"
+              value={draft.vendor}
+              onChange={handleVendorChange}
+              options={vendors}
+              placeholder="Type to search…"
+            />
 
             {vendorModels.length > 0 && (
-              <label>
-                Printer Model
-                <select value={draft.model} onChange={(e) => handleModelChange(e.target.value)}>
-                  <option value="">Select model...</option>
-                  {vendorModels.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectField
+                label="Printer Model"
+                value={draft.model}
+                onChange={handleModelChange}
+                placeholder="Choose…"
+                options={vendorModels.map((m) => ({ id: m.name, label: m.name }))}
+              />
             )}
 
             {nozzleOptions.length > 0 && (
-              <label>
-                Nozzle Size
-                <select value={draft.nozzle} onChange={(e) => set({ nozzle: e.target.value })}>
-                  {nozzleOptions.map((n) => (
-                    <option key={n} value={n}>
-                      {n}mm
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Choice
+                label="Nozzle Size"
+                value={draft.nozzle}
+                onChange={(v) => set({ nozzle: v })}
+                options={nozzleOptions.map((n) => ({ id: n, label: `${n}mm` }))}
+              />
             )}
 
-            <label>
-              Protocol
-              <select value={draft.protocol} onChange={(e) => set({ protocol: e.target.value })}>
-                {!draft.protocol && <option value="">Select protocol...</option>}
-                {protocolChoices.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-                {draft.protocol && !protocol && (
-                  <option value={draft.protocol}>{draft.protocol} (not supported)</option>
-                )}
-              </select>
-              <span className="hint">How FarmSlicer talks to the printer.</span>
-            </label>
+            <SelectField
+              label="Protocol"
+              placeholder="Choose…"
+              value={draft.protocol}
+              onChange={(v) => set({ protocol: v })}
+              options={[
+                                ...protocolChoices.map((p) => ({ id: p.id, label: p.label })),
+                ...(draft.protocol && !protocol ? [{ id: draft.protocol, label: `${draft.protocol} (not supported)` }] : []),
+              ]}
+              hint="How FarmSlicer talks to the printer."
+            />
 
-            <label>
-              Build plate
-              <select value={draft.plateType} onChange={(e) => set({ plateType: e.target.value })}>
-                <option value="">Not set</option>
-                {BED_TYPES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <span className="hint">What's on the printer now; slicing defaults to it, sending checks it.</span>
-            </label>
+            <SelectField
+              label="Build plate"
+              value={draft.plateType}
+              onChange={(v) => set({ plateType: v })}
+              options={[{ id: "", label: "Not set" }, ...BED_TYPES.map(([value, label]) => ({ id: value, label }))]}
+              hint="What's on the printer now; slicing defaults to it, sending checks it."
+            />
 
             {(() => {
               const m = models.find((x) => x.name === draft.model);
               return m && m.vendor === "BBL" && m.nozzles === 2 ? (
-                <label>
-                  Nozzle priority
-                  <select
-                    value={draft.nozzlePriority || "support-right"}
-                    onChange={(e) => set({ nozzlePriority: e.target.value })}
-                  >
-                    {NOZZLE_PRIORITIES.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="hint">
-                    Slicing puts a filament loaded on only one side's AMS on that side's nozzle first; this decides
-                    the rest.
-                  </span>
-                </label>
+                <SelectField
+                  label="Nozzle priority"
+                  value={draft.nozzlePriority || "support-right"}
+                  onChange={(v) => set({ nozzlePriority: v })}
+                  options={NOZZLE_PRIORITIES.map(([value, label]) => ({ id: value, label }))}
+                  hint="Slicing puts a filament loaded on only one side's AMS on that side's nozzle first; this decides the rest."
+                />
               ) : null;
             })()}
 
-            <label>
-              Area
-              <input
-                type="text"
-                list="area-list"
-                value={draft.area}
-                onChange={(e) => set({ area: e.target.value })}
-                placeholder="e.g. Bay 1 (optional)"
-              />
-              <datalist id="area-list">
-                {areas.filter(Boolean).map((a) => (
-                  <option key={a} value={a} />
-                ))}
-              </datalist>
-            </label>
+            <ComboField
+              label="Area"
+              value={draft.area}
+              onChange={(v) => set({ area: v })}
+              options={areas.filter(Boolean)}
+              placeholder="e.g. Bay 1 (optional)"
+            />
 
             {protocol?.connection.fields.map((f) => (
-              <label key={f.key}>
-                {f.required ? f.label : `${f.label} (optional)`}
-                <input
-                  type={f.secret ? "password" : "text"}
-                  autoComplete="off"
-                  value={fieldValue(f.key) ?? ""}
-                  onChange={(e) => setField(f.key, e.target.value)}
-                  placeholder={f.secret && draft.accessCodeSet ? "Set (leave empty to keep it)" : f.placeholder}
-                />
-              </label>
+              <InputField
+                key={f.key}
+                label={f.required ? f.label : `${f.label} (optional)`}
+                value={fieldValue(f.key) ?? ""}
+                onChange={(v) => setField(f.key, v)}
+                type={f.secret ? "password" : "text"}
+                placeholder={f.secret && draft.accessCodeSet ? "Set (leave empty to keep it)" : f.placeholder}
+                autoComplete="off"
+              />
             ))}
             {protocol && <p className="hint">{protocol.connection.hint}</p>}
 
@@ -603,15 +575,28 @@ export default function PrintersPage() {
                     print={activePrints[printer.id]}
                     managesPrinters={managesPrinters}
                     openReports={openReports(printer.id)}
+                    showPreview={previews}
                     actions={
                       managesPrinters && (
                         <>
-                          <button className="btn-sm btn-ghost btn-icon" onClick={() => startEdit(printer)} title={`Edit ${printer.name}`} aria-label={`Edit ${printer.name}`}>
-                            <Icon name="edit" />
-                          </button>
-                          <button className="btn-sm btn-ghost btn-icon btn-danger" onClick={() => handleDelete(printer)} title={`Remove ${printer.name}`} aria-label={`Remove ${printer.name}`}>
-                            <Icon name="trash" />
-                          </button>
+                          <Tip text="Edit">
+                            <button
+                              className="btn-sm btn-ghost btn-icon"
+                              onClick={() => startEdit(printer)}
+                              aria-label={`Edit ${printer.name}`}
+                            >
+                              <Icon name="edit" />
+                            </button>
+                          </Tip>
+                          <Tip text="Remove">
+                            <button
+                              className="btn-sm btn-ghost btn-icon btn-danger"
+                              onClick={() => handleDelete(printer)}
+                              aria-label={`Remove ${printer.name}`}
+                            >
+                              <Icon name="trash" />
+                            </button>
+                          </Tip>
                         </>
                       )
                     }

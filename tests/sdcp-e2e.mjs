@@ -134,23 +134,31 @@ r = await owner.post(`/api/printers/${id}/cooldown`, {});
 check(r.status === 200 && fake.status.TempTargetNozzle === 0, "cool down", json(r));
 
 // ---- camera ----------------------------------------------------------------------------
-const frames = await new Promise((resolve) => {
-  const ws = new WebSocket(`${BASE.replace("http", "ws")}/api/printers/${id}/camera`, { headers: { cookie: owner.cookie } });
+const watch = (query = "") => new Promise((resolve) => {
+  const ws = new WebSocket(`${BASE.replace("http", "ws")}/api/printers/${id}/camera${query}`, { headers: { cookie: owner.cookie } });
   ws.binaryType = "arraybuffer";
   let n = 0;
   let hello = null;
+  let rate = null;
   ws.onmessage = (e) => {
-    if (typeof e.data === "string") hello = JSON.parse(e.data);
-    else n++;
+    if (typeof e.data === "string") {
+      const m = JSON.parse(e.data);
+      if (m.type === "rate") rate = m.fps;
+      else hello = m;
+    } else n++;
   };
   ws.onerror = () => resolve({ hello, n, error: true });
   setTimeout(() => {
     ws.close();
-    resolve({ hello, n });
+    resolve({ hello, n, rate });
   }, 2500);
 });
+const frames = await watch();
 check(frames.hello?.kind === "jpeg" && frames.n >= 3, "the camera streams JPEG frames", JSON.stringify(frames));
 check(fake.received.some((c) => c.cmd === 386 && c.data?.Enable === 1), "after switching it on (Cmd 386)", "");
+const [live, preview, idle] = await Promise.all([watch(), watch("?mode=preview"), watch("?mode=preview&priority=idle")]);
+check(preview.hello?.mode === "preview" && preview.rate > idle.rate && idle.rate >= 0.1, "previews say their rate, idle printers' lower", JSON.stringify({ preview, idle }));
+check(preview.n >= 1 && preview.n < live.n && idle.n >= 1 && idle.n <= preview.n, "previews get a picture at once, and fewer than live", JSON.stringify({ live, preview, idle }));
 
 check(fake.crashes.length === 0, "nothing the printer wouldn't expect was ever sent", JSON.stringify(fake.crashes));
 const unexpected = fake.received.filter((c) => ![0, 1, 128, 129, 130, 131, 386, 403].includes(c.cmd));

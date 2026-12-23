@@ -8,8 +8,11 @@ import { ItemLabels, LabelFilter } from "../components/Labels";
 import { labelsOn, useLabelFilter, useLabels } from "../labels";
 import PageHeader, { EmptyState, Skeleton } from "../components/PageHeader";
 import { GcodeChip } from "../components/GcodeCheck";
+import { InfoTip, Tip } from "../components/Tip";
 import { formatCost, packageVerdict, type Prices } from "../printers";
 import { parseWarnings, sortWarnings } from "../slicerWarnings";
+import { SearchField } from "../components/FormFields";
+import { CheckField, SelectField } from "../components/Choice";
 
 interface Job {
   id: string;
@@ -228,27 +231,15 @@ export default function JobsPage() {
         actions={
           <>
             {chargeable.length > 0 && (
-              <select
-                className="select-sm"
+              <SelectField
+                label="Upload for"
+                className="inline-field select-sm"
                 value={uploadGroup}
-                onChange={(e) => setUploadGroup(e.target.value)}
-                aria-label="Group to charge the upload to"
-                title="Group to charge an upload to"
-              >
-                <option value="">Personal</option>
-                {chargeable.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.path}
-                  </option>
-                ))}
-              </select>
+                onChange={setUploadGroup}
+                options={[{ id: "", label: "Personal" }, ...chargeable.map((g) => ({ id: g.id, label: g.path }))]}
+              />
             )}
-            <button
-              className="btn-sm"
-              disabled={uploading}
-              onClick={() => fileInput.current?.click()}
-              title="A plate sliced elsewhere: a .gcode.3mf from Bambu Studio or OrcaSlicer for Bambu printers, a .gcode file for others. Its G-code is checked before it can be printed. You can also drop the file on this page."
-            >
+            <button className="btn-sm" disabled={uploading} onClick={() => fileInput.current?.click()}>
               <Icon name="upload" /> {uploading ? "Uploading…" : "Upload sliced file"}
             </button>
             <Link className="btn-primary btn-inline" to="/slice">
@@ -264,21 +255,17 @@ export default function JobsPage() {
           </>
         }
       >
-        Your jobs, and the jobs of groups whose library you can see. Plates sliced elsewhere can be uploaded (or
-        dropped here): .gcode.3mf for Bambu printers, .gcode for others.
+        Your jobs, and the jobs of groups whose library you can see. Upload plates sliced elsewhere, or drop them here:
+        .gcode.3mf for Bambu printers, .gcode for others. Their G-code is checked before printing.
       </PageHeader>
       {jobs.length > 0 && (
         <div className="list-toolbar">
-          <label className="search-field">
-            <Icon name="search" />
-            <input
-              type="search"
+          <SearchField
+              label="Find a job"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={setFilter}
               placeholder="Find a job, person or group…"
-              aria-label="Find a job"
             />
-          </label>
           <LabelFilter value={labelFilter} onChange={setLabelFilter} />
           <div className="segmented" role="group" aria-label="Status">
             {STATUS_FILTERS.map(([key, label]) => (
@@ -327,6 +314,7 @@ export default function JobsPage() {
         <SendDialog
           jobId={sending.id}
           jobName={sending.model_name}
+          preferPrinter={sending.printer_id}
           onClose={() => setSending(null)}
           onSent={() => {
             setSending(null);
@@ -383,28 +371,23 @@ export default function JobsPage() {
                 <tr key={job.id} className={selected.has(job.id) ? "selected" : undefined}>
                   <td className="cell-select">
                     {finished(job) && (
-                      <input
-                        type="checkbox"
-                        checked={selected.has(job.id)}
-                        onChange={(e) => toggle(job.id, e.target.checked)}
-                        aria-label={`Select ${job.model_name}`}
+                      <CheckField
+                        selected={selected.has(job.id)}
+                        onChange={(v) => toggle(job.id, v)}
+                        ariaLabel={`Select ${job.model_name}`}
                       />
                     )}
                   </td>
                   <td className="cell-title">
                     <div className="job-name">
                       {hasThumbnail(job) && (
-                        <Link to={`/jobs/${job.id}`} tabIndex={-1} aria-hidden title="Preview">
+                        <Link to={`/jobs/${job.id}`} tabIndex={-1} aria-hidden>
                           <img className="job-thumb" src={`/api/jobs/${job.id}/thumbnail`} alt="" loading="lazy" />
                         </Link>
                       )}
-                      <Link to={`/jobs/${job.id}`} title={job.package_json ? "Preview, details and warnings" : "Details"}>
-                        {job.model_name}
-                      </Link>
+                      <Link to={`/jobs/${job.id}`}>{job.model_name}</Link>
                       {finished(job) && !job.package_json && (
-                        <span className="unsliced-chip" title="There's no G-code for this job: nothing to preview or print">
-                          Not sliced
-                        </span>
+                        <span className="unsliced-chip">Not sliced</span>
                       )}
                       <ItemLabels kind="job" id={job.id} />
                     </div>
@@ -412,21 +395,16 @@ export default function JobsPage() {
                   <td data-label="By">{job.username ?? "—"}</td>
                   <td data-label="Group">
                     {job.user_id === user?.id ? (
-                      <select
+                      <SelectField
+                        ariaLabel="Move this job to one of your groups"
                         value={job.group_id ?? ""}
-                        onChange={(e) => moveJob(job.id, e.target.value)}
-                        aria-label="Move this job to one of your groups"
-                      >
-                        <option value="">Personal</option>
-                        {job.group_id && !chargeable.some((g) => g.id === job.group_id) && (
-                          <option value={job.group_id}>{job.group_name}</option>
-                        )}
-                        {chargeable.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.path}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => moveJob(job.id, v)}
+                        options={[
+                          { id: "", label: "Personal" },
+                          ...(job.group_id && !chargeable.some((g) => g.id === job.group_id) ? [{ id: job.group_id, label: job.group_name ?? "" }] : []),
+                          ...chargeable.map((g) => ({ id: g.id, label: g.path })),
+                        ]}
+                      />
                     ) : (
                       (job.group_name ?? "Personal")
                     )}
@@ -452,12 +430,12 @@ export default function JobsPage() {
                       {SOURCE_LABELS[job.source]?.[0] ?? job.source}
                     </span>
                     {job.local_models > 0 && (
-                      <span
-                        className="source-badge source-local"
-                        title="The model stayed in the browser that sliced it: only that browser can slice this job again."
+                      <InfoTip
+                        className="source-badge source-local info-tip-text"
+                        text="The model stayed in the browser that sliced it, so only that browser can slice this job again"
                       >
                         local
-                      </span>
+                      </InfoTip>
                     )}
                     {job.package_json && (
                       <div>
@@ -479,13 +457,14 @@ export default function JobsPage() {
                       </button>
                     )}
                     {canReslice(job) && finished(job) && (
-                      <button
-                        className={`btn-sm ${job.package_json ? "btn-ghost" : "btn-accent"}`}
-                        title="Open this job's models and settings on the Slice page, change what you like, and slice it as a new job"
-                        onClick={() => navigate(`/slice?from=${job.id}`)}
-                      >
-                        <Icon name="slice" /> {job.package_json ? "Re-slice" : "Slice"}
-                      </button>
+                      <Tip text="Opens this job's models and settings on the Slice page. Slicing there makes a new job.">
+                        <button
+                          className={`btn-sm ${job.package_json ? "btn-ghost" : "btn-accent"}`}
+                          onClick={() => navigate(`/slice?from=${job.id}`)}
+                        >
+                          <Icon name="slice" /> {job.package_json ? "Re-slice" : "Slice"}
+                        </button>
+                      </Tip>
                     )}
                     {(job.status === "queued" || job.status === "slicing") && (
                       <button
@@ -496,15 +475,16 @@ export default function JobsPage() {
                       </button>
                     )}
                     {finished(job) && (editsAll || job.user_id === user?.id) && (
-                      <button
-                        className="btn-sm btn-ghost btn-icon btn-danger"
-                        disabled={deleting}
-                        onClick={() => deleteJobs([job.id])}
-                        title={`Delete ${job.model_name}`}
-                        aria-label={`Delete ${job.model_name}`}
-                      >
-                        <Icon name="trash" />
-                      </button>
+                      <Tip text="Delete">
+                        <button
+                          className="btn-sm btn-ghost btn-icon btn-danger"
+                          disabled={deleting}
+                          onClick={() => deleteJobs([job.id])}
+                          aria-label={`Delete ${job.model_name}`}
+                        >
+                          <Icon name="trash" />
+                        </button>
+                      </Tip>
                     )}
                     {job.error && (
                       <details className="hint">

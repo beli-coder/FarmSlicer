@@ -10,7 +10,10 @@ import { apiJson } from "../auth";
 import { errorText, localDate, localDateTime, useJson } from "../api";
 import ProgressBar from "../components/ProgressBar";
 import { EmptyState } from "../components/PageHeader";
+import { Tip } from "../components/Tip";
 import { STATUS_LABELS, overdue, progressText, type Item, type ProjectDetail, type ProjectStatus } from "../projects";
+import { DateField, InputField, NumberInput } from "../components/FormFields";
+import { NumberBox } from "../components/Fields";
 
 /** What people can move a project to from each status. */
 const NEXT: Record<ProjectStatus, [ProjectStatus, string][]> = {
@@ -142,20 +145,21 @@ export default function ProjectPage() {
       <div className="page-header">
         <h3>Parts</h3>
         {p.can_edit && p.items.some((i) => i.missing > 0) && (
-          <button
-            className="btn-sm"
-            title="FarmSlicer packs every missing copy onto as few plates as fit (the slicer's own arrange), slices them and queues them"
-            onClick={() =>
-              act(async () => {
-                const r = await apiJson<{ jobs: { plates: number; copies: number }[]; skipped: string[] }>(`/api/projects/${p.id}/autoplate`, "POST", {});
-                const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
-                const copies = r.jobs.reduce((n, j) => n + j.copies, 0);
-                setNotice(`${copies} cop${copies === 1 ? "y" : "ies"} on ${plates} new plate${plates === 1 ? "" : "s"}, slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
-              })
-            }
-          >
-            Plate the missing parts
-          </button>
+          <Tip text="Packs all missing copies onto as few plates as possible, then slices and queues them">
+            <button
+              className="btn-sm"
+              onClick={() =>
+                act(async () => {
+                  const r = await apiJson<{ jobs: { plates: number; copies: number }[]; skipped: string[] }>(`/api/projects/${p.id}/autoplate`, "POST", {});
+                  const plates = r.jobs.reduce((n, j) => n + j.plates, 0);
+                  const copies = r.jobs.reduce((n, j) => n + j.copies, 0);
+                  setNotice(`${copies} cop${copies === 1 ? "y" : "ies"} on ${plates} new plate${plates === 1 ? "" : "s"}, slicing and queued.${r.skipped.length ? ` Not plated: ${r.skipped.join("; ")}` : ""}`);
+                })
+              }
+            >
+              Plate missing parts
+            </button>
+          </Tip>
         )}
       </div>
       {notice && <p className="job-alert">{notice}</p>}
@@ -217,12 +221,12 @@ export default function ProjectPage() {
               return (
                 <li key={n}>
                   {j.sendable && (
-                    <Link to={previewPath(j.job_id, n)} tabIndex={-1} aria-hidden title="Preview">
+                    <Link to={previewPath(j.job_id, n)} tabIndex={-1} aria-hidden>
                       <img className="job-thumb" src={`/api/jobs/${j.job_id}/thumbnail?plate=${n}`} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
                     </Link>
                   )}
                   <div className="project-plate-text">
-                    <strong>{j.visible && j.sendable ? <Link to={previewPath(j.job_id, n)} title="Preview this plate">Plate {n}</Link> : `Plate ${n}`}</strong>:{" "}
+                    <strong>{j.visible && j.sendable ? <Link to={previewPath(j.job_id, n)} aria-label={`Plate ${n} of ${j.name}`}>Plate {n}</Link> : `Plate ${n}`}</strong>:{" "}
                     {parts.map((x) => `${x.copies}× ${p.items.find((i) => i.id === x.item_id)?.name ?? x.name}`).join(", ")}
                     <div className="hint">
                       {prints.length === 0
@@ -248,7 +252,6 @@ export default function ProjectPage() {
 }
 
 function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail; item: Item; onChange: () => void; onError: (e: string) => void }) {
-  const [quantity, setQuantity] = useState(item.quantity);
   const save = async (q: number) => {
     try {
       await apiJson(`/api/projects/${project.id}/items/${item.id}`, "PATCH", { quantity: q });
@@ -299,14 +302,13 @@ function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail;
       </td>
       <td data-label="Wanted">
         {project.can_edit ? (
-          <input
-            type="number"
+          <NumberBox
             className="item-quantity"
+            label={`${item.name}: how many`}
+            value={item.quantity}
+            onCommit={(n) => n !== item.quantity && void save(n)}
             min={1}
-            value={quantity}
-            aria-label={`${item.name}: how many`}
-            onChange={(e) => setQuantity(Math.max(1, Math.round(Number(e.target.value) || 1)))}
-            onBlur={() => quantity !== item.quantity && save(quantity)}
+            whole
           />
         ) : (
           item.quantity
@@ -321,9 +323,11 @@ function ItemRow({ project, item, onChange, onError }: { project: ProjectDetail;
       </td>
       <td className="cell-actions">
         {project.can_edit && item.missing > 0 && project.jobs.some((j) => j.sendable && j.parts.some((x) => x.item_id === item.id)) && (
-          <button className="btn-sm" onClick={reprint} title="Queue a plate carrying this part as many times as the missing copies need">
-            Queue {item.missing} more
-          </button>
+          <Tip text="Queues this part's plate enough times to cover the missing copies">
+            <button className="btn-sm" onClick={reprint}>
+              Queue {item.missing} more
+            </button>
+          </Tip>
         )}
         {project.can_edit && item.missing > 0 && !project.jobs.some((j) => j.parts.some((x) => x.item_id === item.id)) && (
           <Link className="btn-sm" to={`/slice?project=${project.id}`}>
@@ -358,8 +362,21 @@ function AddItem({ projectId, onAdded }: { projectId: string; onAdded: () => voi
   };
   return (
     <form className="add-item" onSubmit={add}>
-      <input placeholder="A part not sliced yet…" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} aria-label="Part name" />
-      <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))} aria-label="How many" />
+      <InputField
+        ariaLabel="Part name"
+        value={name}
+        onChange={setName}
+        placeholder="A part not sliced yet…"
+        required
+        maxLength={200}
+      />
+      <NumberInput
+        ariaLabel="How many"
+        value={quantity}
+        onChange={(v) => v !== null && setQuantity(Math.max(1, v))}
+        min={1}
+        whole
+      />
       <button className="btn-sm" type="submit">
         Add part
       </button>
@@ -396,30 +413,29 @@ function EditProject({ project, onSaved, onDelete }: { project: ProjectDetail; o
   };
   return (
     <form className="printer-form project-form" onSubmit={save}>
-      <label>
-        Name
-        <input value={form.name} onChange={(e) => set("name", e.target.value)} required maxLength={200} />
-      </label>
-      <label>
-        Client reference
-        <input value={form.client_ref} onChange={(e) => set("client_ref", e.target.value)} maxLength={200} />
-      </label>
-      <label>
-        Order number
-        <input value={form.external_ref} onChange={(e) => set("external_ref", e.target.value)} maxLength={200} />
-      </label>
-      <label>
-        Due
-        <input type="date" value={form.due_at} onChange={(e) => set("due_at", e.target.value)} />
-      </label>
-      <label>
-        Priority
-        <input type="number" min={-100} max={100} value={form.priority} onChange={(e) => set("priority", Number(e.target.value))} />
-      </label>
-      <label>
-        Notes
-        <textarea rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-      </label>
+      <InputField label="Name" value={form.name} onChange={(v) => set("name", v)} required maxLength={200} />
+      <InputField
+        label="Client reference"
+        value={form.client_ref}
+        onChange={(v) => set("client_ref", v)}
+        maxLength={200}
+      />
+      <InputField
+        label="Order number"
+        value={form.external_ref}
+        onChange={(v) => set("external_ref", v)}
+        maxLength={200}
+      />
+      <DateField label="Due" value={form.due_at} onChange={(v) => set("due_at", v)} />
+      <NumberInput
+        label="Priority"
+        value={form.priority}
+        onChange={(v) => v !== null && set("priority", v)}
+        min={-100}
+        max={100}
+        whole
+      />
+      <InputField label="Notes" value={form.notes} onChange={(v) => set("notes", v)} rows={3} />
       {error && <p className="login-error">{error}</p>}
       <div className="modal-actions">
         <button type="button" className="btn-sm btn-danger" onClick={onDelete}>

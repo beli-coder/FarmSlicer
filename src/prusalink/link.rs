@@ -25,6 +25,9 @@ const IDLE_POLL: Duration = Duration::from_secs(5);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
 /// Polls are small; a printer that takes longer is busy or gone.
 const POLL_TIMEOUT: Duration = Duration::from_secs(8);
+/// How often `/api/v1/info` (the nozzle) is read again while idle: a
+/// nozzle is swapped with the printer idle and set on its screen.
+const INFO_REFRESH: Duration = Duration::from_secs(5 * 60);
 /// After a start, poll fast this long: the job shows only while it runs.
 const WATCH_AFTER_START: Duration = Duration::from_secs(120);
 
@@ -94,6 +97,8 @@ struct State {
     status: Value,
     job: Option<LastJob>,
     version: Value,
+    info: Value,
+    info_at: Option<tokio::time::Instant>,
 }
 
 impl State {
@@ -123,6 +128,7 @@ impl Shared {
                 updated_at: s.updated_at.clone(),
                 status: &s.status,
                 job: s.job.as_ref(),
+                info: &s.info,
             })
         };
         self.sink.publish(summary);
@@ -206,7 +212,7 @@ impl Handle {
     pub fn raw(&self) -> Option<Value> {
         let s = self.shared.state.lock().unwrap();
         (!s.status.is_null()).then(|| {
-            json!({"status": s.status, "version": s.version,
+            json!({"status": s.status, "version": s.version, "info": s.info,
                    "job": s.job.as_ref().map(|j| json!({"id": j.id, "file": j.file}))})
         })
     }
@@ -272,6 +278,25 @@ async fn poll(shared: &Shared, fresh: bool) -> Result<bool, String> {
     let state = status["printer"]["state"].as_str().unwrap_or("").to_string();
     let job_id = status["job"]["id"].as_i64();
 
+    // The printer's settings (the nozzle): on connecting, then now and then
+    // while idle. Without it the status still counts.
+    let info_due = fresh
+        || (matches!(state.as_str(), "IDLE" | "READY" | "FINISHED" | "STOPPED")
+            && shared.state.lock().unwrap().info_at.is_none_or(|t| t.elapsed() >= INFO_REFRESH));
+    let info = if info_due {
+        match call(c.request(reqwest::Method::GET, c.url("api/v1/info")).timeout(POLL_TIMEOUT)).await {
+            Ok(info) => Some(info),
+            Err(e) => {
+                if fresh {
+                    eprintln!("Printer {}: PrusaLink info: {e}", c.name);
+                }
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     // The job's file: when the job is new, and while the printer asks about
     // a file on its screen (the job id only moves on once it really starts).
     let known = shared.state.lock().unwrap().job.clone();
@@ -300,6 +325,12 @@ async fn poll(shared: &Shared, fresh: bool) -> Result<bool, String> {
         s.error = None;
         s.status = status;
         s.job = job;
+        if info_due {
+            s.info_at = Some(tokio::time::Instant::now());
+        }
+        if let Some(info) = info {
+            s.info = info;
+        }
         s.updated_at = Some(chrono::Utc::now().to_rfc3339());
     });
     Ok(active)

@@ -14,6 +14,8 @@ export interface Capabilities {
   /** What the printer takes: a sliced Bambu project or plain G-code. */
   package: "bambu3mf" | "gcode";
   outside_pictures: boolean;
+  /** It keeps videos of its prints to watch or download (src/videos.rs). */
+  recordings: boolean;
 }
 
 /** One connection setting on the printer form (src/printer/mod.rs `Field`). */
@@ -56,6 +58,10 @@ export interface Printer {
   area: string;
   /** Installed build plate (libslic3r `curr_bed_type` name); "" = unknown. */
   plate_type: string;
+  /** The printer reports its nozzle itself. */
+  nozzle_reported?: boolean;
+  /** The signed-in viewer may change its plate, nozzle (unless reported), and tray specialty marks. */
+  can_set_equipment?: boolean;
   /** Dual-nozzle printers: where supports and parts go (src/nozzles.rs); "" = the default. */
   nozzle_priority: string;
   /** How it takes the queue (src/dispatch.rs). */
@@ -140,6 +146,8 @@ export interface Tray {
   material: string | null;
   color: string | null;
   name: string | null;
+  /** The profiles' `filament_id` for it ("GFA00"), when the printer says (Bambu `tray_info_idx`). */
+  filament_id: string | null;
   /** Percent left, when the AMS knows (Bambu RFID spools). */
   remain: number | null;
   /** Grams left, when the AMS knows the spool's weight too. */
@@ -148,6 +156,12 @@ export interface Tray {
   nozzle_temp_max: number | null;
   /** Dual-nozzle printers: the nozzle it feeds (1 left, 2 right). */
   nozzle: number | null;
+  /** Specialty spool: never picked automatically; requires explicit opt-in. */
+  specialty?: boolean;
+  /** "auto" | "manual" | "override" (auto-detected, overridden to ordinary) | null. */
+  specialty_source?: "auto" | "manual" | "override" | null;
+  /** Why it is specialty (auto-detected kind or manual note). */
+  specialty_reason?: string | null;
 }
 
 export interface AmsUnit {
@@ -383,7 +397,7 @@ export interface Target {
   busy: string | null;
   /** Printer access for the caller (src/access.rs): deny = not theirs to use,
    *  approve = sending asks for approval. */
-  access?: { effect: AccessEffect; why: string | null };
+  access?: { effect: AccessEffect; why: string | null; note: string | null };
   ams_mapping: number[];
   problems: string[];
   status: PrinterStatus | null;
@@ -409,7 +423,11 @@ export interface PrintRecord {
   file_name: string;
   /** null when the caller can't see the job (only that the printer is busy). */
   name: string | null;
+  /** While it prints: its layer (1-based) and for how many seconds (only GET /api/prints/{id}). */
+  layer_age?: [number, number];
   ams_mapping: string | null;
+  /** JSON: the colour of the spool each filament was sent to, by slot (null: not known). */
+  filament_colors?: string | null;
   status:
     | "pending_approval"
     | "uploading"
@@ -424,6 +442,8 @@ export interface PrintRecord {
   decided_by: string | null;
   /** Its G-code needed review: only an admin approves it. */
   safety_review: boolean;
+  /** Caller explicitly opted into using specialty spool(s). */
+  allow_specialty?: boolean;
   progress: number;
   error: string | null;
   created_at: string;
@@ -504,10 +524,53 @@ export function loadedTrays(status: PrinterStatus | null | undefined): Tray[] {
   return [...status.ams.flatMap((u) => u.trays), ...status.external].filter((t) => t.material);
 }
 
-/** The nozzle a tray feeds on a dual-nozzle printer (its AMS unit's): 1 left, 2 right. */
-export function trayNozzle(status: PrinterStatus | null | undefined, t: Tray): number | null {
-  if (t.unit == null || !status) return null;
-  return status.ams.find((u) => u.id === t.unit)?.nozzle ?? null;
+/** A suggested AMS mapping with the trays picked when slicing put back where
+ *  they're still loaded (`prefer`: a tray slot per filament, null = no pick). */
+export function withPickedTrays(mapping: number[], prefer: (number | null)[], trays: Tray[]): number[] {
+  return mapping.map((slot, i) => {
+    const picked = prefer[i];
+    return picked != null && trays.some((t) => t.slot === picked) ? picked : slot;
+  });
+}
+
+/** A tray holds the material a filament was sliced for (case aside). Empty trays hold nothing. */
+export function sameMaterial(t: Tray, material: string): boolean {
+  return !!t.material && t.material.trim().toUpperCase() === material.trim().toUpperCase();
+}
+
+/** One filament holder as it sits on the printer: an AMS (four trays), an
+ *  AMS HT (one) or an external spool holder (one), empty trays included. */
+export interface TrayGroup {
+  key: string;
+  /** "AMS 1", "AMS HT 1", "External". */
+  label: string;
+  /** Dual-nozzle printers: the nozzle it feeds, 1 left, 2 right. */
+  nozzle: number | null;
+  trays: Tray[];
+}
+
+/** A printer's holders in the order the printer shows them: AMS units by
+ *  id (AMS HT after the four-tray ones), then the external spools. */
+export function trayLayout(status: PrinterStatus | null | undefined): TrayGroup[] {
+  if (!status) return [];
+  const units = [...status.ams].sort((a, b) => a.id - b.id);
+  return [
+    ...units.map((u) => ({
+      key: `ams-${u.id}`,
+      label: u.id >= 128 ? `AMS HT ${u.id - 127}` : `AMS ${u.id + 1}`,
+      nozzle: u.nozzle,
+      trays: [...u.trays].sort((a, b) => a.index - b.index),
+    })),
+    ...[...status.external]
+      .sort((a, b) => a.slot - b.slot)
+      .map((t) => ({ key: `ext-${t.slot}`, label: "External", nozzle: t.nozzle, trays: [t] })),
+  ];
+}
+
+/** A tray's position within its holder, as printed on it: 1-4 on an AMS. */
+export function trayPosition(t: Tray): string {
+  if (t.slot === 254 || t.slot === 255 || (t.unit != null && t.unit >= 128)) return "";
+  return String(t.index + 1);
 }
 
 export const nozzleName = (n: number) => (n === 1 ? "left" : "right");
@@ -528,4 +591,10 @@ export function slotLabel(t: Tray): string {
   if (t.slot === 254 || t.slot === 255) return "External";
   if (t.unit != null && t.unit >= 128) return `AMS HT ${t.unit - 127}`;
   return `AMS ${(t.unit ?? 0) + 1} · ${t.index + 1}`;
+}
+
+/** Short explanation when a tray is specialty ("PLA Glow", "Sam's spool", "Specialty"), else "". */
+export function traySpecialtyLabel(t: Tray): string {
+  if (!t.specialty) return "";
+  return t.specialty_reason?.trim() || "Specialty";
 }

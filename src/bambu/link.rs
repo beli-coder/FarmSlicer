@@ -111,18 +111,32 @@ pub struct Handle {
     client: AsyncClient,
 }
 
+/// Split an optional `:port` from an address (`127.0.0.1:18883` for tests);
+/// plain hosts and IPv6 addresses keep `default_port` (8883).
+fn host_port(address: &str, default_port: u16) -> (String, u16) {
+    if let Some((h, p)) = address.rsplit_once(':') {
+        if !h.is_empty() && !h.contains(':') && !h.contains(']') {
+            if let Ok(port) = p.parse::<u16>() {
+                return (h.to_string(), port);
+            }
+        }
+    }
+    (address.to_string(), default_port)
+}
+
 /// Connect to the printer; the task keeps the connection up and publishes
 /// its status to `sink`.
 pub fn start(config: Config, sink: StatusSink) -> (Handle, JoinHandle<()>) {
+    let (host, port) = host_port(&config.address, MQTT_PORT);
     println!(
-        "Printer {}: connecting to {}:{MQTT_PORT} (serial {})",
-        config.name, config.address, config.serial
+        "Printer {}: connecting to {host}:{port} (serial {})",
+        config.name, config.serial
     );
     let client_id = format!(
         "farmslicer-{}",
         &uuid::Uuid::new_v4().simple().to_string()[..12]
     );
-    let mut options = MqttOptions::new(client_id, config.address.clone(), MQTT_PORT);
+    let mut options = MqttOptions::new(client_id, host, port);
     options
         .set_credentials("bblp", config.access_code.clone())
         .set_keep_alive(Duration::from_secs(30))

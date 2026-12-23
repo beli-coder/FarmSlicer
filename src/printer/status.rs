@@ -45,6 +45,9 @@ pub struct Tray {
     /// `#RRGGBB`
     pub color: Option<String>,
     pub name: Option<String>,
+    /// The filament's id as profiles name it (`filament_id`, Bambu's
+    /// `tray_info_idx`: "GFA00" = Bambu PLA Basic), when the printer says.
+    pub filament_id: Option<String>,
     /// Percent left, when the AMS knows (Bambu RFID spools).
     pub remain: Option<i64>,
     /// Grams left: `remain` of the spool's weight, when the AMS knows both.
@@ -55,6 +58,18 @@ pub struct Tray {
     /// the slicer's filament map: 1 left, 2 right (its AMS unit's; an
     /// external spool's holder). `None` on single-nozzle printers.
     pub nozzle: Option<i64>,
+    /// True when this spool must be explicitly chosen and is never picked
+    /// automatically (auto-detected from the filament, or marked on the slot).
+    #[serde(default)]
+    pub specialty: bool,
+    /// How `specialty` was decided: `"auto"`, `"manual"`, `"override"`
+    /// (auto-detected, overridden to ordinary), or `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialty_source: Option<String>,
+    /// Why it is specialty (the auto-detected kind like `"PLA Glow"`, or a
+    /// manual note like `"Sam's spool"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub specialty_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -123,6 +138,9 @@ pub struct PrinterStatus {
     /// Speed factor in percent, for printers that take one.
     pub speed_percent: Option<i64>,
     pub wifi_signal: Option<String>,
+    /// The nozzle the printer says it has, in mm as the profiles name it
+    /// ("0.4"; see [`nozzle_mm`]); `None` when it doesn't say. A reported
+    /// nozzle is written to the printer's record (src/equipment.rs).
     pub nozzle_diameter: Option<String>,
     pub ams: Vec<AmsUnit>,
     pub external: Vec<Tray>,
@@ -132,6 +150,17 @@ pub struct PrinterStatus {
     /// doesn't say. A door opened and closed after a print is the sign
     /// someone cleared the bed (src/dispatch.rs).
     pub door_open: Option<bool>,
+}
+
+/// A nozzle diameter in mm as the profiles name it ("0.4", "0.25"), from
+/// a printer's number; `None` for nothing sensible (0 = unknown on Bambu).
+pub fn nozzle_mm(mm: f64) -> Option<String> {
+    if !(0.05..=3.0).contains(&mm) {
+        return None;
+    }
+    // Two decimals at most, trailing zeros dropped: 0.40 -> "0.4".
+    let s = format!("{:.2}", (mm * 100.0).round() / 100.0);
+    Some(s.trim_end_matches('0').trim_end_matches('.').to_string())
 }
 
 impl PrinterStatus {
@@ -151,5 +180,20 @@ impl PrinterStatus {
             .chain(self.external.iter())
             .filter(|t| t.material.is_some())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nozzle_mm;
+
+    #[test]
+    fn nozzle_names() {
+        assert_eq!(nozzle_mm(0.4).as_deref(), Some("0.4"));
+        assert_eq!(nozzle_mm(0.400_000_01).as_deref(), Some("0.4"));
+        assert_eq!(nozzle_mm(0.25).as_deref(), Some("0.25"));
+        assert_eq!(nozzle_mm(1.0).as_deref(), Some("1"));
+        assert_eq!(nozzle_mm(0.0), None);
+        assert_eq!(nozzle_mm(f64::NAN), None);
     }
 }

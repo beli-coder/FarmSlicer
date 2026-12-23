@@ -771,6 +771,7 @@ fn settings_json(state: &AppState) -> Value {
         "requeue_failed": crate::queue::requeue_failed(state),
         "mixing": crate::pools::site_mixing(state),
         "public_shares": crate::shares::public_links_allowed(&state.db),
+        "equipment_editors": crate::equipment::editors(state),
     })
 }
 
@@ -821,6 +822,10 @@ struct UpdateSettings {
     /// Public share links (src/shares.rs) may be made.
     #[serde(default)]
     public_shares: Option<bool>,
+    /// Who may change a printer's plate and nozzle (src/equipment.rs
+    /// `EDITORS`).
+    #[serde(default)]
+    equipment_editors: Option<String>,
 }
 
 async fn update_settings(
@@ -882,6 +887,12 @@ async fn update_settings(
             return Err(err(StatusCode::BAD_REQUEST, "mixing: none | group | any"));
         }
         state.db.set_setting("mixing", Some(m));
+    }
+    if let Some(v) = &body.equipment_editors {
+        if !crate::equipment::EDITORS.contains(&v.as_str()) {
+            return Err(err(StatusCode::BAD_REQUEST, format!("equipment_editors: {}", crate::equipment::EDITORS.join(" | "))));
+        }
+        state.db.set_setting("equipment_editors", Some(v));
     }
     if let Some(v) = body.public_shares {
         state.db.set_setting("public_shares", Some(if v { "true" } else { "false" }));

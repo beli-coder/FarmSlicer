@@ -40,7 +40,13 @@ plate on a printer), and projects (parts to make, with quantities). The tools ac
 key's owner, with that account's permissions. To print something already sliced, find the job \
 (list_jobs) and queue its plates (queue_plates); the queue and each printer's send mode decide \
 where and when it prints. To add a sliced file (.gcode.3mf or .gcode), POST it as multipart \
-field `file` to /api/uploads with the same key (Authorization: Bearer).";
+field `file` to /api/uploads with the same key (Authorization: Bearer). \
+Specialty spools (auto-detected such as Glow, Silk, Marble, Sparkle, Galaxy, Wood, Metal, \
+Translucent, Aero, or CF/GF-filled, or manually marked on a tray) are NEVER picked automatically \
+by tray suggestions, the queue, or send modes. `list_printers` marks each loaded tray with \
+`specialty` and `specialty_reason`. Never pick a specialty tray unless the user explicitly asked \
+for that filament; sending a print to a specialty tray over REST (`POST /api/jobs/{id}/print`) \
+requires naming its slot in `ams_mapping` AND passing `allow_specialty: true`.";
 
 /// The protected routes, for tools to call. Set once by `server::router`.
 static ROUTER: OnceLock<Router> = OnceLock::new();
@@ -344,7 +350,9 @@ const TOOLS: &[Tool] = &[
         name: "list_printers",
         title: "List printers",
         description: "Every printer with its live status: state (IDLE, PREPARE, RUNNING, PAUSE, FINISH, FAILED, \
-            CANCELLED), progress, time left, the job on it, errors, and how it takes the queue (send mode).",
+            CANCELLED), progress, time left, the job on it, errors, send mode, and loaded trays (slot, material, \
+            name, colour, remaining grams, and `specialty` / `specialty_reason` — specialty trays are never picked \
+            automatically and must only be used when explicitly requested).",
         schema: no_args,
         read_only: true,
         destructive: false,
@@ -384,8 +392,8 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_queue",
         title: "List the print queue",
-        description: "Print queue entries in queue order (a plate of a job to print, with its priority and pins), \
-            and per printer what it would print next.",
+        description: "Print queue entries in queue order (a plate of a job to print, with its priority, pins, and \
+            fit problems — specialty trays are never auto-mapped), and per printer what it would print next.",
         schema: || {
             object(
                 json!({
@@ -405,7 +413,9 @@ const TOOLS: &[Tool] = &[
         name: "queue_plates",
         title: "Queue plates",
         description: "Put plates of a sliced job in the print queue. No plates named: every plate. The queue and \
-            the printers' send modes decide where and when they print; pin a printer or pool to narrow it.",
+            the printers' send modes decide where and when they print using non-specialty spools only (specialty \
+            spools are never picked automatically); pin a printer or pool to narrow it. To print on a specialty \
+            spool deliberately, send directly via POST /api/jobs/{id}/print with ams_mapping and allow_specialty: true.",
         schema: || {
             object(
                 json!({
@@ -819,30 +829,68 @@ fn printers_view(printers: &Value, statuses: &Value) -> Value {
             }
             let status = statuses.as_array().into_iter().flatten().find(|s| s["printer_id"] == p["id"]);
             if let Some(s) = status {
-                out.insert(
-                    "status".into(),
-                    Value::Object(pick(
-                        s,
-                        &[
-                            "online",
-                            "connection_error",
-                            "state",
-                            "percent",
-                            "remaining_minutes",
-                            "layer",
-                            "total_layers",
-                            "job_name",
-                            "message",
-                            "print_error_message",
-                            "door_open",
-                        ],
-                    )),
+                let mut st = pick(
+                    s,
+                    &[
+                        "online",
+                        "connection_error",
+                        "state",
+                        "percent",
+                        "remaining_minutes",
+                        "layer",
+                        "total_layers",
+                        "job_name",
+                        "message",
+                        "print_error_message",
+                        "door_open",
+                    ],
                 );
+                let trays = loaded_trays_view(s);
+                if !trays.is_empty() {
+                    st.insert("trays".into(), Value::Array(trays));
+                }
+                out.insert("status".into(), Value::Object(st));
             }
             Value::Object(out)
         })
         .collect();
     Value::Array(list)
+}
+
+fn loaded_trays_view(status: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    let ams = status["ams"].as_array().into_iter().flatten().flat_map(|u| {
+        u["trays"].as_array().into_iter().flatten()
+    });
+    let ext = status["external"].as_array().into_iter().flatten();
+    for t in ams.chain(ext) {
+        if t.get("material").and_then(Value::as_str).is_none_or(str::is_empty) {
+            continue;
+        }
+        let mut item = pick(
+            t,
+            &[
+                "slot",
+                "unit",
+                "index",
+                "material",
+                "name",
+                "color",
+                "filament_id",
+                "remain",
+                "remain_g",
+                "nozzle",
+                "specialty",
+                "specialty_source",
+                "specialty_reason",
+            ],
+        );
+        if !item.contains_key("specialty") {
+            item.insert("specialty".into(), json!(false));
+        }
+        out.push(Value::Object(item));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -887,5 +935,26 @@ mod tests {
         let a = Args(json!({"job_id": "../me", "ok": "ab-12_C"}).as_object().unwrap().clone());
         assert!(a.id("job_id").is_err());
         assert_eq!(a.id("ok").unwrap(), "ab-12_C");
+    }
+
+    #[test]
+    fn printers_view_includes_loaded_trays_and_specialty() {
+        let printers = json!([{"id": "p1", "name": "X1C", "machine_profile": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4", "protocol": "bambu"}]);
+        let statuses = json!([{
+            "printer_id": "p1",
+            "online": true,
+            "state": "IDLE",
+            "ams": [{"id": 0, "trays": [
+                {"slot": 0, "unit": 0, "index": 0, "material": "PLA", "name": "PLA Glow", "remain_g": 830, "specialty": true, "specialty_source": "auto", "specialty_reason": "PLA Glow"},
+                {"slot": 1, "unit": 0, "index": 1, "material": null}
+            ]}],
+            "external": []
+        }]);
+        let view = printers_view(&printers, &statuses);
+        let trays = view[0]["status"]["trays"].as_array().unwrap();
+        assert_eq!(trays.len(), 1);
+        assert_eq!(trays[0]["slot"], 0);
+        assert_eq!(trays[0]["specialty"], true);
+        assert_eq!(trays[0]["specialty_reason"], "PLA Glow");
     }
 }

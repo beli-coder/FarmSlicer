@@ -8,6 +8,8 @@ import { formatDuration } from "../api";
 import { clearSlices, deleteSlice, getLimits, setLimits } from "../sliceCache";
 import { changeSummary, inputsDiff, type SliceEntry } from "../sliceHistory";
 import { sliceTime } from "../useSliceHistory";
+import { Tip, TipLines } from "./Tip";
+import { NumberBox } from "./Fields";
 
 const GB = 1024 ** 3;
 
@@ -50,44 +52,56 @@ export default function SliceHistory({ entries, current, comparing, onShow, onCo
           const isCurrent = e.jobId === current;
           const isCompared = e.jobId === comparing;
           const changes = shown && !isCurrent ? inputsDiff(shown.inputs, e.inputs) : [];
-          const title = changes.map((c) => `${c.label}: ${c.a ?? "default"} → ${c.b ?? "default"}`).join("\n");
+          const pick = (
+            <button className="slice-history-pick" onClick={() => onShow(e)} disabled={isCurrent}>
+              <span className="slice-history-when">{sliceTime(e.createdAt)}</span>
+              <span className="slice-history-what">
+                {isCurrent ? "on screen" : shown ? changeSummary(changes) : e.inputs.models.map((m) => m.name).join(", ")}
+              </span>
+              <span className="slice-history-stats">
+                {e.stats
+                  ? `${formatDuration(e.stats.printTimeSec)} · ${(e.stats.filamentG ?? 0).toFixed(1)} g${e.stats.plates > 1 ? ` · ${e.stats.plates} plates` : ""}`
+                  : "…"}
+              </span>
+            </button>
+          );
           return (
             <li key={e.key} className={`slice-history-row${isCurrent ? " current" : ""}${isCompared ? " compared" : ""}`}>
-              <button className="slice-history-pick" onClick={() => onShow(e)} disabled={isCurrent} title={title || undefined}>
-                <span className="slice-history-when">{sliceTime(e.createdAt)}</span>
-                <span className="slice-history-what">
-                  {isCurrent ? "on screen" : shown ? changeSummary(changes) : e.inputs.models.map((m) => m.name).join(", ")}
-                </span>
-                <span className="slice-history-stats">
-                  {e.stats
-                    ? `${formatDuration(e.stats.printTimeSec)} · ${(e.stats.filamentG ?? 0).toFixed(1)} g${e.stats.plates > 1 ? ` · ${e.stats.plates} plates` : ""}`
-                    : "…"}
-                </span>
-              </button>
+              {changes.length > 0 ? (
+                <Tip text={<TipLines lines={changes.map((c) => `${c.label}: ${c.a ?? "default"} → ${c.b ?? "default"}`)} />}>
+                  {pick}
+                </Tip>
+              ) : (
+                pick
+              )}
               <span className="slice-history-actions">
                 {!isCurrent && (
-                  <button
-                    className={`btn-sm${isCompared ? " active" : ""}`}
-                    aria-pressed={isCompared}
-                    onClick={() => onCompare(isCompared ? null : e)}
-                    disabled={!e.stats}
-                    title={e.stats ? "Compare with the slice on screen" : "Still slicing"}
-                  >
-                    Compare
-                  </button>
+                  <Tip text={e.stats ? "Compare with the slice on screen" : "Still slicing"}>
+                    <button
+                      className={`btn-sm${isCompared ? " active" : ""}`}
+                      aria-pressed={isCompared}
+                      onClick={() => onCompare(isCompared ? null : e)}
+                      disabled={!e.stats}
+                    >
+                      Compare
+                    </button>
+                  </Tip>
                 )}
-                <button className="btn-sm" onClick={() => onRestore(e)} title="Put this slice's models and settings back on the plate">
-                  Settings
-                </button>
-                <button
-                  className="btn-sm"
-                  onClick={() => void deleteSlice(e.key)}
-                  disabled={isCurrent || isCompared}
-                  aria-label="Forget this slice"
-                  title="Forget it here (the job stays on the server)"
-                >
-                  ×
-                </button>
+                <Tip text="Restore this slice's models and settings">
+                  <button className="btn-sm" onClick={() => onRestore(e)}>
+                    Settings
+                  </button>
+                </Tip>
+                <Tip text="Forget this slice in this browser. The job stays on the server.">
+                  <button
+                    className="btn-sm"
+                    onClick={() => void deleteSlice(e.key)}
+                    disabled={isCurrent || isCompared}
+                    aria-label="Forget this slice"
+                  >
+                    ×
+                  </button>
+                </Tip>
               </span>
             </li>
           );
@@ -95,28 +109,21 @@ export default function SliceHistory({ entries, current, comparing, onShow, onCo
       </ul>
       <p className="hint slice-history-limits">
         Keep the last{" "}
-        <input
-          type="number"
+        <NumberBox
+          label="Slices to keep"
+          value={limits.count}
+          onCommit={(count) => changeLimits({ ...limits, count })}
           min={1}
           max={100}
-          value={limits.count}
-          onChange={(ev) => {
-            const count = Math.max(1, Math.min(100, Math.round(Number(ev.target.value)) || 1));
-            changeLimits({ ...limits, count });
-          }}
-          aria-label="Slices to keep"
+          whole
         />{" "}
         slices, up to{" "}
-        <input
-          type="number"
+        <NumberBox
+          label="G-code to keep, GB"
+          value={+(limits.bytes / GB).toFixed(1)}
+          onCommit={(gb) => changeLimits({ ...limits, bytes: Math.round(gb * GB) })}
           min={0.1}
           step={0.5}
-          value={+(limits.bytes / GB).toFixed(1)}
-          onChange={(ev) => {
-            const gb = Math.max(0.1, Number(ev.target.value) || 0.1);
-            changeLimits({ ...limits, bytes: Math.round(gb * GB) });
-          }}
-          aria-label="G-code to keep, GB"
         />{" "}
         GB of G-code ({megabytes(bytes)} now).{" "}
         <button className="btn-sm" onClick={() => void clearSlices()}>

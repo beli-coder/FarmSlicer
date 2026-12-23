@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import RecoveryCode from "../components/RecoveryCode";
 import { browserSupportsWebAuthn, defaultKeyName, registerPasskey } from "../passkeys";
 import SourceFooter from "../components/SourceFooter";
+import { InputField } from "../components/FormFields";
 
 /** /recover — lost every passkey: enrol a new one with the recovery code. */
 export default function RecoverPage() {
@@ -55,28 +56,22 @@ export default function RecoverPage() {
               device will then create a new passkey.
             </p>
             <form onSubmit={submit}>
-              <label>
-                Username
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
-                  autoFocus
-                  required
-                />
-              </label>
-              <label>
-                Recovery code
-                <input
-                  type="text"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
-                  autoComplete="off"
-                  required
-                />
-              </label>
+              <InputField
+                label="Username"
+                value={username}
+                onChange={setUsername}
+                required
+                autoFocus
+                autoComplete="username"
+              />
+              <InputField
+                label="Recovery code"
+                value={code}
+                onChange={setCode}
+                placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+                required
+                autoComplete="off"
+              />
               <button
                 className="btn-primary"
                 type="submit"

@@ -51,7 +51,13 @@ export default defineConfig({
       generateBundle(_options, bundle) {
         const read = (name: string) => {
           const path = resolve(__dirname, "..", name);
-          if (!existsSync(path)) this.error(`${name} is missing (the Docker web stage must copy it next to web/)`);
+          if (!existsSync(path)) {
+            this.error(
+              name === "THIRD-PARTY-NOTICES.txt"
+                ? `${name} is missing: run node scripts/third-party-notices.mjs in the repo root (it needs cargo)`
+                : `${name} is missing (the Docker web stage must copy it next to web/)`,
+            );
+          }
           return readFileSync(path, "utf8");
         };
         const notices = read("THIRD-PARTY-NOTICES.txt");

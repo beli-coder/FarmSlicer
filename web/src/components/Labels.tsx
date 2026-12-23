@@ -1,14 +1,18 @@
 // Label chips, the picker that puts labels on an item, and the label
 // filter for lists (web/src/labels.ts, src/labels.rs).
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { Dialog, Popover } from "react-aria-components";
 import { errorText } from "../api";
 import type { Label, LabelKind } from "../labels";
 import { createLabel, labelsOn, scopeText, setLabel, useLabels } from "../labels";
 import Icon from "./Icon";
+import { Tip } from "./Tip";
+import { InputField } from "./FormFields";
+import { ActionMenu, CheckField } from "./Choice";
 
 export function LabelChip({ label, onRemove }: { label: Label; onRemove?: () => void }) {
   return (
-    <span className={`label-chip label-${label.color}`} title={`${label.name} (${scopeText(label)})`}>
+    <span className={`label-chip label-${label.color}`}>
       {label.name}
       {onRemove && (
         <button
@@ -46,26 +50,12 @@ export function ItemLabels({ kind, id, readOnly = false }: { kind: LabelKind; id
 /** A small menu of every label this account sees, ticked when on the item. */
 export function LabelPicker({ kind, id }: { kind: LabelKind; id: string }) {
   const d = useLabels();
-  const ref = useRef<HTMLDetailsElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const on = new Set(labelsOn(d, kind, id).map((l) => l.id));
-
-  // Close on a click elsewhere or Escape.
-  useEffect(() => {
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      const el = ref.current;
-      if (!el?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !el.contains(e.target as Node)) el.open = false;
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, []);
 
   const toggle = async (l: Label) => {
     setError("");
@@ -93,33 +83,40 @@ export function LabelPicker({ kind, id }: { kind: LabelKind; id: string }) {
   };
 
   return (
-    <details className="label-picker" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <summary className="btn-sm btn-ghost btn-icon" title="Labels" aria-label="Labels">
-        <Icon name="tag" size={14} />
-      </summary>
-      <div className="label-menu" role="menu">
-        {(d?.labels ?? []).length === 0 && <p className="hint">No labels yet.</p>}
-        {(d?.labels ?? []).map((l) => (
-          <label key={l.id} className="label-menu-item">
-            <input type="checkbox" checked={on.has(l.id)} onChange={() => toggle(l)} />
-            <LabelChip label={l} />
-            <span className="hint">{scopeText(l)}</span>
-          </label>
-        ))}
-        <form className="label-menu-new" onSubmit={make}>
-          <input
-            placeholder="New label (only you)"
-            value={name}
-            maxLength={40}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <button className="btn-sm" type="submit" disabled={busy || !name.trim()}>
-            Add
-          </button>
-        </form>
-        {error && <p className="printer-error">{error}</p>}
-      </div>
-    </details>
+    <span className="label-picker" onClick={(e) => e.stopPropagation()}>
+      <Tip text="Labels">
+        <button
+          ref={button}
+          type="button"
+          className="btn-sm btn-ghost btn-icon"
+          aria-label="Labels"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="tag" size={14} />
+        </button>
+      </Tip>
+      {/* Over the page, not inside it: a short table would cut it off. */}
+      <Popover className="select-popover" triggerRef={button} isOpen={open} onOpenChange={setOpen} placement="bottom start">
+        <Dialog className="label-menu" aria-label="Labels">
+          {(d?.labels ?? []).length === 0 && <p className="hint">No labels yet.</p>}
+          {(d?.labels ?? []).map((l) => (
+            <CheckField key={l.id} className="label-menu-item" selected={on.has(l.id)} onChange={() => toggle(l)}>
+              <LabelChip label={l} />
+              <span className="hint">{scopeText(l)}</span>
+            </CheckField>
+          ))}
+          <form className="label-menu-new" onSubmit={make}>
+            <InputField ariaLabel="New label" value={name} onChange={setName} placeholder="New label (only you)" maxLength={40} />
+            <button className="btn-sm" type="submit" disabled={busy || !name.trim()}>
+              Add
+            </button>
+          </form>
+          {error && <p className="printer-error">{error}</p>}
+        </Dialog>
+      </Popover>
+    </span>
   );
 }
 
@@ -136,19 +133,12 @@ export function LabelFilter({ value, onChange }: { value: string[]; onChange: (v
         <LabelChip key={l.id} label={l} onRemove={() => onChange(value.filter((v) => v !== l.id))} />
       ))}
       {rest.length > 0 && (
-        <select
-          className="select-sm"
-          value=""
-          aria-label="Filter by label"
-          onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-        >
-          <option value="">{chosen.length ? "+ label" : "Label…"}</option>
-          {rest.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
+        <ActionMenu
+          label={chosen.length ? "+ label" : "Label…"}
+          ariaLabel="Filter by label"
+          onAction={(id) => onChange([...value, id])}
+          options={rest.map((l) => ({ id: l.id, label: l.name }))}
+        />
       )}
     </span>
   );

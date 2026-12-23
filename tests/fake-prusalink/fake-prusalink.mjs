@@ -23,8 +23,9 @@
 // finish screen), /__fake/busy, /__fake/idle.
 // No dependencies beyond Node 22.
 import { createServer } from "node:http";
+import { closer } from "../fake-lib.mjs";
 
-export async function startFakePrusaLink({ port = 0, password = "prusa-pw", printSeconds = 6, host = "127.0.0.1" } = {}) {
+export async function startFakePrusaLink({ port = 0, password = "prusa-pw", printSeconds = 6, host = "127.0.0.1", nozzle = 0.4 } = {}) {
   const files = new Map(); // "usb/<path>" → Buffer; folders as null
   files.set("usb", null);
   let state = "IDLE";
@@ -164,7 +165,7 @@ export async function startFakePrusaLink({ port = 0, password = "prusa-pw", prin
       if (path === "/api/version" && req.method === "GET") {
         return json(res, 200, { api: "2.0.0", server: "2.1.2", text: "PrusaLink", hostname: "prusa-mk4s", firmware: "6.10.1+0", printer: "1.4.1", capabilities: { "upload-by-put": true } });
       }
-      if (path === "/api/v1/info") return json(res, 200, { nozzle_diameter: 0.4, mmu: false, serial: "FAKE0001", hostname: "prusa-mk4s", min_extrusion_temp: 170 });
+      if (path === "/api/v1/info") return json(res, 200, { nozzle_diameter: nozzle, mmu: false, serial: "FAKE0001", hostname: "prusa-mk4s", min_extrusion_temp: 170 });
       if (path === "/api/v1/status") {
         const body = { storage: { path: "/usb/", name: "usb", read_only: false }, printer: { state, ...printer } };
         if (job && ["PRINTING", "PAUSED", "ATTENTION"].includes(state)) {
@@ -227,6 +228,7 @@ export async function startFakePrusaLink({ port = 0, password = "prusa-pw", prin
     });
   });
 
+  const closeServer = closer(server);
   await new Promise((resolve) => server.listen(port, host, resolve));
   const actualPort = server.address().port;
   return {
@@ -244,8 +246,7 @@ export async function startFakePrusaLink({ port = 0, password = "prusa-pw", prin
     },
     async close() {
       clearInterval(timer);
-      await new Promise((resolve) => server.close(resolve));
-      server.closeAllConnections?.();
+      await closeServer();
     },
   };
 }
