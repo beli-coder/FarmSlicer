@@ -91,8 +91,7 @@ checked clean, but its stats said 110,463 s and 1,027 g where the
 package says 443,074 s and 2,351 g; per filament 0.35-0.5x (filament 1:
 212.7 g vs 601.2 g). Single-filament X1C uploads read about 0.83x
 (25,689 s vs 31,049 s). Why it matters: print rules (`max_minutes`) use
-`gcode::effective_time`, and grams feed costs; CLAUDE.md already notes
-multi-material H2D files hadn't been through the check.
+`gcode::effective_time`, and grams feed costs.
 
 ## Claim the `farmslicer` social handles
 

@@ -636,10 +636,11 @@ FarmSlicer's.
 ## Deploying
 
 CI (`.github/workflows/build.yml`) typechecks, builds the WebAssembly engine,
-builds the image and pushes `ghcr.io/cinderblock/farmslicer:<sha>`. It does
-**not** deploy. What runs on buildhost is pinned by digest in
-`OWNER/ops` (`servers/buildhost/stacks/farmslicer/pin.json`); the run
-summary prints the `pin.json` to paste there.
+builds the image and pushes `ghcr.io/cinderblock/farmslicer:<sha>` and
+`:latest`. What runs on buildhost is pinned by digest in `OWNER/ops`
+(`servers/buildhost/stacks/farmslicer/pin.json`). Renovate there moves the pin
+to `:latest` once that image boots, which deploys it, so **a push to master
+ships by itself**. To deploy sooner, paste the `pin.json` from the run summary.
 
 ## API
 
@@ -729,6 +730,8 @@ summary prints the `pin.json` to paste there.
 | `GET /api/me/usage`, `GET/PUT /api/settings` | own quota usage; site-wide settings (admins), including `uploads` (allow / review / deny) and `gcode_limits` |
 
 ## Repository layout
+
+Each file in more detail: [docs/architecture.md](docs/architecture.md).
 
 ```
 src/            Rust server: main.rs, server.rs (HTTP + jobs), db.rs (SQLite),

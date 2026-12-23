@@ -2,8 +2,8 @@
 
 The browser side of FarmSlicer: React + TypeScript + Three.js, built with
 Vite and Bun into `../dist/web`, which the server serves. The repository's
-[README](../README.md) describes the app; [CLAUDE.md](../CLAUDE.md) maps
-the code.
+[README](../README.md) describes the app;
+[docs/architecture.md](../docs/architecture.md) maps the code.
 
 ```sh
 bun install
