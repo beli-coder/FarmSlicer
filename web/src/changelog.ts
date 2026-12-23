@@ -21,6 +21,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-23b",
+    date: "2026-12-23",
+    title: "Jump to layers printed over air",
+    highlights: [
+      "Layers printed over air are now marked on the recording's time bar. A finished print's recording opens just before the first one, with buttons underneath to jump to them.",
+    ],
+  },
+  {
     id: "2026-12-23",
     date: "2026-12-23",
     title: "Search every print setting",

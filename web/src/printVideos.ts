@@ -2,6 +2,7 @@
 // and how the page words it. No DOM: web/test/printVideos.test.ts.
 
 import { formatDuration } from "./api";
+import type { UnsupportedSection } from "./components/preview/unsupported";
 
 export interface PrintVideo {
   key: string;
@@ -106,6 +107,50 @@ export function clockAt(seconds: number, duration: number, t: Timeline): number 
 
 export function secondsAt(clock: number, duration: number, t: Timeline): number {
   return Math.min(duration, Math.max(0, clock - t.saved + duration));
+}
+
+// -- Places worth a look -------------------------------------------------------
+
+/** Something that printed over air, where the recording shows it. */
+export interface RiskyPlace {
+  /** Unix seconds: a little before its first layer. */
+  at: number;
+  /** When the layer after it began (or the recording's end). */
+  until: number;
+  /** "layer 94", "layers 94 to 97". */
+  name: string;
+  label: string;
+}
+
+/** See the layer begin. */
+const BEFORE_LAYER = 5;
+
+/** Only what was recorded, and only by the printer's own word on when its
+ *  layers began: an estimate could show the wrong layer. */
+export function riskyPlaces(sections: UnsupportedSection[], layers: [number, number][], t: Timeline): RiskyPlace[] {
+  /** When a layer (1-based) began, or the next one noted. */
+  const began = (layer: number) => layers.find(([n]) => n >= layer)?.[1] ?? null;
+  return sections.flatMap((s) => {
+    const start = began(s.from + 1);
+    if (start === null || start < t.from || start >= t.saved) return [];
+    const which = s.from === s.to ? `layer ${s.from + 1}` : `layers ${s.from + 1} to ${s.to + 1}`;
+    return {
+      at: Math.max(t.from, start - BEFORE_LAYER),
+      until: Math.min(t.saved, began(s.to + 2) ?? t.saved),
+      name: which,
+      label: s.floating ? `${which}, starting in mid-air` : which,
+    };
+  });
+}
+
+/** The places before and after a time, and the one it's in. */
+export function placesAround(places: RiskyPlace[], at: number) {
+  return {
+    // Just arrived at one: Previous goes to the one before it.
+    previous: places.findLast((p) => at > p.at + 10) ?? null,
+    current: places.findLast((p) => at >= p.at - 1 && at < p.until) ?? null,
+    next: places.find((p) => p.at > at + 1) ?? null,
+  };
 }
 
 /** "1:05", "2:03:09". */

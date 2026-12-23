@@ -419,7 +419,11 @@ there, which deploys it. Rollback: revert the pin commit. The old SSH `deploy.sh
   the corner by CSS, so it never reconnects; its zoom and snapshot buttons
   only while it's the big picture) and recording on one
   `TimeBar.tsx`; where a click or key goes and clock ↔ video time are in
-  `printVideos.ts` (pure, unit-tested). Plan: `plans/print-videos.md`
+  `printVideos.ts` (pure, unit-tested). Layers printed over air are marked
+  on the bar, and an ended print's recording opens at the first:
+  `preview/unsupported.ts` finds them in the parsed G-code (a height map of
+  the plate, so supports count and uploads work), `riskyPlaces` puts them in
+  time by `print_layers`. Plan: `plans/print-videos.md`
 - `web/src/components/PrintWatch.tsx` — the print page's video and layers:
   Video, Both, or Layers (`WatchSwitch.tsx`, also in `CameraModal.tsx`;
   `?view=` in `printPath`). Comparing hides the separate preview, so the

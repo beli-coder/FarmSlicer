@@ -62,6 +62,25 @@ picture, and swiped against it, live and in the past.
   iPhones can't make anything but a `<video>` full screen: there, full
   screen has no corner view, and the live view has no full screen button.
 
+## Layers printed over air (2026-12-23)
+
+Asked for: when a print is done, go straight to where its critical layers
+start in the video, to review them quickly.
+
+- `web/src/components/preview/unsupported.ts` finds them in the parsed
+  G-code: a height map of the plate; an outer wall, bridge or bottom surface
+  laid with nothing within 0.35 mm under it counts, from 5 mm per layer.
+  Supports count as something, and it works for uploads and both engines,
+  with nothing new on the server. The G-code is the preview's (same cache).
+- `riskyPlaces` (`printVideos.ts`) puts them in time by the layer starts the
+  server noted. Prints without those get no marks: an estimate could show
+  the wrong layer.
+- The recording of an ended print opens 5 s before the first one. If the
+  G-code is still being read then, it goes there once it's known, unless
+  someone has moved the bar. The page itself still opens on Layers, so old
+  prints don't make the printer send anything.
+- On a real print (a folding handle, 144 layers) it found one place, layer 94.
+
 ## The model against the camera
 
 - X1C and H2D: the camera sits front left on the frame, looking to the back
@@ -202,6 +221,11 @@ the recording.
       between pieces has only been tried on made-up pieces)
 - [ ] After deploying: the player and Compare on a print that is still
       running, and an iPhone
+
+- [x] Layers printed over air (2026-12-23): unit tests; headless Chrome with
+      a real print's G-code, a test-pattern video, and made-up layer times,
+      1300 and 360 px, the G-code early and late
+- [ ] After deploying it: a real print's recording, opened at its layer
 
 ## Open questions
 

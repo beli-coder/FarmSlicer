@@ -6,6 +6,9 @@
 //
 // The printer is asked what it has when the player opens. It sends video only
 // once someone goes back, and then only the parts they watch (src/videos.rs).
+//
+// Layers that printed over air (preview/unsupported.ts) are marked on the
+// bar, and the recording of an ended print opens at the first.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorText, formatDuration, formatSize } from "../api";
@@ -14,8 +17,10 @@ import {
   clockAt,
   coverage,
   landing,
+  placesAround,
   playTime,
   recordingTimeline,
+  riskyPlaces,
   secondsAt,
   step,
   time,
@@ -29,6 +34,7 @@ import type { PrintRecord } from "../printers";
 import { CAMERA_INLINE_WIDE_KEY, readBoolPref, writeBoolPref } from "../camera";
 import CameraView from "./CameraView";
 import Icon from "./Icon";
+import { useUnsupported } from "./preview/useUnsupported";
 import PlayerCompare, { type CompareWith, type Moment } from "./PlayerCompare";
 import TimeBar from "./TimeBar";
 
@@ -122,6 +128,7 @@ export default function PrintPlayer({
   print,
   camera,
   recordings,
+  file,
   compare,
   comparing,
   onComparing,
@@ -132,6 +139,8 @@ export default function PrintPlayer({
   camera: boolean;
   /** The printer keeps videos of its prints. */
   recordings: boolean;
+  /** The print's G-code; null: none to show. */
+  file: { source: { url: string }; cacheKey: string } | null;
   /** The sliced model to compare the picture with, where the printer's
    *  camera is known (printerCameras.ts). */
   compare: CompareWith | null;
@@ -163,13 +172,19 @@ export default function PrintPlayer({
   const downloads = list?.videos.filter((v) => !v.playable) ?? [];
   // A print that has ended opens with its recording. One that ends while
   // it's watched live doesn't jump back to its start by itself.
-  const shown: Opened | null = opened ?? (!openedLive && playable[0] ? { video: playable[0], at: null, n: 0 } : null);
+  const recording = recordingOf(list);
+  const recorded = recording && recordingTimeline(recording, null);
+  const sections = useUnsupported(recording ? file : null);
+  const places = recorded ? riskyPlaces(sections, list?.layers ?? [], recorded) : [];
+  /** Where a video starts by itself. */
+  const startOf = (video: PrintVideo) => (video.key === recording?.key ? (places[0]?.at ?? null) : null);
+  const shown: Opened | null =
+    opened ?? (!openedLive && playable[0] ? { video: playable[0], at: startOf(playable[0]), n: 0 } : null);
   const live = camera && !shown;
   const ended = !camera && openedLive && !shown;
   // A new build doesn't reload the page under someone watching.
   useUpdateHold(playing && !live, "a video is playing");
 
-  const recording = recordingOf(list);
   // The bar shows clock times, unless it's a video that has none.
   const clocked = !!recording && (!shown || recordingTimeline(shown.video, null) !== null);
   const timeline = clocked
@@ -180,6 +195,8 @@ export default function PrintPlayer({
   const position = shown
     ? (wanted ?? (duration === 0 ? shown.at : null) ?? clockAt(seconds, duration, spanOf(shown.video, duration)))
     : now;
+
+  const around = placesAround(places, clocked ? position : -Infinity);
 
   const label = (at: number) => {
     if (!timeline) return "";
@@ -221,6 +238,21 @@ export default function PrintPlayer({
     }
     open(video, at);
   };
+
+  const watchPlace = (at: number) => {
+    asked.current++;
+    if (recording) watch(recording, at);
+  };
+  // The first place can be found after the video opened by itself: go there
+  // then, unless someone has gone somewhere already.
+  const startsAt = opened ? null : (shown?.at ?? null);
+  useEffect(() => {
+    const el = element.current;
+    if (startsAt === null || asked.current > 0 || !recorded || !el || el.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    el.currentTime = secondsAt(startsAt, el.duration, recorded);
+    // Once, when it's found.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [startsAt]);
 
   /** Go where `find` says. `refresh`: ask the printer first, as more may
    *  have been saved since. */
@@ -343,7 +375,7 @@ export default function PrintPlayer({
               className={v.key === shown?.video.key ? "active" : ""}
               onClick={() => {
                 asked.current++;
-                open(v, null);
+                open(v, startOf(v));
               }}
             >
               {videoLabel(v, playable)}
@@ -422,7 +454,7 @@ export default function PrintPlayer({
               <div className="print-player-note" role="status">
                 <p>The print has ended.</p>
                 {playable[0] && (
-                  <button className="btn-sm" onClick={() => open(playable[0], null)}>
+                  <button className="btn-sm" onClick={() => open(playable[0], startOf(playable[0]))}>
                     Watch the recording
                   </button>
                 )}
@@ -432,7 +464,14 @@ export default function PrintPlayer({
           {!ended && (
             <div className="print-player-controls">
               {timeline && (
-                <TimeBar timeline={timeline} value={live ? (wanted ?? timeline.to) : position} label={label} onPick={pick} onStep={stepBy} />
+                <TimeBar
+                  timeline={timeline}
+                  value={live ? (wanted ?? timeline.to) : position}
+                  marks={clocked ? places.map((p) => p.at) : undefined}
+                  label={label}
+                  onPick={pick}
+                  onStep={stepBy}
+                />
               )}
               <div className="print-player-buttons">
                 {shown && (
@@ -470,6 +509,33 @@ export default function PrintPlayer({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {places.length > 0 && !ended && (
+        <div className="print-video-facts">
+          {places.length === 1 ? (
+            <button className="btn-sm" onClick={() => watchPlace(places[0].at)}>
+              Go to {places[0].name}
+            </button>
+          ) : (
+            <>
+              <button className="btn-sm" disabled={!around.previous} onClick={() => around.previous && watchPlace(around.previous.at)}>
+                Previous
+              </button>
+              <button className="btn-sm" disabled={!around.next} onClick={() => around.next && watchPlace(around.next.at)}>
+                Next
+              </button>
+            </>
+          )}
+          <span className="hint">
+            <span className="time-bar-mark-key" aria-hidden />
+            {around.current
+              ? `Printed over air: ${around.current.label}`
+              : places.length === 1
+                ? "Printed over air, marked on the bar"
+                : `Printed over air in ${places.length} places, marked on the bar`}
+          </span>
         </div>
       )}
 

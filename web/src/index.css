@@ -5804,6 +5804,27 @@ a.btn-sm {
   background: var(--accent);
 }
 
+/* A layer that printed over air. */
+.time-bar-mark {
+  position: absolute;
+  /* Taller than the handle, which may be right on it. */
+  inset: -8px auto;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+.time-bar-mark-key {
+  display: inline-block;
+  width: 3px;
+  height: 0.9em;
+  margin-right: 0.45rem;
+  border-radius: 2px;
+  background: var(--warning);
+  vertical-align: -0.1em;
+}
+
 .time-bar-handle {
   position: absolute;
   top: 50%;
@@ -5835,6 +5856,7 @@ a.btn-sm {
 }
 
 .print-video-facts {
+  align-self: stretch;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -93,6 +93,7 @@ export default function PrintWatch({
             print={print}
             camera={camera}
             recordings={recordings}
+            file={layers}
             compare={layers?.view ? { ...layers, view: layers.view } : null}
             comparing={comparing}
             onComparing={setComparing}

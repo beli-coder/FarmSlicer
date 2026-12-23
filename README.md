@@ -207,6 +207,10 @@ can run in the user's browser.
   The printer keeps a recording in many files; it's served as one MP4 with
   byte ranges, read from the printer as it's watched and not stored on the
   server (nothing is fetched until someone asks).
+- **Layers printed over air:** FarmSlicer finds layers printed over air, with
+  no part or support underneath, and marks them on the recording's time bar.
+  A finished print's recording opens just before the first one, with buttons
+  underneath to jump to them.
 - **Video and layers together:** a print's page shows its video, the layer
   view that follows the printer, or both side by side. A printer's camera
   window has the same switch while it prints.

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { formatSize } from "../src/api";
 import {
   clockAt,
@@ -12,6 +12,8 @@ import {
   videoLabel,
   type PrintVideo,
   type Timeline,
+  placesAround,
+  riskyPlaces,
 } from "../src/printVideos";
 
 const recording: PrintVideo = {
@@ -97,4 +99,42 @@ test("times in the video and on the bar", () => {
   expect(secondsAt(t0 - 5, 3290, bar)).toBe(0);
   expect(clockAt(0, 0, bar)).toBe(t0);
   expect([playTime(65), playTime(7389), playTime(0)]).toEqual(["1:05", "2:03:09", "0:00"]);
+});
+
+describe("places printed over air", () => {
+  const t = { from: 1000, saved: 2000, to: 2000 };
+  const layers: [number, number][] = [
+    [1, 900],
+    [2, 1002],
+    [3, 1100],
+    [5, 1300],
+    [6, 1400],
+    [7, 2100],
+  ];
+  const section = (from: number, to = from, floating = false) => ({ from, to, floating, length: 10 });
+
+  test("a little before the layer, until the one after", () => {
+    expect(riskyPlaces([section(2)], layers, t)).toEqual([{ at: 1095, until: 1300, name: "layer 3", label: "layer 3" }]);
+    expect(riskyPlaces([section(4, 5, true)], layers, t)).toEqual([
+      { at: 1295, until: 2000, name: "layers 5 to 6", label: "layers 5 to 6, starting in mid-air" },
+    ]);
+  });
+  test("not before the recording", () => {
+    expect(riskyPlaces([section(1)], layers, t)[0].at).toBe(1000);
+  });
+  test("a layer the printer didn't report: the next", () => {
+    expect(riskyPlaces([section(3)], layers, t)[0].at).toBe(1295);
+  });
+  test("nothing for what wasn't recorded or noted", () => {
+    expect(riskyPlaces([section(0), section(6), section(9)], layers, t)).toEqual([]);
+    expect(riskyPlaces([section(2)], [], t)).toEqual([]);
+  });
+  test("around a time", () => {
+    const [a, b] = riskyPlaces([section(2), section(4)], layers, t);
+    expect(placesAround([a, b], 1050)).toEqual({ previous: null, current: null, next: a });
+    expect(placesAround([a, b], a.at)).toEqual({ previous: null, current: a, next: b });
+    expect(placesAround([a, b], a.at + 60)).toEqual({ previous: a, current: a, next: b });
+    expect(placesAround([a, b], b.at)).toEqual({ previous: a, current: b, next: null });
+    expect(placesAround([a, b], -Infinity)).toEqual({ previous: null, current: null, next: a });
+  });
 });

@@ -10,6 +10,8 @@ import type { Timeline } from "../printVideos";
 interface Props {
   timeline: Timeline;
   value: number;
+  /** Times worth a look, marked on the bar. */
+  marks?: number[];
   /** What a time is called, for the bubble and screen readers. */
   label: (at: number) => string;
   /** A click, or the end of a drag. */
@@ -29,7 +31,7 @@ const STEPS: Record<string, number> = {
   End: Infinity,
 };
 
-export default function TimeBar({ timeline, value, label, onPick, onStep }: Props) {
+export default function TimeBar({ timeline, value, marks = [], label, onPick, onStep }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -78,6 +80,9 @@ export default function TimeBar({ timeline, value, label, onPick, onStep }: Prop
       <div className="time-bar-track" ref={track}>
         {to > saved && <div className="time-bar-unsaved" style={{ left: `${pct(saved)}%` }} />}
         <div className="time-bar-fill" style={{ width: `${Math.min(pct(shown), pct(saved))}%` }} />
+        {marks.map((at) => (
+          <div key={at} className="time-bar-mark" style={{ left: `${pct(at)}%` }} />
+        ))}
         <div
           ref={handle}
           className="time-bar-handle"
