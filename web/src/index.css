@@ -2159,9 +2159,19 @@ a.card:hover {
 
 /* Model and nozzle side by side; the nozzle list is short. */
 .settings-panel .machine-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+/* The nozzles go under the model when they'd leave no room for its name. */
+.settings-panel .machine-row > * {
+  flex: 1 1 auto;
+}
+
+.settings-panel .machine-row > .select-field {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .settings-panel .machine-row:empty {
