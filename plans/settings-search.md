@@ -30,15 +30,16 @@ section is right.
 - [x] Phase 3: `SettingsBrowser` on the Slice page and in the profile editor
 - [x] Pushed 2026-12-23 (Cameron's OK), in one push with two other threads'
   docs commits
-- [ ] Deployed: the ops pin, together with the nozzle fix `ce41a9e`
+- [x] Deployed: production was on `d23134b` on 2026-12-23
 - [x] Phase 4: `ObjectPanel` on `SettingsBrowser`, on top of beli-coder's
   PR #34 commit (Cameron, 2026-12-23: do it ourselves, with Objects in the
   right-hand panel). A "Whole print | Objects" switch at the top of the
   settings panel; `ModelViewer` renders the panel there (a portal), so it
   needs no `dark` controls
-- [ ] Pushed to PR #34's branch, once Cameron has seen the screenshots and
-  the comment
-- [ ] A real slice with a model's own settings
+- [x] Pushed to PR #34's branch at `f15cb74`, with the comment (Cameron's OK,
+  2026-12-23)
+- [ ] A real slice with a model's own settings, before merging
+- [ ] PR #34 merged (needs Cameron's OK: master deploys by itself)
 
 Different from the plan:
 
