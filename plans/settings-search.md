@@ -38,7 +38,10 @@ section is right.
   needs no `dark` controls
 - [x] Pushed to PR #34's branch at `f15cb74`, with the comment (Cameron's OK,
   2026-12-23)
-- [ ] A real slice with a model's own settings, before merging
+- [x] Real slices on 2026-12-23, this branch's web build on the `d23134b`
+  server image: a model's own 6 wall loops (the other model kept the print's 2),
+  a modifier's own 80% infill, and all seven corrected options (each one is in
+  the G-code's config). The old spelling `archimedeanChords` is refused, by name
 - [ ] PR #34 merged (needs Cameron's OK: master deploys by itself)
 
 Different from the plan:
