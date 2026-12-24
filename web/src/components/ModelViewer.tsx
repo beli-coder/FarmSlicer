@@ -224,12 +224,16 @@ function PartView(
     /** The part the tools act on. */
     selected: boolean;
     painting: boolean;
+    showFeatureEdges: boolean;
     /** `additive`: Ctrl/Cmd-click, which adds the part to the selection or takes it out. */
     onSelect: (part: Part, additive: boolean) => void;
     onMeasure: (e: ThreeEvent<PointerEvent>) => void;
   },
 ) {
-  const { part, tool, selected, painting, onSelect, onMeasure } = props;
+  const { part, tool, selected, painting, showFeatureEdges, onSelect, onMeasure } = props;
+  useEffect(() => {
+    part.setEdgesVisible(showFeatureEdges);
+  }, [part, part.shape, showFeatureEdges]);
   const bodyDown = useBodyDrag(props);
   return (
     <>
@@ -270,6 +274,7 @@ function Scene({
   group,
   bed,
   tool,
+  showFeatureEdges,
   paint,
   paintNow,
   cut,
@@ -289,6 +294,7 @@ function Scene({
   group: Part[];
   bed: SceneBed;
   tool: Tool;
+  showFeatureEdges: boolean;
   /** Painting with these settings (null: not painting). */
   paint: PaintSettings | null;
   paintNow: { readonly current: PaintSettings };
@@ -333,6 +339,7 @@ function Scene({
           part={part}
           bed={bed}
           tool={tool}
+          showFeatureEdges={showFeatureEdges}
           selected={part === selected}
           painting={paint !== null}
           onSelect={onSelect}
@@ -474,6 +481,7 @@ export default function ModelViewer({
   const [volumeId, setVolumeId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("move");
   const [showOverhangs, setShowOverhangs] = useState(true);
+  const [showFeatureEdges, setShowFeatureEdges] = useState(true);
   const [uniformScale, setUniformScale] = useState(true);
   // Painting: which kind and how (null: not painting).
   const [painting, setPainting] = useState<PaintKind | null>(null);
@@ -1755,6 +1763,16 @@ export default function ModelViewer({
                 Overhangs
               </button>
             </Tip>
+            <Tip text="Show model boundaries and sharp creases; very large meshes skip the lines">
+              <button
+                type="button"
+                className={showFeatureEdges ? "active" : ""}
+                aria-pressed={showFeatureEdges}
+                onClick={() => setShowFeatureEdges((v) => !v)}
+              >
+                Edges
+              </button>
+            </Tip>
             <span className="toolbar-sep" />
             <button onClick={remove} disabled={!selected}>
               Delete <kbd>Del</kbd>
@@ -2026,6 +2044,7 @@ export default function ModelViewer({
           stateRef={sceneState}
           bed={shape}
           tool={tool}
+          showFeatureEdges={showFeatureEdges}
           paint={painting ? paintSettings : null}
           paintNow={paintNow}
           cut={cutPreview}

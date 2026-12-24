@@ -256,6 +256,8 @@ export class PartShape {
   readonly offset: THREE.Vector3;
   private readonly volumeMeshes = new Map<string, THREE.Mesh>();
   private readonly materials = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly edgeGeometries: THREE.EdgesGeometry[] = [];
+  private readonly edgeMaterial = new THREE.LineBasicMaterial({ color: 0x202832, transparent: true, opacity: 0.8, depthWrite: false });
   private readonly paintMeshes = new Map<string, THREE.Mesh>();
   private colors: string[];
   private users = 0;
@@ -270,7 +272,7 @@ export class PartShape {
     for (const v of object.volumes) {
       const material =
         v.type === "part"
-          ? new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05, flatShading: true })
+          ? new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.05, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
           : new THREE.MeshStandardMaterial({
               color: VOLUME_LOOK[v.type].color,
               transparent: true,
@@ -285,6 +287,18 @@ export class PartShape {
       const info: MeshInfo = { role: "volume", volumeId: v.id, volumeType: v.type, overhangs: v.type === "part" };
       // (Only plain data in userData: three's clone copies it through JSON.)
       mesh.userData = { ...info };
+      // STL/3MF are triangle meshes, not CAD surfaces. Draw boundaries and
+      // pronounced creases, rather than every triangulation edge. Skip very
+      // large meshes to avoid freezing the viewer while extracting edges.
+      if (v.type === "part" && v.mesh.indices.length / 3 <= 250_000) {
+        const edges = new THREE.EdgesGeometry(mesh.geometry, 35);
+        this.edgeGeometries.push(edges);
+        const lines = new THREE.LineSegments(edges, this.edgeMaterial);
+        lines.userData = { role: "feature-edges" };
+        lines.raycast = () => {};
+        lines.renderOrder = 3;
+        mesh.add(lines);
+      }
       // Non-parts draw after the parts, so the parts show through them.
       if (v.type !== "part") mesh.renderOrder = 1;
       content.add(mesh);
@@ -415,6 +429,8 @@ export class PartShape {
       if (mesh.isMesh) mesh.geometry.dispose();
     });
     for (const m of this.materials.values()) m.dispose();
+    for (const geometry of this.edgeGeometries) geometry.dispose();
+    this.edgeMaterial.dispose();
     for (const m of this.paintMeshes.values()) (m.material as THREE.Material).dispose();
     this.hullGeometry.dispose();
   }
@@ -444,6 +460,7 @@ export class Part {
   /** Hull points turned and scaled (relative to the root's origin), for fit checks and footprints. */
   private turned: THREE.Vector3[] = [];
   private paintView: PaintKind | null = "color";
+  private edgesVisible = true;
 
   /** The model this part is a copy of. */
   shape: PartShape;
@@ -472,6 +489,10 @@ export class Part {
   private collectMeshes() {
     this.meshes = [];
     this.content.traverse((child) => {
+      if (child.userData?.role === "feature-edges") {
+        child.visible = this.edgesVisible;
+        child.raycast = () => {};
+      }
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       const role = meshInfo(mesh)?.role;
@@ -484,6 +505,13 @@ export class Part {
     const look = this.look;
     this.look = "normal";
     this.setLook(look);
+  }
+
+  setEdgesVisible(visible: boolean) {
+    this.edgesVisible = visible;
+    this.content.traverse((child) => {
+      if (child.userData?.role === "feature-edges") child.visible = visible;
+    });
   }
 
   /** Show another model in this part's place (an edit made a new shape): same placement, plate and id. */

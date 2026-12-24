@@ -1359,6 +1359,16 @@ a.card:hover {
   gap: 0.15rem;
 }
 
+/* A long plate scrolls its model list without pushing the settings below
+   it out of reach. */
+.object-list {
+  position: relative;
+  flex: none;
+  max-height: 9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .object-list li,
 .volume-list li {
   display: flex;
