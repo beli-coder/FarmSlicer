@@ -33,6 +33,19 @@ fn upload_timeout(bytes: usize) -> Duration {
     Duration::from_secs(60 + bytes as u64 / 30_000)
 }
 
+async fn wait_until_idle(mut check: impl FnMut() -> Result<(), String>, timeout: Duration, interval: Duration) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    loop {
+        match check() {
+            Ok(()) => return Ok(()),
+            Err(e) if e == "the printer is receiving another file" && tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(interval.min(deadline.saturating_duration_since(tokio::time::Instant::now()))).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 fn handle(state: &AppState, printer: &Printer) -> Result<link::Handle, String> {
     match state.printers.handle(&printer.id) {
         Some(DriverHandle::PrusaLink(h)) => Ok(h),
@@ -92,7 +105,9 @@ pub async fn send(
 
     step(SendStep::Starting);
     println!("Print {}: uploaded to {} as {path}; starting it", print.id, printer.name);
-    h.check_idle()?;
+    // The status poller may still show our completed upload as a transfer.
+    // Wait for that transient state; do not bypass any other safety check.
+    wait_until_idle(|| h.check_idle(), Duration::from_secs(30), Duration::from_secs(1)).await?;
     match link::call(c.request(reqwest::Method::POST, c.file_url(&path))).await {
         Ok(_) => {
             h.watch();
@@ -120,4 +135,30 @@ pub async fn picture(printer: &Printer) -> Result<Option<Image>, String> {
     }
     let bytes = response.bytes().await.map_err(|e| http::explain(&e))?;
     Ok(Some(Image { bytes: bytes.to_vec(), content_type: "image/png" }))
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    #[tokio::test]
+    async fn retries_transfer_until_idle() {
+        let mut attempts = 0;
+        let result = wait_until_idle(|| { attempts += 1; if attempts < 3 { Err("the printer is receiving another file".into()) } else { Ok(()) } }, Duration::from_secs(1), Duration::from_millis(1)).await;
+        assert_eq!(result, Ok(()));
+        assert_eq!(attempts, 3);
+    }
+    #[tokio::test]
+    async fn does_not_retry_busy_or_offline() {
+        for reason in ["the printer is busy", "the printer is offline"] {
+            let mut attempts = 0;
+            let result = wait_until_idle(|| { attempts += 1; Err(reason.into()) }, Duration::from_secs(1), Duration::from_millis(1)).await;
+            assert_eq!(result, Err(reason.into()));
+            assert_eq!(attempts, 1);
+        }
+    }
+    #[tokio::test]
+    async fn transfer_timeout_fails_closed() {
+        let result = wait_until_idle(|| Err("the printer is receiving another file".into()), Duration::from_millis(5), Duration::from_millis(1)).await;
+        assert_eq!(result, Err("the printer is receiving another file".into()));
+    }
 }

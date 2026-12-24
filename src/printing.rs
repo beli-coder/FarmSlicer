@@ -117,10 +117,31 @@ fn with_article(model: &str) -> String {
 fn model_problem(store: &ProfileStore, printer: &Printer, plate: &Plate) -> Option<String> {
     let want = plate.printer_model.as_deref()?.trim();
     let have = printer.machine_profile.trim();
+
+    // PrusaSlicer uses short names (MK4IS), while Orca uses full names.
+    // Check both spellings before the generic unknown-profile fallback.
+    if prusa_mk4_mismatch(want, have) {
+        return Some(format!("sliced for {want}; {} is {}", printer.name, with_article(have)));
+    }
+    if prusa_mk4_variant(want).is_some() && prusa_mk4_variant(want) == prusa_mk4_variant(have) {
+        return None;
+    }
     if have.is_empty() || want.eq_ignore_ascii_case(have) || store.machine_model(want).is_none() {
         return None;
     }
     Some(format!("sliced for {want}; {} is {}", printer.name, with_article(have)))
+}
+
+fn prusa_mk4_variant(name: &str) -> Option<&'static str> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "mk4" | "mk4is" | "prusa mk4" | "original prusa mk4" | "original prusa mk4 input shaper" => Some("MK4"),
+        "mk4s" | "mk4sis" | "prusa mk4s" | "original prusa mk4s" | "original prusa mk4s input shaper" => Some("MK4S"),
+        _ => None,
+    }
+}
+
+fn prusa_mk4_mismatch(want: &str, have: &str) -> bool {
+    matches!((prusa_mk4_variant(want), prusa_mk4_variant(have)), (Some(a), Some(b)) if a != b)
 }
 
 /// Bambu projects carry the model id (`C12`); families print each other's.
@@ -835,6 +856,16 @@ mod tests {
     use super::*;
     use crate::package::FilamentUse;
     use crate::printer::status::AmsUnit;
+
+    #[test]
+    fn prusa_model_aliases_detect_mismatch_without_rejecting_mk4_input_shaper() {
+        assert!(prusa_mk4_mismatch("Prusa MK4S", "Prusa MK4"));
+        assert!(prusa_mk4_mismatch("MK4S", "Prusa MK4"));
+        assert!(prusa_mk4_mismatch("MK4IS", "Prusa MK4S"));
+        assert!(!prusa_mk4_mismatch("MK4IS", "Prusa MK4"));
+        assert!(!prusa_mk4_mismatch("Prusa MK4", "Prusa MK4"));
+        assert!(!prusa_mk4_mismatch("unknown", "Prusa MK4"));
+    }
 
     fn tray(slot: i64, material: &str, color: &str) -> Tray {
         Tray {

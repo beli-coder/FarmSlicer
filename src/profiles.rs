@@ -732,10 +732,20 @@ fn load_profile_entry(path: &Path, vendor: &str, profile_type: &str) -> Option<P
         .and_then(|v| v.as_str())
         .map(String::from);
 
-    let printer_variant = obj
-        .get("printer_variant")
-        .and_then(|v| v.as_str())
-        .map(String::from);
+    // Some instantiable machine presets omit printer_variant but explicitly
+    // give their single nozzle diameter (e.g. Prusa MK4S 0.4).
+    let printer_variant = obj.get("printer_variant").and_then(|v| v.as_str()).map(String::from).or_else(|| {
+        if profile_type != "machine" || !instantiable || printer_model.is_none() {
+            return None;
+        }
+        let diameters = obj.get("nozzle_diameter")?.as_array()?;
+        if diameters.len() != 1 {
+            return None;
+        }
+        let diameter = diameters[0].as_str()?;
+        diameter.parse::<f32>().ok().filter(|n| n.is_finite() && *n > 0.0)?;
+        Some(diameter.to_string())
+    });
 
     Some(ProfileEntry {
         name,
@@ -805,6 +815,20 @@ mod tests {
         let path = root.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, json.to_string()).unwrap();
+    }
+
+    #[test]
+    fn single_nozzle_diameter_supplies_missing_machine_variant() {
+        let root = std::env::temp_dir().join(format!("farmslicer-nozzle-{}", uuid::Uuid::new_v4()));
+        write(&root, "Prusa/machine/mk4s.json", json!({
+            "type": "machine", "name": "Prusa MK4S 0.4 nozzle", "instantiation": "true",
+            "printer_model": "Prusa MK4S", "nozzle_diameter": ["0.4"]
+        }));
+        let store = ProfileStore::load(&root);
+        assert_eq!(store.resolve_machine_variant("Prusa MK4S", "0.4").as_deref(), Some("Prusa MK4S 0.4 nozzle"));
+        let model = store.machine_models().iter().find(|m| m.name == "Prusa MK4S").unwrap();
+        assert_eq!(model.variants.get("0.4").map(String::as_str), Some("Prusa MK4S 0.4 nozzle"));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
