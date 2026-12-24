@@ -31,10 +31,14 @@ section is right.
 - [x] Pushed 2026-12-23 (Cameron's OK), in one push with two other threads'
   docs commits
 - [ ] Deployed: the ops pin, together with the nozzle fix `ce41a9e`
-- [ ] Phase 4: `ObjectPanel` on `SettingsBrowser`, with PR #34: tell
-  beli-coder once this is on master (Cameron approves the comment first).
-  It needs `dark` controls and an undo label per change; the settings go
-  through `onEdit`
+- [x] Phase 4: `ObjectPanel` on `SettingsBrowser`, on top of beli-coder's
+  PR #34 commit (Cameron, 2026-12-23: do it ourselves, with Objects in the
+  right-hand panel). A "Whole print | Objects" switch at the top of the
+  settings panel; `ModelViewer` renders the panel there (a portal), so it
+  needs no `dark` controls
+- [ ] Pushed to PR #34's branch, once Cameron has seen the screenshots and
+  the comment
+- [ ] A real slice with a model's own settings
 
 Different from the plan:
 

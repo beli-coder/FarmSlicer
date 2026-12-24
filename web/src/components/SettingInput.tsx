@@ -27,25 +27,24 @@ interface Props {
   defaultValue: unknown;
   value: string | undefined;
   onChange: (key: string, value: string | undefined) => void;
+  /** Whose value applies without an override. */
+  inherits?: string;
   /** Only say what it's set to. */
   readOnly?: boolean;
 }
 
 /** One setting's control: a box, a list, or a number. */
-export function SettingControl({
+function SettingControl({
   setting,
   value,
   onChange,
   onClear,
-  dark,
 }: {
   setting: SettingDef;
   value: string;
   onChange: (value: string) => void;
   /** A number was emptied (without this, the old one comes back). */
   onClear?: () => void;
-  /** In the 3D view, dark in both themes. */
-  dark?: boolean;
 }) {
   if (setting.type === "bool") {
     const on = value === "1" || value === "true";
@@ -65,7 +64,6 @@ export function SettingControl({
         value={value}
         onChange={onChange}
         options={all.map((o) => ({ id: o, label: o }))}
-        dark={dark}
       />
     );
   }
@@ -87,7 +85,7 @@ export function SettingControl({
   );
 }
 
-export default function SettingInput({ setting, defaultValue, value, onChange, readOnly }: Props) {
+export default function SettingInput({ setting, defaultValue, value, onChange, inherits = "the profile", readOnly }: Props) {
   const profileValue = firstValue(defaultValue);
   const resolved = value ?? profileValue;
   const isOverridden = value !== undefined;
@@ -120,7 +118,7 @@ export default function SettingInput({ setting, defaultValue, value, onChange, r
         {/* Nothing typed: back to the profile's. */}
         <SettingControl setting={setting} value={resolved} onChange={handleChange} onClear={reset} />
         {isOverridden && (
-          <Tip text="Reset to the profile's value">
+          <Tip text={`Reset to ${inherits}'s value`}>
             <button type="button" className="btn-reset" onClick={reset} aria-label={`Reset ${setting.label}`}>
               &times;
             </button>

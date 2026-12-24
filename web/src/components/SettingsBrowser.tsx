@@ -1,5 +1,6 @@
 // The slicing settings (data/settings-schema.json) as a list to search and
-// filter: the Slice page's (OverridesPanel) and a profile's (ProfileEditor).
+// filter: the Slice page's (OverridesPanel), a profile's (ProfileEditor), and
+// a model's own (viewer/ObjectPanel).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Disclosure, DisclosurePanel, Heading } from "react-aria-components";
@@ -16,7 +17,10 @@ interface Props {
   /** The values without the overrides (a merged config, or a profile). */
   defaults: Record<string, unknown> | null;
   overrides: Record<string, string>;
-  onChange: (overrides: Record<string, string>) => void;
+  /** `what` says it for an undo step: "Set Wall Loops". */
+  onChange: (overrides: Record<string, string>, what: string) => void;
+  /** Whose values apply without an override. */
+  inherits?: string;
   /** What's searched, for screen readers: "Search print settings". */
   searchLabel: string;
   /** Start with the common settings; a search still looks in all of them. */
@@ -58,6 +62,7 @@ export default function SettingsBrowser({
   defaults,
   overrides,
   onChange,
+  inherits = "the profile",
   searchLabel,
   commonFirst,
   layout = "folded",
@@ -96,14 +101,15 @@ export default function SettingsBrowser({
   else if (searching) {
     summary = `No ${scope === "changed" ? "changed settings" : "settings"} match “${query.trim()}”.`;
     if (unchanged) summary += ` ${count(unchanged, "unchanged setting")} ${unchanged === 1 ? "does" : "do"}.`;
-  } else if (shown === 0 && scope === "changed") summary = "No changes from the profile.";
+  } else if (shown === 0 && scope === "changed") summary = `No changes from ${inherits}.`;
   const status = useSettled(summary);
 
   const change = (key: string, value: string | undefined) => {
     const next = { ...overrides };
     if (value === undefined) delete next[key];
     else next[key] = value;
-    onChange(next);
+    const label = settings.find((s) => s.key === key)?.label ?? key;
+    onChange(next, `${value === undefined ? "Reset" : "Set"} ${label}`);
   };
 
   const rows = (list: SettingDef[]) =>
@@ -114,6 +120,7 @@ export default function SettingsBrowser({
         defaultValue={inheritedValue(defaults, s.key)}
         value={overrides[s.key]}
         onChange={change}
+        inherits={inherits}
         readOnly={readOnly}
       />
     ));

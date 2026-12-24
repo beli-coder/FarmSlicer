@@ -1,14 +1,15 @@
 // The models on the plate and what they're made of: each model's name,
 // filament and settings, and its volumes (parts, modifiers, negative
-// volumes, support enforcers and blockers) with theirs. Edits go through
+// volumes, support enforcers and blockers) with theirs. It's the Slice
+// page's Objects tab, beside the 3D view. Edits go through
 // `onEdit`, which makes a new model (undoable) for every copy.
 
 import { useMemo, useState } from "react";
 import settingsSchema from "../../data/settings-schema.json";
 import { ActionMenu, Chips, SelectField } from "../Choice";
 import { NumberBox, TextBox } from "../Fields";
-import { SettingControl, type SettingDef } from "../SettingInput";
-import { settingUnit } from "../../settingValue";
+import type { SettingDef } from "../SettingInput";
+import SettingsBrowser from "../SettingsBrowser";
 import { makeVolume, objectBounds, VOLUME_SUBTYPE, type ModelObject, type Volume, type VolumeType } from "../../model/document";
 import { meshBounds, multiply, translation, scaling, type Mat4 } from "../../model/mesh";
 import { PRIMITIVES, primitive, type Primitive } from "../../model/primitives";
@@ -32,6 +33,7 @@ const PRINT_WIDE = new Set([
   "skirt_distance",
 ]);
 const OBJECT_SETTINGS = schema.filter((s) => OBJECT_CATEGORIES.has(s.category) && !PRINT_WIDE.has(s.key));
+const PRINT_SETTINGS = schema.filter((s) => !OBJECT_SETTINGS.includes(s));
 
 const TYPE_LABEL: Record<VolumeType, string> = {
   part: "Part",
@@ -51,6 +53,8 @@ export interface ObjectPanelProps {
   volumeId: string | null;
   colors: string[];
   filamentCount: number;
+  /** The print's settings, which a model's own replace; null until its profiles are picked. */
+  printSettings: Record<string, string> | null;
   onSelect: (shape: PartShape) => void;
   onSelectVolume: (id: string | null) => void;
   onEdit: (shape: PartShape, label: string, change: (o: ModelObject) => ModelObject) => void;
@@ -78,7 +82,7 @@ function FilamentPick({
   return (
     <span className="object-filament">
       <SelectField
-        dark
+        className="select-sm"
         ariaLabel={label}
         value={String(value)}
         onChange={(id) => Number(id) !== value && onChange(Number(id))}
@@ -93,71 +97,6 @@ function FilamentPick({
       />
       {value > 0 && <span className="filament-swatch" style={{ background: filamentColor(colors, value) }} aria-hidden />}
     </span>
-  );
-}
-
-/** Profile settings of a model or a volume: the set ones, and adding another. */
-function SettingsList({
-  settings,
-  onChange,
-}: {
-  settings: Record<string, string>;
-  onChange: (next: Record<string, string>, label: string) => void;
-}) {
-  const set = Object.entries(settings);
-  const add = (key: string) => {
-    const def = OBJECT_SETTINGS.find((s) => s.key === key);
-    if (!def) return;
-    const start = def.type === "bool" ? "1" : def.type === "enum" ? (def.options?.[0] ?? "") : String(def.min ?? 0);
-    onChange({ ...settings, [def.key]: start }, `Set ${def.label}`);
-  };
-  return (
-    <div className="object-settings">
-      {set.map(([key, value]) => {
-        const def = schema.find((s) => s.key === key);
-        const label = def?.label ?? key;
-        const change = (next: string) => next !== value && onChange({ ...settings, [key]: next }, `Set ${label}`);
-        const unit = def && settingUnit(def, value);
-        return (
-          <div className="object-setting" key={key}>
-            <span>{label}</span>
-            {def ? (
-              <SettingControl setting={def} value={value} onChange={change} dark />
-            ) : (
-              <TextBox label={label} value={value} onCommit={change} />
-            )}
-            {unit && <span className="placement-unit">{unit}</span>}
-            <Tip text="Use the job's setting">
-              <button
-                aria-label={`Unset ${label}`}
-                className="btn-sm btn-ghost"
-                onClick={() => {
-                  const next = { ...settings };
-                  delete next[key];
-                  onChange(next, `Unset ${label}`);
-                }}
-              >
-                ×
-              </button>
-            </Tip>
-          </div>
-        );
-      })}
-      <ActionMenu
-        dark
-        label="Add a setting"
-        onAction={add}
-        sections={[...new Set(OBJECT_SETTINGS.map((s) => s.category))]
-          .map((cat) => ({
-            title: cat,
-            options: OBJECT_SETTINGS.filter((s) => s.category === cat && !(s.key in settings)).map((s) => ({
-              id: s.key,
-              label: s.label,
-            })),
-          }))
-          .filter((s) => s.options.length > 0)}
-      />
-    </div>
   );
 }
 
@@ -202,9 +141,7 @@ function volumeBox(v: Volume) {
 }
 
 export default function ObjectPanel(props: ObjectPanelProps) {
-  const { models, selected, volumeId, colors, filamentCount, onSelect, onSelectVolume, onEdit, onSplit, onMerge } = props;
-  // Open on wide screens; on phones it would cover the plate until asked for.
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 800px)").matches);
+  const { models, selected, volumeId, colors, filamentCount, printSettings, onSelect, onSelectVolume, onEdit, onSplit, onMerge } = props;
   const [addType, setAddType] = useState<VolumeType>("modifier");
   const [addShape, setAddShape] = useState<Primitive>("box");
   const object = selected?.object ?? null;
@@ -215,214 +152,236 @@ export default function ObjectPanel(props: ObjectPanelProps) {
   const partCount = useMemo(() => object?.volumes.filter((v) => v.type === "part").length ?? 0, [object]);
   const pieces = useMemo(() => (object ? pieceCount(object) : 0), [object]);
 
+  // A modifier's settings are over its model's, and those over the print's.
+  const owner = volume ?? object;
+  const inherited = useMemo(
+    () => (volume && object && printSettings ? { ...printSettings, ...object.settings } : printSettings),
+    [volume, object, printSettings],
+  );
+  const setSettings = (settings: Record<string, string>, label: string) =>
+    volume ? editVolume(label, (v) => ({ ...v, settings })) : edit(label, (o) => ({ ...o, settings }));
+  // One a file brought along anyway is listed as set, not as somewhere else.
+  const elsewhere = useMemo(
+    () => ({
+      settings: PRINT_SETTINGS.filter((s) => !(s.key in (owner?.settings ?? {}))),
+      note: "Some matching settings only apply to the whole print. Change them under Whole print, in More settings or Supports.",
+    }),
+    [owner],
+  );
+
   if (models.length === 0) return null;
   return (
-    <div className={`object-panel ${open ? "" : "collapsed"}`}>
-      <button className="object-panel-toggle btn-sm btn-ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? "Objects ▾" : `Objects (${models.length}) ▸`}
-      </button>
-      {open && (
-        <>
-          <ul className="object-list">
-            {models.map(({ shape, copies }) => (
-              <li key={shape.object.id} className={shape === selected ? "selected" : ""}>
-                <Tip text={shape.name}>
-                  <button className="object-name" onClick={() => onSelect(shape)}>
-                    {shape.name}
-                    {copies > 1 && <span className="plate-count">×{copies}</span>}
-                  </button>
-                </Tip>
-                <FilamentPick
-                  value={shape.object.extruder}
-                  count={filamentCount}
-                  colors={colors}
-                  label={`${shape.name}'s filament`}
-                  onChange={(n) => onEdit(shape, `Filament ${n}`, (o) => ({ ...o, extruder: n }))}
-                />
+    <div className="object-panel">
+      <ul className="object-list">
+        {models.map(({ shape, copies }) => (
+          <li key={shape.object.id} className={shape === selected ? "selected" : ""}>
+            <Tip text={shape.name}>
+              <button className="object-name" onClick={() => onSelect(shape)}>
+                <span className="object-name-text">{shape.name}</span>
+                {copies > 1 && <span className="plate-count">×{copies}</span>}
+              </button>
+            </Tip>
+            <FilamentPick
+              value={shape.object.extruder}
+              count={filamentCount}
+              colors={colors}
+              label={`${shape.name}'s filament`}
+              onChange={(n) => onEdit(shape, `Filament ${n}`, (o) => ({ ...o, extruder: n }))}
+            />
+          </li>
+        ))}
+      </ul>
+
+      {!object && <p className="hint">Select a model to change its parts and settings.</p>}
+
+      {object && (
+        <div className="object-detail">
+          <div className="object-rename">
+            <span>Name</span>
+            <TextBox
+              key={object.id}
+              label="Name"
+              value={object.name}
+              onCommit={(name) => edit("Rename", (o) => ({ ...o, name }))}
+            />
+          </div>
+
+          <div className="object-add">
+            <Tip text={pieces > 1 ? `Make each of its ${pieces} pieces a model of its own` : "The model is in one piece"}>
+              <button
+                className="btn-sm"
+                disabled={pieces <= 1}
+                onClick={() => selected && onSplit(selected)}
+              >
+                Split to models
+              </button>
+            </Tip>
+            <Tip
+              text={
+                pieces <= 1
+                  ? "The model is in one piece"
+                  : pieces <= partCount
+                    ? "Each piece is already its own part"
+                    : "Keep the pieces in one model, each with its own filament"
+              }
+            >
+              <button
+                className="btn-sm"
+                disabled={pieces <= partCount}
+                onClick={() => edit("Split to parts", splitToParts)}
+              >
+                Split to parts
+              </button>
+            </Tip>
+            {models.length > 1 && (
+              <ActionMenu
+                label="Merge with…"
+                ariaLabel="Merge with another model"
+                options={models
+                  .filter((m) => m.shape !== selected)
+                  .map((m) => ({ id: m.shape.object.id, label: m.shape.name }))}
+                onAction={(id) => {
+                  const other = models.find((m) => m.shape.object.id === id);
+                  if (other && selected) onMerge(selected, other.shape);
+                }}
+              />
+            )}
+          </div>
+
+          <div className="object-section-title">Parts</div>
+          <ul className="volume-list">
+            {object.volumes.map((v) => (
+              <li key={v.id} className={`${v.id === volumeId ? "selected" : ""} volume-${v.type}`}>
+                <button className="object-name" onClick={() => onSelectVolume(v.id === volumeId ? null : v.id)}>
+                  <span className="object-name-text">{v.name || TYPE_LABEL[v.type]}</span>
+                  <span className="volume-type">{TYPE_LABEL[v.type]}</span>
+                </button>
+                {(v.type === "part" || v.type === "modifier") && (
+                  <FilamentPick
+                    value={v.extruder}
+                    count={filamentCount}
+                    colors={colors}
+                    allowDefault
+                    label={`${v.name}'s filament`}
+                    onChange={(n) =>
+                      edit(n ? `Filament ${n}` : "Model's filament", (o) => ({
+                        ...o,
+                        volumes: o.volumes.map((x) => (x.id === v.id ? { ...x, extruder: n } : x)),
+                      }))
+                    }
+                  />
+                )}
+                <button
+                  className="btn-sm btn-ghost"
+                  disabled={v.type === "part" && partCount <= 1}
+                  aria-label={`Delete ${v.name || TYPE_LABEL[v.type]}`}
+                  onClick={() => {
+                    if (v.id === volumeId) onSelectVolume(null);
+                    edit("Delete part", (o) => ({ ...o, volumes: o.volumes.filter((x) => x.id !== v.id) }));
+                  }}
+                >
+                  ×
+                </button>
               </li>
             ))}
           </ul>
 
-          {object && (
-            <div className="object-detail">
+          <Chips
+            ariaLabel="Shape to add"
+            value={addShape}
+            onChange={(k) => setAddShape(k as Primitive)}
+            options={SHAPE_OPTIONS}
+          />
+          <div className="object-add">
+            <SelectField
+              ariaLabel="What to add"
+              value={addType}
+              onChange={(t) => setAddType(t as VolumeType)}
+              options={TYPE_OPTIONS}
+            />
+            <button
+              className="btn-sm"
+              onClick={() =>
+                edit(`Add ${TYPE_LABEL[addType].toLowerCase()}`, (o) => {
+                  const b = objectBounds(o);
+                  const size = [0, 1, 2].map((k) => Math.max(1, (b.max[k] - b.min[k]) / 2)) as [number, number, number];
+                  const center = [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2);
+                  const v = makeVolume(primitive(addShape, size), {
+                    name: `${TYPE_LABEL[addType]} ${o.volumes.filter((x) => x.type === addType).length + 1}`,
+                    type: addType,
+                    matrix: translation(center[0], center[1], center[2]),
+                  });
+                  return { ...o, volumes: [...o.volumes, v] };
+                })
+              }
+            >
+              Add
+            </button>
+          </div>
+
+          {volume && (
+            <div className="object-volume">
+              <div className="object-section-title">{volume.name || TYPE_LABEL[volume.type]}</div>
               <div className="object-rename">
-                <span>Name</span>
-                <TextBox
-                  key={object.id}
-                  label="Name"
-                  value={object.name}
-                  onCommit={(name) => edit("Rename", (o) => ({ ...o, name }))}
-                />
-              </div>
-
-              <div className="object-add">
-                <Tip text={pieces > 1 ? `Make each of its ${pieces} pieces a model of its own` : "The model is in one piece"}>
-                  <button
-                    className="btn-sm"
-                    disabled={pieces <= 1}
-                    onClick={() => selected && onSplit(selected)}
-                  >
-                    Split to models
-                  </button>
-                </Tip>
-                <Tip
-                  text={
-                    pieces <= 1
-                      ? "The model is in one piece"
-                      : pieces <= partCount
-                        ? "Each piece is already its own part"
-                        : "Keep the pieces in one model, each with its own filament"
-                  }
-                >
-                  <button
-                    className="btn-sm"
-                    disabled={pieces <= partCount}
-                    onClick={() => edit("Split to parts", splitToParts)}
-                  >
-                    Split to parts
-                  </button>
-                </Tip>
-                {models.length > 1 && (
-                  <ActionMenu
-                    dark
-                    label="Merge with…"
-                    ariaLabel="Merge with another model"
-                    options={models
-                      .filter((m) => m.shape !== selected)
-                      .map((m) => ({ id: m.shape.object.id, label: m.shape.name }))}
-                    onAction={(id) => {
-                      const other = models.find((m) => m.shape.object.id === id);
-                      if (other && selected) onMerge(selected, other.shape);
-                    }}
-                  />
-                )}
-              </div>
-
-              <div className="object-section-title">Parts</div>
-              <ul className="volume-list">
-                {object.volumes.map((v) => (
-                  <li key={v.id} className={`${v.id === volumeId ? "selected" : ""} volume-${v.type}`}>
-                    <button className="object-name" onClick={() => onSelectVolume(v.id === volumeId ? null : v.id)}>
-                      {v.name || TYPE_LABEL[v.type]}
-                      <span className="volume-type">{TYPE_LABEL[v.type]}</span>
-                    </button>
-                    {(v.type === "part" || v.type === "modifier") && (
-                      <FilamentPick
-                        value={v.extruder}
-                        count={filamentCount}
-                        colors={colors}
-                        allowDefault
-                        label={`${v.name}'s filament`}
-                        onChange={(n) =>
-                          edit(n ? `Filament ${n}` : "Model's filament", (o) => ({
-                            ...o,
-                            volumes: o.volumes.map((x) => (x.id === v.id ? { ...x, extruder: n } : x)),
-                          }))
-                        }
-                      />
-                    )}
-                    <button
-                      className="btn-sm btn-ghost"
-                      disabled={v.type === "part" && partCount <= 1}
-                      aria-label={`Delete ${v.name || TYPE_LABEL[v.type]}`}
-                      onClick={() => {
-                        if (v.id === volumeId) onSelectVolume(null);
-                        edit("Delete part", (o) => ({ ...o, volumes: o.volumes.filter((x) => x.id !== v.id) }));
-                      }}
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-
-              <Chips
-                ariaLabel="Shape to add"
-                value={addShape}
-                onChange={(k) => setAddShape(k as Primitive)}
-                options={SHAPE_OPTIONS}
-              />
-              <div className="object-add">
+                <span>Type</span>
                 <SelectField
-                  dark
-                  ariaLabel="What to add"
-                  value={addType}
-                  onChange={(t) => setAddType(t as VolumeType)}
+                  ariaLabel="Type"
+                  value={volume.type}
+                  disabled={volume.type === "part" && partCount <= 1}
+                  onChange={(t) => t !== volume.type && editVolume("Change type", (v) => ({ ...v, type: t as VolumeType }))}
                   options={TYPE_OPTIONS}
                 />
-                <button
-                  className="btn-sm"
-                  onClick={() =>
-                    edit(`Add ${TYPE_LABEL[addType].toLowerCase()}`, (o) => {
-                      const b = objectBounds(o);
-                      const size = [0, 1, 2].map((k) => Math.max(1, (b.max[k] - b.min[k]) / 2)) as [number, number, number];
-                      const center = [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2);
-                      const v = makeVolume(primitive(addShape, size), {
-                        name: `${TYPE_LABEL[addType]} ${o.volumes.filter((x) => x.type === addType).length + 1}`,
-                        type: addType,
-                        matrix: translation(center[0], center[1], center[2]),
-                      });
-                      return { ...o, volumes: [...o.volumes, v] };
-                    })
-                  }
-                >
-                  Add
-                </button>
               </div>
-
-              {volume && (
-                <div className="object-volume">
-                  <div className="object-section-title">{volume.name || TYPE_LABEL[volume.type]}</div>
-                  <div className="object-rename">
-                    <span>Type</span>
-                    <SelectField
-                      dark
-                      ariaLabel="Type"
-                      value={volume.type}
-                      disabled={volume.type === "part" && partCount <= 1}
-                      onChange={(t) => t !== volume.type && editVolume("Change type", (v) => ({ ...v, type: t as VolumeType }))}
-                      options={TYPE_OPTIONS}
-                    />
-                  </div>
-                  {(() => {
-                    const { center, size } = volumeBox(volume);
-                    const move = (to: [number, number, number]) =>
-                      editVolume("Move part", (v) => ({
-                        ...v,
-                        matrix: multiply(translation(to[0] - center[0], to[1] - center[1], to[2] - center[2]), v.matrix),
-                      }));
-                    const resize = (to: [number, number, number]) =>
-                      editVolume("Resize part", (v) => {
-                        const k = to.map((x, i) => (size[i] > 0 && x > 0 ? x / size[i] : 1));
-                        // Scale about the volume's centre, along the model's axes.
-                        const about: Mat4 = multiply(
-                          translation(center[0], center[1], center[2]),
-                          multiply(scaling(k[0], k[1], k[2]), translation(-center[0], -center[1], -center[2])),
-                        );
-                        return { ...v, matrix: multiply(about, v.matrix) };
-                      });
-                    return (
-                      <>
-                        <Vec3Field label="Centre" value={center} onCommit={move} />
-                        <Vec3Field label="Size" value={size} min={0} onCommit={resize} />
-                      </>
+              {(() => {
+                const { center, size } = volumeBox(volume);
+                const move = (to: [number, number, number]) =>
+                  editVolume("Move part", (v) => ({
+                    ...v,
+                    matrix: multiply(translation(to[0] - center[0], to[1] - center[1], to[2] - center[2]), v.matrix),
+                  }));
+                const resize = (to: [number, number, number]) =>
+                  editVolume("Resize part", (v) => {
+                    const k = to.map((x, i) => (size[i] > 0 && x > 0 ? x / size[i] : 1));
+                    // Scale about the volume's centre, along the model's axes.
+                    const about: Mat4 = multiply(
+                      translation(center[0], center[1], center[2]),
+                      multiply(scaling(k[0], k[1], k[2]), translation(-center[0], -center[1], -center[2])),
                     );
-                  })()}
-                  {volume.type === "modifier" && (
-                    <SettingsList settings={volume.settings} onChange={(settings, label) => editVolume(label, (v) => ({ ...v, settings }))} />
-                  )}
-                </div>
-              )}
+                    return { ...v, matrix: multiply(about, v.matrix) };
+                  });
+                return (
+                  <>
+                    <Vec3Field label="Centre" value={center} onCommit={move} />
+                    <Vec3Field label="Size" value={size} min={0} onCommit={resize} />
+                  </>
+                );
+              })()}
+            </div>
+          )}
 
-              {!volume && (
-                <>
-                  <div className="object-section-title">Settings for this model</div>
-                  <SettingsList settings={object.settings} onChange={(settings, label) => edit(label, (o) => ({ ...o, settings }))} />
-                </>
+          {(!volume || volume.type === "modifier") && (
+            <div className="object-own-settings">
+              <div className="object-section-title">
+                {volume ? "Settings for this modifier" : "Settings for this model"}
+                <span className="object-settings-of">{owner?.name}</span>
+              </div>
+              {printSettings ? (
+                // The same one for every model, so a search stays from one to the next.
+                <SettingsBrowser
+                  settings={OBJECT_SETTINGS}
+                  defaults={inherited}
+                  overrides={owner?.settings ?? {}}
+                  onChange={setSettings}
+                  inherits={volume ? "the model" : "the print"}
+                  searchLabel={volume ? "Search this modifier's settings" : "Search this model's settings"}
+                  elsewhere={elsewhere}
+                />
+              ) : (
+                <p className="hint">Choose a printer, quality, and filament under Whole print first.</p>
               )}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

@@ -1239,8 +1239,7 @@ a.card:hover {
 }
 
 /* Fields in the 3D view's panels: small, for the plate's sake. */
-.placement-panel .number-field,
-.object-panel .number-field {
+.placement-panel .number-field {
   width: 4.6rem;
 }
 
@@ -1260,37 +1259,16 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-.placement-panel input,
-.object-panel input {
+.placement-panel input {
   padding: 0.15rem 0.35rem;
   font-size: 0.8rem;
   text-align: left;
 }
 
-.placement-panel .rac-check,
-.object-panel .rac-check {
+.placement-panel .rac-check {
   gap: 0.35rem;
   color: var(--text-dim);
   white-space: nowrap;
-}
-
-.object-panel .select-field {
-  flex: 1 1 0;
-}
-
-.object-panel .select-button,
-.object-panel .menu-button {
-  min-height: 1.6rem;
-  padding: 0.1rem 1.4rem 0.1rem 0.4rem;
-  background-position: right 0.3rem center;
-  background-size: 12px;
-  font-size: 0.78rem;
-}
-
-.object-panel .segmented.chips .chip {
-  min-height: 1.5rem;
-  padding: 0.1rem 0.5rem;
-  font-size: 0.78rem;
 }
 
 .placement-unit,
@@ -1298,10 +1276,9 @@ a.card:hover {
   color: var(--text-dim);
 }
 
-/* Paint panel (in the placement panel's place while painting). Leaves
-   room for the object panel on its right. */
+/* Paint panel (in the placement panel's place while painting). */
 .paint-panel {
-  max-width: min(36rem, calc(100% - 19rem));
+  max-width: min(36rem, calc(100% - 1rem));
 }
 
 .paint-states {
@@ -1336,32 +1313,40 @@ a.card:hover {
   flex-shrink: 0;
 }
 
-/* Object panel (bottom right of the viewer, clear of the toolbars): the
-   models, their parts and settings. */
+/* The models, their parts and settings: the settings panel's Objects tab. */
 .object-panel {
-  position: absolute;
-  bottom: 0.5rem;
-  right: 0.5rem;
-  z-index: 2;
-  width: 17rem;
-  max-height: calc(100% - 10rem);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.4rem 0.5rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 0.8rem;
+  gap: 0.6rem;
+  font-size: 0.85rem;
 }
 
-.object-panel.collapsed {
-  width: auto;
+.object-panel .hint {
+  margin: 0;
 }
 
-.object-panel-toggle {
-  align-self: flex-start;
+/* The filaments beside the names: narrow, for the names' sake. */
+.object-filament .select-field {
+  width: 4.6rem;
+}
+
+/* "Model's" is one of these. */
+.volume-list .object-filament .select-field {
+  width: 6.2rem;
+}
+
+/* A size's or a place's three boxes share the width. */
+.object-panel .placement-row {
+  gap: 0.25rem;
+}
+
+.object-panel .placement-row .number-field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.object-panel .placement-row input {
+  padding-inline: 0.35rem;
 }
 
 .object-list,
@@ -1404,6 +1389,19 @@ a.card:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.object-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.object-settings-of {
+  display: block;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .volume-type {
@@ -1450,39 +1448,17 @@ a.card:hover {
 
 .object-add {
   display: flex;
-  gap: 0.3rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   align-items: center;
 }
 
-.object-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.object-setting {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.object-setting > span:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.object-add .btn-sm {
   white-space: nowrap;
 }
 
-.object-setting .text-field {
-  width: 4.6rem;
-}
-
-.object-settings .menu-button {
-  align-self: flex-start;
-}
-
-.object-volume {
+.object-volume,
+.object-own-settings {
   border-top: 1px solid var(--border);
   padding-top: 0.35rem;
   display: flex;
@@ -1492,21 +1468,6 @@ a.card:hover {
 
 .object-volume .placement-label {
   width: 3rem;
-}
-
-/* Phones: the object panel folds away by default and spans the viewer. */
-@media (max-width: 800px) {
-  .object-panel {
-    left: 0.5rem;
-    width: auto;
-    max-height: 50%;
-  }
-
-  /* In the corner, clear of the placement panel's fields. */
-  .object-panel.collapsed {
-    left: auto;
-    padding: 0.2rem;
-  }
 }
 
 /* The Slice page's filaments for the model: number, colour, profile. */
@@ -1712,9 +1673,7 @@ a.card:hover {
     overflow-y: auto;
   }
 
-  /* A tool panel's last row stays in view, with room at its right for the
-     folded object panel: the ::after takes its place, on the row where the
-     buttons end. */
+  /* A tool panel's last row stays in view. */
   .placement-panel .placement-foot {
     position: sticky;
     bottom: -0.45rem;
@@ -1725,25 +1684,6 @@ a.card:hover {
     background: var(--bg-surface);
     /* Rounding can leave a line of what scrolls behind. */
     box-shadow: 0 1px 0 var(--bg-surface);
-  }
-
-  .placement-foot::after {
-    content: "";
-    width: 6.6rem;
-    height: 2.1rem;
-    margin-left: auto;
-  }
-
-  /* So does the open object panel's button to fold it. */
-  .object-panel:not(.collapsed) .object-panel-toggle {
-    position: sticky;
-    top: -0.4rem;
-    z-index: 1;
-    align-self: stretch;
-    margin-top: -0.4rem;
-    border-radius: 0;
-    background: var(--bg-surface);
-    justify-content: flex-start;
   }
 
   .placement-panel .placement-row {
@@ -1801,18 +1741,10 @@ a.card:hover {
 }
 
 @media (max-width: 800px), (pointer: coarse) {
-  .placement-panel input,
-  .object-panel input {
+  .placement-panel input {
     min-height: 2.1rem;
     padding-inline: 0.2rem;
     font-size: 16px;
-  }
-
-  .object-panel .select-button,
-  .object-panel .menu-button,
-  .object-panel .segmented.chips .chip {
-    min-height: 2.1rem;
-    font-size: 0.85rem;
   }
 
   .slider-track {
@@ -2028,6 +1960,29 @@ a.card:hover {
   color: var(--accent);
 }
 
+/* In reach too, while the panel scrolls (in narrow windows the page does). */
+@media (min-width: 1001px) {
+  .settings-panel > .settings-tabs {
+    position: sticky;
+    top: -1rem;
+    z-index: 2;
+    margin: -0.5rem 0;
+    padding: 0.5rem 0;
+    background: var(--bg-card);
+  }
+}
+
+/* What's under its Whole print tab. */
+.print-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.print-settings[hidden] {
+  display: none;
+}
+
 /* The Slice button stays in reach at the bottom of the panel while its
    settings scroll. */
 .settings-panel > .slice-button {
@@ -2204,9 +2159,19 @@ a.card:hover {
 
 /* Model and nozzle side by side; the nozzle list is short. */
 .settings-panel .machine-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+/* The nozzles go under the model when they'd leave no room for its name. */
+.settings-panel .machine-row > * {
+  flex: 1 1 auto;
+}
+
+.settings-panel .machine-row > .select-field {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .settings-panel .machine-row:empty {
@@ -7881,7 +7846,7 @@ a.btn-sm:hover {
 /* As tall as the text fields, whose text is larger on a phone. */
 @media (max-width: 800px), (pointer: coarse) {
   .form-field .date-group,
-  .select-field:not(.data-table *, .placement-panel *, .object-panel *, .select-sm) > .select-button {
+  .select-field:not(.data-table *, .placement-panel *, .object-filament *, .select-sm) > .select-button {
     min-height: 2.475rem;
   }
 }
