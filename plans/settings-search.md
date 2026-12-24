@@ -42,7 +42,8 @@ section is right.
   server image: a model's own 6 wall loops (the other model kept the print's 2),
   a modifier's own 80% infill, and all seven corrected options (each one is in
   the G-code's config). The old spelling `archimedeanChords` is refused, by name
-- [ ] PR #34 merged (needs Cameron's OK: master deploys by itself)
+- [x] PR #34 merged as `08aadcc` (Cameron's OK, 2026-12-23)
+- [ ] Phase 4 deployed: CI's image, then the ops pin
 
 Different from the plan:
 
